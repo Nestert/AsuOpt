@@ -12,7 +12,7 @@ export default function ComparisonReport({report}:{report:Report}) {
   const status=report.status==='DONE'&&!detail?{label:'Сохранённый отчёт',color:'default'}:statuses[report.status]??{label:report.status,color:'default'},terminal=['DONE','PARTIAL','UNAVAILABLE'].includes(report.status);
   return <Space direction="vertical" className="comparison-report">
     <Tag color={status.color}>{status.label}</Tag>
-    {warnings.length>0&&<Alert type="warning" showIcon message="Предупреждения" description={<ul>{warnings.map((value,index)=><li key={index}>{value}</li>)}</ul>}/>} 
+    {warnings.length>0&&<Alert type="warning" showIcon message="Предупреждения" description={<ul>{warnings.map((value,index)=><li key={index}>{value}</li>)}</ul>}/>}
     {['PENDING','RUNNING'].includes(report.status)&&<Alert type="info" message="Сравнение выполняется. Результат появится после обработки файлов."/>}
     {report.status==='FAILED'&&<Alert type="error" message="Отчёт не удалось сформировать. Проверьте причину ошибки."/>}
     {report.status==='UNAVAILABLE'&&<Alert type="warning" message="Изменения текста нельзя достоверно определить. OCR не выполнялся."/>}

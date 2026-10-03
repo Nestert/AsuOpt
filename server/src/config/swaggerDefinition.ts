@@ -319,4 +319,3 @@ export const swaggerOptions = {
   },
   apis: ['./src/routes/*.ts', './src/controllers/*.ts'], // Пути к файлам с аннотациями
 };
-
