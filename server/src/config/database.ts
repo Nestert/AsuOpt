@@ -1,12 +1,12 @@
 import { Sequelize } from 'sequelize';
 import path from 'path';
-import { isProduction } from './env';
+import fs from 'fs/promises';
 
 const sequelize = new Sequelize({
   dialect: 'sqlite',
   storage: process.env.NODE_ENV === 'test'
     ? ':memory:'
-    : path.join(__dirname, '../../database.sqlite'),
+    : process.env.DATABASE_PATH ? path.resolve(process.env.DATABASE_PATH) : path.join(__dirname, '../../database.sqlite'),
   logging: process.env.NODE_ENV === 'development' ? console.log : false,
   define: {
     timestamps: false, // Отключаем автоматические timestamps
@@ -255,16 +255,16 @@ const initializeDatabase = async () => {
   try {
     console.log('🚀 Инициализация базы данных...');
     
-    // Проверяем подключение
+    // Do not let SQLite create an empty database when a persistent path is wrong.
+    if (process.env.NODE_ENV !== 'test') {
+      const file = process.env.DATABASE_PATH ? path.resolve(process.env.DATABASE_PATH) : path.join(__dirname, '../../database.sqlite');
+      const stats = await fs.stat(file);
+      if (!stats.isFile()) throw new Error('DATABASE_PATH must be an existing SQLite file');
+    }
     await sequelize.authenticate();
     console.log('✅ Подключение к базе данных установлено');
 
-    if (isProduction) {
-      console.log('⏭️ Пропуск runtime schema migration в production (используйте миграции)');
-    } else {
-      // Выполняем миграцию проектов только в dev/test до полного перехода на миграции
-      await ensureProjectMigration();
-    }
+    console.log('⏭️ Схема меняется только отдельными офлайн-миграциями');
 
     console.log('✅ База данных инициализирована');
   } catch (error) {

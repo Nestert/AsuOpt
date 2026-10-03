@@ -2,7 +2,7 @@ import { Model, DataTypes, Sequelize } from 'sequelize';
 import { Project } from './Project';
 import { User } from './User';
 
-export type ComparisonStatus = 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
+export type ComparisonStatus = 'PENDING' | 'RUNNING' | 'DONE' | 'PARTIAL' | 'UNAVAILABLE' | 'FAILED';
 
 interface DocumentComparisonAttributes {
   id?: number;

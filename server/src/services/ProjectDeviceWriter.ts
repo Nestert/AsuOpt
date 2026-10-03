@@ -1,0 +1,295 @@
+import { createHash } from 'crypto';
+import { QueryTypes, Sequelize, Transaction, UniqueConstraintError } from 'sequelize';
+import { ApiError } from '../errors/ApiError';
+import { ProjectDeviceReader } from './ProjectDeviceReader';
+import { quoteIdentifier } from '../migrations/sqliteTable';
+import { AutoAssignInput, BatchInput, CreateDeviceInput, UpdateDeviceInput } from '../contracts/devices';
+
+type Row = Record<string, unknown> & { id: number; project_id: number; dataCategory: string; updatedAt: string | null };
+type Patch = Record<string, unknown>;
+type BatchOperation = { operation: 'keep' | 'set' | 'clear'; value?: unknown };
+export type ImportDeviceAction = {kind:'create';input:CreateDeviceInput}|{kind:'update';deviceId:number;input:UpdateDeviceInput};
+const normalize = (value: unknown): string => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru');
+
+export class ProjectDeviceWriter {
+  private readonly reader: ProjectDeviceReader;
+  constructor(private readonly database: Sequelize) { this.reader = new ProjectDeviceReader(database); }
+
+  private async select<T extends object>(sql: string, replacements: Patch, transaction: Transaction): Promise<T[]> {
+    return this.database.query<T>(sql, { replacements, transaction, type: QueryTypes.SELECT });
+  }
+  private query(sql: string, replacements: Patch, transaction: Transaction) {
+    return this.database.query(sql, { replacements, transaction });
+  }
+  private async write<T>(projectId: number, callback: (_transaction: Transaction) => Promise<T>): Promise<T> {
+    try {
+      return await this.database.transaction({ type: Transaction.TYPES.IMMEDIATE }, async (transaction) => {
+        await this.ensureWritable(projectId,transaction);
+        return callback(transaction);
+      });
+    } catch (error) {
+      // Sequelize maps SQLite trigger/CHECK failures to UniqueConstraintError
+      // too. Only a real designation uniqueness failure is a user conflict.
+      if (error instanceof UniqueConstraintError && /UNIQUE constraint failed:.*device_references\.posDesignation/i.test(error.original?.message ?? '')) {
+        throw new ApiError(409, 'DEVICE_DUPLICATE', 'Позиционное обозначение уже занято в этом проекте', undefined, { 'device.posDesignation': ['Обозначение должно быть уникальным в проекте'] });
+      }
+      throw error;
+    }
+  }
+  private async ensureWritable(projectId:number,transaction:Transaction) {
+    const tables=await this.select("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'",{},transaction);
+    const versions=tables.length?await this.select('SELECT version FROM schema_migrations WHERE version=7',{},transaction):[];
+    if(!versions.length)throw new ApiError(503,'MIGRATION_REQUIRED','Для записи API v2 требуется миграция 007');
+    const [project]=await this.select<{status:string}>('SELECT status FROM projects WHERE id=:projectId',{projectId},transaction);
+    if(!project)throw new ApiError(404,'PROJECT_NOT_FOUND','Проект не найден');
+    if(project.status==='archived')throw new ApiError(409,'PROJECT_ARCHIVED','Архивный проект доступен только для чтения');
+  }
+  private async device(projectId: number, deviceId: number, transaction: Transaction): Promise<Row> {
+    const [device] = await this.select<Row>('SELECT * FROM device_references WHERE project_id=:projectId AND id=:deviceId', { projectId, deviceId }, transaction);
+    if (!device) throw new ApiError(404, 'DEVICE_NOT_FOUND', 'Устройство не найдено в выбранном проекте');
+    return device;
+  }
+  private ensureVersion(row: Row, expectedUpdatedAt: string | null): void {
+    if (row.updatedAt !== expectedUpdatedAt) throw new ApiError(409, 'DEVICE_CHANGED', 'Устройство изменено другим запросом. Обновите карточку перед сохранением');
+  }
+  private timestamp(row?: Row): string {
+    const previous = Date.parse(row?.updatedAt ?? '');
+    return new Date(Math.max(Date.now(), Number.isFinite(previous) ? previous + 1 : 0)).toISOString();
+  }
+  private async columns(table: string, transaction: Transaction): Promise<Set<string>> {
+    const rows = await this.select<{ name: string }>(`PRAGMA table_info(${quoteIdentifier(table)})`, {}, transaction);
+    return new Set(rows.map((row) => row.name));
+  }
+  private async insert(table: string, values: Patch, transaction: Transaction): Promise<number> {
+    const keys = Object.keys(values);
+    await this.query(`INSERT INTO ${quoteIdentifier(table)} (${keys.map(quoteIdentifier).join(',')}) VALUES (${keys.map((_, index) => `:v${index}`).join(',')})`,
+      Object.fromEntries(keys.map((key, index) => [`v${index}`, values[key]])), transaction);
+    const [row] = await this.select<{ id: number }>('SELECT last_insert_rowid() AS id', {}, transaction);
+    return row.id;
+  }
+  private async patch(table: string, where: string, filters: Patch, values: Patch, transaction: Transaction): Promise<void> {
+    const keys = Object.keys(values);
+    if (!keys.length) return;
+    await this.query(`UPDATE ${quoteIdentifier(table)} SET ${keys.map((key, index) => `${quoteIdentifier(key)}=:v${index}`).join(',')} WHERE ${where}`,
+      { ...filters, ...Object.fromEntries(keys.map((key, index) => [`v${index}`, values[key]])) }, transaction);
+  }
+  private async parent(projectId: number, deviceId: number | undefined, parentId: unknown, transaction: Transaction): Promise<void> {
+    if (parentId === undefined || parentId === null) return;
+    const seen = new Set<number>(deviceId === undefined ? [] : [deviceId]);
+    let current: number | null = Number(parentId);
+    while (current !== null) {
+      if (seen.has(current)) throw new ApiError(400, 'DEVICE_PARENT_CYCLE', 'Связь родителя создаёт цикл', undefined, { 'device.parentDeviceReferenceId': ['Нельзя создать цикл устройств'] });
+      seen.add(current);
+      const row = await this.device(projectId, current, transaction);
+      current = row.parentDeviceReferenceId === null ? null : Number(row.parentDeviceReferenceId);
+    }
+  }
+  private async parameters(projectId: number, deviceId: number, category: string, input: { kip?: Patch; zra?: Patch }, timestamp: string, transaction: Transaction): Promise<void> {
+    if ((input.kip !== undefined && category !== 'kip') || (input.zra !== undefined && category !== 'zra')) {
+      throw new ApiError(400, 'PARAMETER_CATEGORY_MISMATCH', 'Параметры не соответствуют категории устройства', undefined, { 'device.dataCategory': ['Проверьте категорию и специальные параметры'] });
+    }
+    if (category === 'unknown') return;
+    const table = category === 'kip' ? 'kips' : 'zras';
+    const values = input[category as 'kip' | 'zra'] ?? {};
+    const columns = await this.columns(table, transaction);
+    const [existing] = await this.select<{ id: number }>(`SELECT id FROM ${table} WHERE deviceReferenceId=:deviceId`, { deviceId }, transaction);
+    const timestamps: Patch = {};
+    if (columns.has('updatedAt')) timestamps.updatedAt = timestamp;
+    if (existing) await this.patch(table, 'deviceReferenceId=:deviceId', { deviceId }, { ...values, ...timestamps }, transaction);
+    else {
+      if (columns.has('createdAt')) timestamps.createdAt = timestamp;
+      if (columns.has('project_id')) timestamps.project_id = projectId;
+      await this.insert(table, { deviceReferenceId: deviceId, ...values, ...timestamps }, transaction);
+    }
+  }
+
+  async create(projectId: number, input: CreateDeviceInput) {
+    const deviceId = await this.write(projectId, transaction => this.createInTransaction(projectId,input,transaction));
+    return this.reader.detail(projectId, deviceId);
+  }
+  private async createInTransaction(projectId:number,input:CreateDeviceInput,transaction:Transaction) {
+      await this.parent(projectId, undefined, input.device.parentDeviceReferenceId, transaction);
+      const timestamp = this.timestamp();
+      const id = await this.insert('device_references', { ...input.device, project_id: projectId, createdAt: timestamp, updatedAt: timestamp }, transaction);
+      await this.parameters(projectId, id, input.device.dataCategory ?? 'unknown', input, timestamp, transaction);
+      return id;
+  }
+
+  async update(projectId: number, deviceId: number, input: UpdateDeviceInput) {
+    await this.write(projectId,transaction=>this.updateInTransaction(projectId,deviceId,input,transaction));
+    return this.reader.detail(projectId, deviceId);
+  }
+  private async updateInTransaction(projectId:number,deviceId:number,input:UpdateDeviceInput,transaction:Transaction) {
+      const row = await this.device(projectId, deviceId, transaction);
+      this.ensureVersion(row, input.expectedUpdatedAt);
+      const patch = input.device ?? {};
+      if (!Object.keys(patch).length && !input.kip && !input.zra) throw new ApiError(400, 'EMPTY_UPDATE', 'Нет полей для обновления');
+      await this.parent(projectId, deviceId, patch.parentDeviceReferenceId, transaction);
+      const category = patch.dataCategory ?? row.dataCategory;
+      if (category !== row.dataCategory) {
+        for (const table of ['kips', 'zras']) {
+          const records = await this.select<Patch>(`SELECT * FROM ${table} WHERE deviceReferenceId=:deviceId`, { deviceId }, transaction);
+          const populated = records.some((record) => Object.entries(record).some(([key, value]) =>
+            !['id', 'deviceReferenceId', 'createdAt', 'updatedAt', 'project_id'].includes(key) && value !== null && value !== ''));
+          if (populated && !input.clearPreviousParameters) throw new ApiError(409, 'CATEGORY_PARAMETERS_PRESENT', 'Смена категории удалит специальные параметры. Подтвердите очистку', undefined, { 'device.dataCategory': ['Существующие параметры требуют подтверждения очистки'] });
+          await this.query(`DELETE FROM ${table} WHERE deviceReferenceId=:deviceId`, { deviceId }, transaction);
+        }
+      }
+      const timestamp = this.timestamp(row);
+      await this.patch('device_references', 'id=:deviceId AND project_id=:projectId', { deviceId, projectId }, { ...patch, updatedAt: timestamp }, transaction);
+      await this.parameters(projectId, deviceId, category, input, timestamp, transaction);
+  }
+
+  /** The import report and queue acknowledgement share the caller's transaction. */
+  async applyImport(projectId:number,actions:ImportDeviceAction[],transaction:Transaction):Promise<number[]> {
+    await this.ensureWritable(projectId,transaction);
+    const ids:number[]=[];
+    for(const action of actions) {
+      if(action.kind==='create')ids.push(await this.createInTransaction(projectId,action.input,transaction));
+      else {await this.updateInTransaction(projectId,action.deviceId,action.input,transaction);ids.push(action.deviceId);}
+    }
+    return ids;
+  }
+
+  private async refreshTotals(signalIds: number[], transaction: Transaction): Promise<void> {
+    if (!signalIds.length) return;
+    await this.query(`UPDATE signals SET totalCount=COALESCE((SELECT SUM(a.count) FROM device_signals a
+      JOIN device_references r ON r.id=a.deviceReferenceId AND r.project_id=a.project_id WHERE a.signalId=signals.id),0)
+      WHERE id IN (:signalIds)`, { signalIds }, transaction);
+  }
+
+  async remove(projectId: number, deviceId: number, expectedUpdatedAt: string | null): Promise<void> {
+    await this.write(projectId, async (transaction) => {
+      const row = await this.device(projectId, deviceId, transaction);
+      this.ensureVersion(row, expectedUpdatedAt);
+      const signals = await this.select<{ signalId: number }>('SELECT signalId FROM device_signals WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
+      await this.query('DELETE FROM device_signals WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
+      for (const table of ['kips', 'zras']) await this.query(`DELETE FROM ${table} WHERE deviceReferenceId=:deviceId`, { deviceId }, transaction);
+      await this.query('DELETE FROM device_identity_map WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
+      const children = await this.select<Row>('SELECT * FROM device_references WHERE project_id=:projectId AND parentDeviceReferenceId=:deviceId', { projectId, deviceId }, transaction);
+      for (const child of children) await this.patch('device_references', 'id=:id AND project_id=:projectId', { id: child.id, projectId }, {
+        parentDeviceReferenceId: null, updatedAt: this.timestamp(child),
+      }, transaction);
+      await this.query('DELETE FROM device_references WHERE id=:deviceId AND project_id=:projectId', { projectId, deviceId }, transaction);
+      await this.refreshTotals(signals.map((signal) => signal.signalId), transaction);
+    });
+  }
+
+  async assignSignal(projectId: number, deviceId: number, signalId: number, count: number) {
+    await this.write(projectId, async (transaction) => {
+      const device = await this.device(projectId, deviceId, transaction);
+      const [signal] = await this.select('SELECT id FROM signals WHERE id=:signalId', { signalId }, transaction);
+      if (!signal) throw new ApiError(404, 'SIGNAL_NOT_FOUND', 'Сигнал не найден в общем справочнике');
+      const timestamp = this.timestamp(device);
+      await this.query('DELETE FROM device_signal_overrides WHERE deviceReferenceId=:deviceId AND signalId=:signalId', { deviceId, signalId }, transaction);
+      await this.query(`INSERT INTO device_signals(deviceReferenceId,signalId,count,project_id,source,createdAt,updatedAt)
+        VALUES(:deviceId,:signalId,:count,:projectId,'manual',:timestamp,:timestamp)
+        ON CONFLICT(deviceReferenceId,signalId) DO UPDATE SET count=excluded.count,source='manual',updatedAt=excluded.updatedAt`,
+        { deviceId, signalId, count, projectId, timestamp }, transaction);
+      await this.patch('device_references', 'id=:deviceId', { deviceId }, { updatedAt: timestamp }, transaction);
+      await this.refreshTotals([signalId], transaction);
+    });
+    return this.reader.detail(projectId, deviceId);
+  }
+
+  async unassignSignal(projectId: number, deviceId: number, signalId: number): Promise<void> {
+    await this.write(projectId, async (transaction) => {
+      const device = await this.device(projectId, deviceId, transaction);
+      const rows = await this.select('SELECT id FROM device_signals WHERE deviceReferenceId=:deviceId AND signalId=:signalId AND project_id=:projectId', { deviceId, signalId, projectId }, transaction);
+      if (!rows.length) throw new ApiError(404, 'ASSIGNMENT_NOT_FOUND', 'Назначение сигнала не найдено');
+      await this.query('INSERT OR IGNORE INTO device_signal_overrides(deviceReferenceId,signalId) VALUES(:deviceId,:signalId)', { deviceId, signalId }, transaction);
+      await this.query('DELETE FROM device_signals WHERE deviceReferenceId=:deviceId AND signalId=:signalId AND project_id=:projectId', { deviceId, signalId, projectId }, transaction);
+      await this.patch('device_references', 'id=:deviceId', { deviceId }, { updatedAt: this.timestamp(device) }, transaction);
+      await this.refreshTotals([signalId], transaction);
+    });
+  }
+
+  private batchPatch(operations: Patch, scope: string): Patch {
+    const values: Patch = {};
+    for (const [field, raw] of Object.entries(operations)) {
+      const operation = raw as BatchOperation;
+      if (operation.operation === 'keep') continue;
+      if (operation.operation === 'clear' && field === 'deviceType') throw new ApiError(400, 'REQUIRED_FIELD', 'Тип устройства нельзя очистить', undefined, { [`changes.${scope}.${field}`]: ['Обязательное поле нельзя очистить'] });
+      values[field] = operation.operation === 'clear' ? null : operation.value;
+    }
+    return values;
+  }
+  private async batchSnapshot(projectId: number, input: BatchInput, transaction: Transaction) {
+    const devicePatch = this.batchPatch(input.changes.device, 'device');
+    const kipPatch = this.batchPatch(input.changes.kip, 'kip');
+    const zraPatch = this.batchPatch(input.changes.zra, 'zra');
+    if (![devicePatch, kipPatch, zraPatch].some((patch) => Object.keys(patch).length)) throw new ApiError(400, 'EMPTY_UPDATE', 'Выберите поля для массового изменения');
+    const snapshots: Array<{ before: { device: Row; kip: Patch | null; zra: Patch | null }; after: { device: Patch; kip: Patch | null; zra: Patch | null }; changed: boolean }> = [];
+    for (const deviceId of [...input.deviceIds].sort((a, b) => a - b)) {
+      const device = await this.device(projectId, deviceId, transaction);
+      if ((Object.keys(kipPatch).length && device.dataCategory !== 'kip') || (Object.keys(zraPatch).length && device.dataCategory !== 'zra')) throw new ApiError(400, 'PARAMETER_CATEGORY_MISMATCH', `Параметры не соответствуют категории устройства ${device.posDesignation}`);
+      const [kip] = await this.select<Patch>('SELECT * FROM kips WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
+      const [zra] = await this.select<Patch>('SELECT * FROM zras WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
+      const before = { device, kip: kip ?? null, zra: zra ?? null };
+      const after = { device: { ...device, ...devicePatch }, kip: device.dataCategory === 'kip' ? { ...(kip ?? {}), ...kipPatch } : null,
+        zra: device.dataCategory === 'zra' ? { ...(zra ?? {}), ...zraPatch } : null };
+      const changed = Object.entries(devicePatch).some(([key, value]) => device[key] !== value)
+        || Object.entries(kipPatch).some(([key, value]) => (kip?.[key] ?? null) !== value)
+        || Object.entries(zraPatch).some(([key, value]) => (zra?.[key] ?? null) !== value);
+      snapshots.push({ before, after, changed });
+    }
+    const previewToken = createHash('sha256').update(JSON.stringify({ projectId, changes: input.changes, snapshots })).digest('hex');
+    return { snapshots, previewToken, devicePatch, kipPatch, zraPatch };
+  }
+
+  async previewBatch(projectId: number, input: BatchInput) {
+    return this.write(projectId, async (transaction) => {
+      const { snapshots, previewToken } = await this.batchSnapshot(projectId, input, transaction);
+      return { items: snapshots, total: snapshots.length, affected: snapshots.filter((item) => item.changed).length, previewToken };
+    });
+  }
+
+  async applyBatch(projectId: number, input: BatchInput, previewToken: string) {
+    return this.write(projectId, async (transaction) => {
+      const snapshot = await this.batchSnapshot(projectId, input, transaction);
+      if (previewToken !== snapshot.previewToken) throw new ApiError(409, 'BATCH_PREVIEW_STALE', 'Данные или набор изменений отличаются от предпросмотра. Выполните проверку ещё раз');
+      let updated = 0;
+      for (const item of snapshot.snapshots.filter((item) => item.changed)) {
+        const { device } = item.before;
+        const timestamp = this.timestamp(device);
+        await this.patch('device_references', 'id=:deviceId AND project_id=:projectId', { deviceId: device.id, projectId }, { ...snapshot.devicePatch, updatedAt: timestamp }, transaction);
+        const special = device.dataCategory === 'kip' ? { kip: snapshot.kipPatch } : device.dataCategory === 'zra' ? { zra: snapshot.zraPatch } : {};
+        await this.parameters(projectId, device.id, device.dataCategory, special, timestamp, transaction);
+        updated += 1;
+      }
+      return { updated, deviceIds: snapshot.snapshots.filter((item) => item.changed).map((item) => item.before.device.id) };
+    });
+  }
+
+  async autoAssign(projectId: number, input: AutoAssignInput) {
+    return this.write(projectId, async (transaction) => {
+      const dictionary = await this.select<{ id: number; category: string }>('SELECT id,category FROM signals', {}, transaction);
+      const signals = dictionary.filter((signal) => normalize(signal.category) === normalize(input.signalCategory));
+      if (!signals.length) throw new ApiError(404, 'SIGNAL_CATEGORY_NOT_FOUND', 'В общем справочнике нет сигналов выбранной категории');
+      let created = 0;
+      let preserved = 0;
+      for (const deviceId of input.deviceIds) {
+        const device = await this.device(projectId, deviceId, transaction);
+        const [kip] = await this.select<{ connectionScheme?: string }>('SELECT * FROM kips WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
+        const [zra] = await this.select<{ category?: string }>('SELECT * FROM zras WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
+        if (![device.deviceType, kip?.connectionScheme, zra?.category].some((value) => value && normalize(value) === normalize(input.signalCategory))) {
+          throw new ApiError(400, 'SIGNAL_CATEGORY_MISMATCH', `Категория сигналов не соответствует устройству ${device.posDesignation}`);
+        }
+        let deviceChanged = false;
+        const timestamp = this.timestamp(device);
+        for (const signal of signals) {
+          const existing = await this.select(`SELECT id FROM device_signals WHERE deviceReferenceId=:deviceId AND signalId=:signalId
+            UNION ALL SELECT signalId AS id FROM device_signal_overrides WHERE deviceReferenceId=:deviceId AND signalId=:signalId`,
+            { deviceId, signalId: signal.id }, transaction);
+          if (existing.length) { preserved += 1; continue; }
+          await this.insert('device_signals', { deviceReferenceId: deviceId, signalId: signal.id, count: 1, project_id: projectId, source: 'automatic', createdAt: timestamp, updatedAt: timestamp }, transaction);
+          created += 1;
+          deviceChanged = true;
+        }
+        if (deviceChanged) await this.patch('device_references', 'id=:deviceId', { deviceId }, { updatedAt: timestamp }, transaction);
+      }
+      await this.refreshTotals(signals.map((signal) => signal.id), transaction);
+      return { created, preserved, devices: input.deviceIds.length };
+    });
+  }
+}

@@ -3,10 +3,13 @@ import { DatabaseController } from '../controllers/databaseController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
 import { validateParams } from '../middleware/validation';
 import { databaseTableNameParamSchema } from '../validation/schemas';
+import { sequelize } from '../config/database';
+import { databaseMaintenanceCompatibility } from './maintenanceRoutes';
 
 const router = express.Router();
 
 router.use(authenticateToken, requireAdmin);
+router.use(databaseMaintenanceCompatibility(sequelize));
 
 // Получение списка всех таблиц
 router.get('/tables', (req: Request, res: Response, next: NextFunction) => {

@@ -2,6 +2,8 @@ import express from 'express';
 import fs from 'fs';
 import multer from 'multer';
 import path from 'path';
+import { sequelize } from '../config/database';
+import { createImportCompatibility } from './importCompatibility';
 import { ImportController } from '../controllers/importController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
 import { validateBody, validateParams, validateQuery } from '../middleware/validation';
@@ -15,7 +17,9 @@ import {
 const router = express.Router();
 const uploadDir = path.join(__dirname, '../../uploads');
 
-router.use(authenticateToken, requireAdmin);
+router.use(authenticateToken);
+router.use(createImportCompatibility(sequelize));
+router.use(requireAdmin);
 
 // Настройка multer для загрузки файлов
 const storage = multer.diskStorage({

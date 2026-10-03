@@ -16,7 +16,7 @@ jest.mock('../services/api', () => ({
           doCount: 15
         }
       ],
-      totalSignals: 50
+      summary: { totalAI: 10, totalAO: 5, totalDI: 20, totalDO: 15, totalSignals: 50, totalDevices: 1 }
     }),
     getUniqueDeviceTypesFromReference: jest.fn().mockResolvedValue(['PLC', 'Sensor'])
   }
@@ -32,11 +32,13 @@ describe('SignalTable', () => {
     });
 
     expect(screen.getByText('Автоматический подсчет сигналов')).toBeInTheDocument();
+    expect(await screen.findByText('PLC')).toBeInTheDocument();
   });
 
   it('handles API calls', async () => {
     render(<SignalTable projectId={1} />);
 
+    expect(await screen.findByText('PLC')).toBeInTheDocument();
     // Проверяем, что компонент рендерится без ошибок
     await waitFor(() => {
       expect(screen.getByText('Сводная таблица сигналов по типам устройств')).toBeInTheDocument();

@@ -1,3 +1,5 @@
+import { sequelize } from '../config/database';
+import { createCanonicalCompatibility } from './canonicalCompatibility';
 import express, { Request, Response, NextFunction } from 'express';
 import * as signalController from '../controllers/signalController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
@@ -7,6 +9,7 @@ import { signalListQuerySchema } from '../validation/schemas';
 const router = express.Router();
 
 router.use(authenticateToken);
+router.use(createCanonicalCompatibility(sequelize, 'signals'));
 
 // Получение всех сигналов
 router.get('/', validateQuery(signalListQuerySchema), (req: Request, res: Response, next: NextFunction) => {
@@ -39,7 +42,7 @@ router.post('/assign', (req: Request, res: Response, next: NextFunction) => {
 });
 
 // Создание нового сигнала
-router.post('/', (req: Request, res: Response, next: NextFunction) => {
+router.post('/', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
   signalController.createSignal(req, res)
     .catch(next);
 });
@@ -57,13 +60,13 @@ router.delete('/device/:deviceId/signal/:signalId', (req: Request, res: Response
 });
 
 // Обновление сигнала
-router.put('/:id', (req: Request, res: Response, next: NextFunction) => {
+router.put('/:id', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
   signalController.updateSignal(req, res)
     .catch(next);
 });
 
 // Удаление сигнала
-router.delete('/:id', (req: Request, res: Response, next: NextFunction) => {
+router.delete('/:id', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
   signalController.deleteSignal(req, res)
     .catch(next);
 });

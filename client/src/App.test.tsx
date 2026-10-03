@@ -1,48 +1,14 @@
-import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import App from './App';
-
-// Mock контекстов
-jest.mock('./contexts/AuthContext', () => ({
-  AuthProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  useAuth: () => ({
-    isAuthenticated: true,
-    isLoading: false,
-    user: { username: 'testuser', email: 'test@example.com', role: 'user' },
-    login: jest.fn(),
-    logout: jest.fn(),
-  }),
-}));
-
-jest.mock('./contexts/ProjectContext', () => ({
-  ProjectProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  useProject: () => ({
-    currentProjectId: 1,
-    setCurrentProjectId: jest.fn(),
-    refreshProjects: jest.fn(),
-  }),
-}));
-
-// Мокаем тяжелые дочерние компоненты, чтобы App-тест проверял только компоновку
-jest.mock('./components/ProjectSelector', () => () => <div>ProjectSelector</div>);
-jest.mock('./components/DeviceTree', () => () => <div>DeviceTree</div>);
-jest.mock('./components/DeviceDetails', () => () => <div>DeviceDetails</div>);
-jest.mock('./components/BatchEditModal', () => () => null);
-jest.mock('./components/QuestionnaireModal', () => () => null);
-jest.mock('./components/ImportData', () => () => <div>ImportData</div>);
-jest.mock('./components/DatabaseActions', () => () => <div>DatabaseActions</div>);
-jest.mock('./components/SignalManagement', () => () => <div>SignalManagement</div>);
-jest.mock('./components/DataExport', () => () => <div>DataExport</div>);
-jest.mock('./components/ProjectManagement', () => () => null);
-jest.mock('./components/Login', () => () => <div>Login</div>);
-jest.mock('./components/Register', () => () => <div>Register</div>);
-
-test('renders app title', () => {
-  render(
-    <React.StrictMode>
-      <App />
-    </React.StrictMode>
-  );
-  const titleElement = screen.getByText(/АСУ-Оптимизация/i);
-  expect(titleElement).toBeInTheDocument();
+jest.mock('./contexts/AuthContext', () => ({ AuthProvider: ({ children }: { children: React.ReactNode }) => children, useAuth: () => ({ isAuthenticated: true, isLoading: false, user: { id: 1, username: 'Инженер', email: 'engineer@example.test', role: 'user' }, logout: jest.fn() }) }));
+jest.mock('./workspace/api', () => ({ workspaceApi: { projects: jest.fn().mockResolvedValue([{ id: 1, name: 'Первый проект', code: 'DEFAULT', status: 'active' }]) } }));
+jest.mock('./pages/devices/DevicesPage', () => () => <div>Рабочая таблица устройств</div>);
+test('opens the saved project URL and hides administrative navigation for an engineer', async () => {
+  window.history.replaceState(null, '', '/');
+  render(<App />);
+  expect(await screen.findByText('Рабочая таблица устройств')).toBeInTheDocument();
+  expect(screen.getByText('АСУ-Оптимизация')).toBeInTheDocument();
+  expect(screen.getByText('Документы')).toBeInTheDocument();
+  expect(screen.queryByText('Обслуживание базы')).not.toBeInTheDocument();
+  await waitFor(() => expect(window.location.pathname).toBe('/projects/1/devices'));
 });

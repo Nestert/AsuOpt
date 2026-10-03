@@ -1,10 +1,11 @@
 import axios from 'axios';
+import { runtimeConfig } from '../config/environment';
 import { DeviceReference, TreeNode, DeviceFullData } from '../interfaces/DeviceReference';
 import { Signal, DeviceSignal, SignalSummary } from '../interfaces/Signal';
 import { DeviceTypeSignal, SignalsSummary } from '../interfaces/DeviceTypeSignal';
 import { User, LoginRequest, RegisterRequest, AuthResponse } from '../interfaces/User';
 
-export const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:3001/api';
+export const API_URL = runtimeConfig.apiUrl;
 export const AUTH_UNAUTHORIZED_EVENT = 'asuopt:auth-unauthorized';
 
 // Базовый экземпляр axios
@@ -33,7 +34,7 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && (!error.config?.headers?.Authorization || error.config.headers.Authorization === `Bearer ${localStorage.getItem('token')}`)) {
       // Токен истек или недействителен
       localStorage.removeItem('token');
       localStorage.removeItem('user');
@@ -376,9 +377,10 @@ export const importService = {
 // Сервис для экспорта данных
 export const exportService = {
   // Экспорт всех устройств в Excel
-  exportDevicesToExcel: async (): Promise<Blob> => {
+  exportDevicesToExcel: async (projectId: number): Promise<Blob> => {
     try {
       const response = await api.get('/exports/excel', {
+        params: { projectId },
         responseType: 'blob'
       });
       return response.data;
@@ -389,9 +391,9 @@ export const exportService = {
   },
 
   // Экспорт данных сигналов в Excel
-  exportSignalsToExcel: async (columns: string[], include_plc: boolean = false): Promise<Blob> => {
+  exportSignalsToExcel: async (projectId: number, columns: string[], include_plc: boolean = false): Promise<Blob> => {
     try {
-      const response = await api.post('/exports/signals', { columns, include_plc }, {
+      const response = await api.post('/exports/signals', { projectId, columns, include_plc }, {
         responseType: 'blob' // Важно для получения файла
       });
       return response.data;
@@ -402,9 +404,9 @@ export const exportService = {
   },
 
   // Экспорт данных сигналов в PDF
-  exportSignalsToPdf: async (columns: string[], include_plc: boolean = false): Promise<Blob> => {
+  exportSignalsToPdf: async (projectId: number, columns: string[], include_plc: boolean = false): Promise<Blob> => {
     try {
-      const response = await api.post('/exports/signals/pdf', { columns, include_plc }, {
+      const response = await api.post('/exports/signals/pdf', { projectId, columns, include_plc }, {
         responseType: 'blob' // Важно для получения файла
       });
       return response.data;
@@ -415,7 +417,7 @@ export const exportService = {
   },
 
   // Генерация опросного листа
-  generateQuestionnaire: async (payload: { devices: any[]; format: 'pdf' | 'word'; projectId?: number | null }): Promise<Blob> => {
+  generateQuestionnaire: async (payload: { devices: any[]; format: 'pdf' | 'word'; projectId: number }): Promise<Blob> => {
     try {
       const response = await api.post('/exports/questionnaire', payload, {
         responseType: 'blob'
@@ -736,49 +738,49 @@ export const documentService = {
     return response.data;
   },
 
-  getDocument: async (documentId: number) => {
-    const response = await api.get(`/documents/${documentId}`);
+  getDocument: async (documentId: number, projectId?: number | null) => {
+    const response = await api.get(`/documents/${documentId}`, { params: { projectId } });
     return response.data;
   },
 
-  listVersions: async (documentId: number) => {
-    const response = await api.get(`/documents/${documentId}/versions`);
+  listVersions: async (documentId: number, projectId?: number | null) => {
+    const response = await api.get(`/documents/${documentId}/versions`, { params: { projectId } });
     return response.data;
   },
 
-  uploadVersion: async (documentId: number, formData: FormData) => {
+  uploadVersion: async (documentId: number, formData: FormData, projectId?: number | null) => {
     const response = await api.post(`/documents/${documentId}/versions`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+      headers: { 'Content-Type': 'multipart/form-data' }, params: { projectId },
     });
     return response.data;
   },
 
-  downloadVersion: async (documentId: number, versionId: number): Promise<Blob> => {
+  downloadVersion: async (documentId: number, versionId: number, projectId?: number | null): Promise<Blob> => {
     const response = await api.get(`/documents/${documentId}/versions/${versionId}/download`, {
-      responseType: 'blob',
+      responseType: 'blob', params: { projectId },
     });
     return response.data;
   },
 
-  deleteDocument: async (documentId: number) => {
-    const response = await api.delete(`/documents/${documentId}`);
+  deleteDocument: async (documentId: number, projectId?: number | null, expectedUpdatedAt?: string | null) => {
+    const response = await api.delete(`/documents/${documentId}`, { params: { projectId }, data: { expectedUpdatedAt } });
     return response.data;
   },
 
-  getComparison: async (documentId: number, comparisonId: number) => {
-    const response = await api.get(`/documents/${documentId}/comparisons/${comparisonId}`);
+  getComparison: async (documentId: number, comparisonId: number, projectId?: number | null) => {
+    const response = await api.get(`/documents/${documentId}/comparisons/${comparisonId}`, { params: { projectId } });
     return response.data;
   },
 
-  getVersionComparison: async (documentId: number, versionId: number) => {
-    const response = await api.get(`/documents/${documentId}/versions/${versionId}/comparison`);
+  getVersionComparison: async (documentId: number, versionId: number, projectId?: number | null) => {
+    const response = await api.get(`/documents/${documentId}/versions/${versionId}/comparison`, { params: { projectId } });
     return response.data;
   },
 
-  downloadComparisonReport: async (documentId: number, comparisonId: number): Promise<Blob> => {
+  downloadComparisonReport: async (documentId: number, comparisonId: number, projectId?: number | null): Promise<Blob> => {
     const response = await api.get(
       `/documents/${documentId}/comparisons/${comparisonId}/download`,
-      { params: { format: 'txt' }, responseType: 'blob' }
+      { params: { format: 'txt', projectId }, responseType: 'blob' }
     );
     return response.data;
   },

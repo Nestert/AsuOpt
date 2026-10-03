@@ -40,6 +40,7 @@ const SignalExportContent: React.FC<SignalExportProps> = ({ projectId }) => {
   // Обработчик экспорта в Excel
   const handleExportExcel = async () => {
     try {
+      if (!projectId) throw new Error('Выберите проект');
       const values = await form.validateFields();
 
       if (!values.columns || values.columns.length === 0) {
@@ -50,7 +51,7 @@ const SignalExportContent: React.FC<SignalExportProps> = ({ projectId }) => {
       setLoading(true);
 
       const { columns, include_plc } = values;
-      const blob = await exportService.exportSignalsToExcel(columns, include_plc);
+      const blob = await exportService.exportSignalsToExcel(projectId, columns, include_plc);
 
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -73,6 +74,7 @@ const SignalExportContent: React.FC<SignalExportProps> = ({ projectId }) => {
   // Обработчик экспорта в PDF
   const handleExportPdf = async () => {
     try {
+      if (!projectId) throw new Error('Выберите проект');
       const values = await form.validateFields();
 
       if (!values.columns || values.columns.length === 0) {
@@ -83,7 +85,7 @@ const SignalExportContent: React.FC<SignalExportProps> = ({ projectId }) => {
       setLoading(true);
 
       const { columns, include_plc } = values;
-      const blob = await exportService.exportSignalsToPdf(columns, include_plc);
+      const blob = await exportService.exportSignalsToPdf(projectId, columns, include_plc);
 
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');

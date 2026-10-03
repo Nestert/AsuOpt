@@ -61,7 +61,7 @@ const ProjectManagement: React.FC<ProjectManagementProps> = ({
       setLoading(true);
       const projectList = await projectService.getAllProjects();
       setProjects(projectList);
-    } catch (error) {
+    } catch {
       message.error('Не удалось загрузить список проектов');
     } finally {
       setLoading(false);
@@ -148,7 +148,7 @@ const ProjectManagement: React.FC<ProjectManagementProps> = ({
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
       message.success('Проект экспортирован');
-    } catch (error) {
+    } catch {
       message.error('Не удалось экспортировать проект');
     }
   };
@@ -179,7 +179,7 @@ const ProjectManagement: React.FC<ProjectManagementProps> = ({
 
       setCostProject(project);
       setCostModalVisible(true);
-    } catch (error) {
+    } catch {
       message.error('Не удалось рассчитать затраты');
     }
   };

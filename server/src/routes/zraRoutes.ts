@@ -1,3 +1,5 @@
+import { sequelize } from '../config/database';
+import { createCanonicalCompatibility } from './canonicalCompatibility';
 import express from 'express';
 import { Zra } from '../models/Zra';
 import { authenticateToken } from '../middleware/auth';
@@ -5,6 +7,7 @@ import { authenticateToken } from '../middleware/auth';
 const router = express.Router();
 
 router.use(authenticateToken);
+router.use(createCanonicalCompatibility(sequelize, 'zra'));
 
 // Получение всех записей ЗРА
 router.get('/', async (req, res) => {

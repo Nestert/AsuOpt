@@ -1,0 +1,21 @@
+import { useEffect, useState } from 'react';
+import { App, Button, Form, InputNumber, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { workspaceApi, workspaceError, type DeviceDetail, type DeviceAssignment } from '../../workspace/api';
+import { QueryError } from '../../workspace/QueryState';
+export default function DeviceSignals({ projectId, detail, readonly, changed, onDirtyChange }: { projectId: number; detail: DeviceDetail; readonly: boolean; changed: () => Promise<void>; onDirtyChange: (dirty: boolean) => void }) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm();
+  const [assignDirty, setAssignDirty] = useState(false);
+  const [counts, setCounts] = useState<Record<number, number>>({});
+  useEffect(() => { onDirtyChange(assignDirty || detail.signals.some((item) => counts[item.signalId] !== undefined && counts[item.signalId] !== item.count)); }, [assignDirty, counts, detail.signals, onDirtyChange]);
+  const catalog = useQuery({ queryKey: ['signal-catalog'], queryFn: ({ signal }) => workspaceApi.signals(signal) });
+  const mutation = useMutation({ mutationFn: async (body: { id: number; count?: number }) => body.count === undefined ? workspaceApi.unassign(projectId, detail.device.id, body.id) : workspaceApi.assign(projectId, detail.device.id, body.id, body.count), onSuccess: async () => { form.resetFields(); setCounts({}); setAssignDirty(false); onDirtyChange(false); await changed(); }, onError: (error) => { void message.error(workspaceError(error).message); } });
+  return <div className="signal-card"><Space wrap className="signal-totals">{Object.entries(detail.device.signalCounts).map(([type, count]) => <Tag key={type}>{type} <strong>{count}</strong></Tag>)}</Space>
+    <Table<DeviceAssignment> size="small" rowKey="id" dataSource={detail.signals} pagination={false} columns={[{ title: 'Сигнал', dataIndex: 'name', render: (name, item) => <><Tag>{item.type}</Tag><Typography.Text>{name}</Typography.Text></> }, { title: 'Кол.', width: 75, render: (_, item) => readonly ? item.count : <InputNumber aria-label={`Количество ${item.name}`} min={0} max={1000000} precision={0} size="small" value={counts[item.signalId] ?? item.count} onChange={(value) => setCounts((current) => ({ ...current, [item.signalId]: value ?? 0 }))} /> }, ...(!readonly ? [{ title: '', width: 100, render: (_: unknown, item: DeviceAssignment) => <Space><Button type="link" size="small" disabled={counts[item.signalId] === undefined || counts[item.signalId] === item.count || mutation.isPending} onClick={() => mutation.mutate({ id: item.signalId, count: counts[item.signalId] })}>OK</Button><Popconfirm title="Удалить назначение?" description="Повторное автоназначение сохранит ручное исключение." onConfirm={() => mutation.mutate({ id: item.signalId })}><Button type="link" danger size="small" disabled={mutation.isPending}>×</Button></Popconfirm></Space> }] : [])]} locale={{ emptyText: 'Сигналы не назначены' }} />
+    {!readonly && <><Typography.Title level={5}>Ручное назначение</Typography.Title>{catalog.isError ? <QueryError error={catalog.error} retry={catalog.refetch} /> : <Form form={form} layout="vertical" onValuesChange={() => setAssignDirty(true)} initialValues={{ count: 1 }} onFinish={(values: { signalId: number; count: number }) => mutation.mutate({ id: values.signalId, count: values.count })}>
+      <Form.Item name="signalId" label="Сигнал из общего справочника" rules={[{ required: true, message: 'Выберите сигнал' }]}><Select showSearch optionFilterProp="label" loading={catalog.isPending} options={catalog.data?.map((item) => ({ value: item.id, label: `${item.type} · ${item.name}` }))} /></Form.Item><Space align="start"><Form.Item name="count" label="Количество" rules={[{ required: true }]}><InputNumber min={0} max={1000000} precision={0} /></Form.Item><Form.Item label=" "><Button htmlType="submit" loading={mutation.isPending}>Назначить</Button></Form.Item></Space>
+      <Button size="small" disabled={mutation.isPending || (!assignDirty && !Object.keys(counts).length)} onClick={() => { form.resetFields(); setCounts({}); setAssignDirty(false); onDirtyChange(false); }}>Отменить изменения назначений</Button>
+    </Form>}</>}
+  </div>;
+}

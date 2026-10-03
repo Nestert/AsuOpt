@@ -1,10 +1,13 @@
 process.env.NODE_ENV = 'test';
 
 import { QueryTypes } from 'sequelize';
-import { sequelize, initializeDatabase } from '../src/config/database';
+import { sequelize, initializeDatabase, ensureProjectMigration } from '../src/config/database';
 import { initializeModels } from '../src/config/initializeModels';
 
 const TEST_TABLE_RESET_ORDER = [
+  'document_comparisons',
+  'document_versions',
+  'documents',
   'device_signals',
   'device_type_signals',
   'signals',
@@ -12,6 +15,7 @@ const TEST_TABLE_RESET_ORDER = [
   'kips',
   'device_references',
   'devices',
+  'users',
   'projects',
 ] as const;
 
@@ -55,7 +59,10 @@ beforeAll(async () => {
   try {
     // Инициализируем базу данных в памяти
     await initializeDatabase();
+    // Legacy controller fixtures are explicit test setup, never runtime startup.
+    await ensureProjectMigration();
     await initializeModels();
+    await sequelize.sync({ force: false, alter: false });
   } catch (error) {
     console.error('Ошибка настройки тестовой базы данных:', error);
     throw error;

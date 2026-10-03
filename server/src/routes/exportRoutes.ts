@@ -1,3 +1,5 @@
+import { sequelize } from '../config/database';
+import { createExportCompatibility } from './exportCompatibility';
 import express, { Request, Response, NextFunction } from 'express';
 import * as exportController from '../controllers/exportController';
 import { exportSignalsToPdfPuppeteer } from '../controllers/pdfPuppeteer';
@@ -6,6 +8,7 @@ import { authenticateToken } from '../middleware/auth';
 const router = express.Router();
 
 router.use(authenticateToken);
+router.use(createExportCompatibility(sequelize));
 
 // Экспорт в Excel
 router.get('/excel', (req: Request, res: Response, next: NextFunction) => {

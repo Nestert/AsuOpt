@@ -1,0 +1,11 @@
+.admin-page { min-width: 0; }
+.admin-page > .ant-card, .admin-page > .ant-alert { margin-bottom: 20px; }
+.admin-status { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.admin-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; margin-bottom: 20px; }
+.admin-actions .ant-card-body { display: flex; flex-direction: column; align-items: flex-start; }
+.admin-actions .ant-typography { min-height: 64px; }
+.admin-preview { margin: 20px 0; }
+.admin-error, .admin-confirmation { margin: 20px 0; }
+.admin-table-name { overflow-wrap: anywhere; }
+.admin-modal-actions { margin-top: 12px; }
+@media(max-width:800px){ .admin-actions { grid-template-columns: 1fr; } .admin-page .ant-card-head { padding: 0 16px; } .admin-page .ant-card-body { padding: 20px 16px; } }

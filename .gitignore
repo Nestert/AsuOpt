@@ -47,3 +47,10 @@ server/tmp/
 *.pdf
 
 .claude/
+__pycache__/
+*.py[cod]
+
+.tools/
+/client/dist/
+/client/playwright-report/
+/client/test-results/

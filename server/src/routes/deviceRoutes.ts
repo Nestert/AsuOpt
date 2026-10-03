@@ -1,3 +1,5 @@
+import { sequelize } from '../config/database';
+import { createCanonicalCompatibility } from './canonicalCompatibility';
 import express, { Request, Response, NextFunction } from 'express';
 import * as deviceController from '../controllers/deviceController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
@@ -7,6 +9,7 @@ import { deviceCreateBodySchema, deviceUpdateBodySchema, idParamSchema } from '.
 const router = express.Router();
 
 router.use(authenticateToken);
+router.use(createCanonicalCompatibility(sequelize, 'devices'));
 
 // Получение дерева устройств
 router.get('/tree', (req: Request, res: Response, next: NextFunction) => {

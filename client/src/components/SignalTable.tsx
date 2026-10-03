@@ -71,7 +71,7 @@ const SignalTableContent: React.FC<SignalTableProps> = ({ projectId }) => {
       title: 'AI (Аналоговые входы)',
       dataIndex: 'aiCount',
       key: 'aiCount',
-      render: (text: number, record: DeviceTypeSignal) => (
+      render: (text: number, _record: DeviceTypeSignal) => (
         <span>{text || 0}</span>
       )
     },
@@ -79,7 +79,7 @@ const SignalTableContent: React.FC<SignalTableProps> = ({ projectId }) => {
       title: 'AO (Аналоговые выходы)',
       dataIndex: 'aoCount',
       key: 'aoCount',
-      render: (text: number, record: DeviceTypeSignal) => (
+      render: (text: number, _record: DeviceTypeSignal) => (
         <span>{text || 0}</span>
       )
     },
@@ -87,7 +87,7 @@ const SignalTableContent: React.FC<SignalTableProps> = ({ projectId }) => {
       title: 'DI (Дискретные входы)',
       dataIndex: 'diCount',
       key: 'diCount',
-      render: (text: number, record: DeviceTypeSignal) => (
+      render: (text: number, _record: DeviceTypeSignal) => (
         <span>{text || 0}</span>
       )
     },
@@ -95,7 +95,7 @@ const SignalTableContent: React.FC<SignalTableProps> = ({ projectId }) => {
       title: 'DO (Дискретные выходы)',
       dataIndex: 'doCount',
       key: 'doCount',
-      render: (text: number, record: DeviceTypeSignal) => (
+      render: (text: number, _record: DeviceTypeSignal) => (
         <span>{text || 0}</span>
       )
     },

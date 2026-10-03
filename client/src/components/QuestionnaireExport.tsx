@@ -23,6 +23,7 @@ const QuestionnaireExport: React.FC<QuestionnaireExportProps> = ({ projectId }) 
 
   // Загрузка данных
   const loadData = useCallback(async () => {
+    if (!projectId) return;
     setLoading(true);
     try {
       console.log('QuestionnaireExport: Начинаем загрузку данных...');
@@ -94,6 +95,7 @@ const QuestionnaireExport: React.FC<QuestionnaireExportProps> = ({ projectId }) 
 
   // Генерация опросного листа
   const handleGenerateQuestionnaire = async () => {
+    if (!projectId) { appMessage.warning('Выберите проект'); return; }
     if (selectedDevices.length === 0) {
       appMessage.warning('Выберите хотя бы одно устройство');
       return;

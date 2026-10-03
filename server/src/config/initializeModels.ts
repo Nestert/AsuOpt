@@ -8,7 +8,6 @@ import { Signal } from '../models/Signal';
 import { DeviceSignal } from '../models/DeviceSignal';
 import { User } from '../models/User';
 import { Document, DocumentVersion, DocumentComparison } from '../models/Document';
-import { isProduction } from './env';
 
 export const initializeModels = async () => {
   console.log('🔧 Инициализация моделей...');
@@ -46,20 +45,8 @@ export const initializeModels = async () => {
 
     console.log('✅ Ассоциации установлены');
 
-    if (isProduction) {
-      console.log('⏭️ Пропуск sequelize.sync() в production (используйте миграции)');
-    } else {
-      // Синхронизируем модели с базой данных (без alter, чтобы избежать ошибок)
-      console.log('🔄 Синхронизация с базой данных...');
-      try {
-        await sequelize.sync({ force: false, alter: false });
-        console.log('✅ Синхронизация завершена');
-      } catch (syncError: unknown) {
-        const message = syncError instanceof Error ? syncError.message : String(syncError);
-        console.warn('⚠️  Предупреждение при синхронизации:', message);
-        console.log('⚠️  Продолжаем без полной синхронизации');
-      }
-    }
+    // Registration and associations never change the runtime schema.
+    console.log('⏭️ Синхронизация схемы отключена; используйте офлайн-миграции');
 
   } catch (error) {
     console.error('❌ Ошибка при инициализации моделей:', error);

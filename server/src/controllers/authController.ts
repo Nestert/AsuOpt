@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { Op } from 'sequelize';
 import { User } from '../models/User';
-import { getJwtSecret } from '../config/env';
+import { ALLOW_PUBLIC_REGISTRATION, getJwtSecret } from '../config/env';
 import { ApiError } from '../errors/ApiError';
 
 // JWT секретный ключ (в продакшене должен быть в переменных окружения)
@@ -97,6 +97,10 @@ const JWT_EXPIRES_IN = '24h';
  *         description: Пользователь уже существует
  */
 export const register = async (req: Request, res: Response) => {
+  if (!ALLOW_PUBLIC_REGISTRATION) {
+    throw new ApiError(403, 'REGISTRATION_DISABLED', 'Публичная регистрация отключена');
+  }
+
   const { username, email, password } = req.body;
 
   // Проверка обязательных полей

@@ -24,7 +24,7 @@ const ProjectSelector: React.FC<ProjectSelectorProps> = ({
       setLoading(true);
       const projectList = await projectService.getAllProjects();
       setProjects(projectList);
-    } catch (error) {
+    } catch {
       message.error('Не удалось загрузить список проектов');
     } finally {
       setLoading(false);

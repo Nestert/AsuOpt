@@ -8,7 +8,9 @@ import { ApiError } from '../errors/ApiError';
 import { AuthRequest } from '../middleware/auth';
 import { scheduleComparison } from '../services/comparisonService';
 
-const DOCUMENTS_DIR = path.join(__dirname, '../../uploads/documents');
+const DOCUMENTS_DIR = process.env.DOCUMENTS_DIR
+  ? path.resolve(process.env.DOCUMENTS_DIR)
+  : path.join(__dirname, '../../uploads/documents');
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
@@ -315,7 +317,7 @@ export const downloadComparisonReport = async (req: Request, res: Response, next
       where: { id: req.params.comparisonId, documentId: req.params.id },
     });
     if (!comparison) return next(new ApiError(404, 'NOT_FOUND', 'Сравнение не найдено'));
-    if (comparison.status !== 'DONE' || !comparison.reportText) {
+    if (!['DONE','PARTIAL','UNAVAILABLE'].includes(comparison.status) || !comparison.reportText) {
       return next(new ApiError(409, 'NOT_READY', 'Отчёт ещё не готов'));
     }
 

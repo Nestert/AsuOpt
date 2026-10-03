@@ -197,7 +197,7 @@ export class ProjectController {
   // Создать новый проект
   static async createProject(req: Request, res: Response): Promise<void> {
     try {
-      const { name, description, code, templateId, settings } = req.body;
+      const { name, description, code, settings } = req.body;
 
       // Валидация обязательных полей
       if (!name || !code) {
@@ -220,11 +220,6 @@ export class ProjectController {
         settings: settings ? JSON.stringify(settings) : null,
         // createdBy: req.user?.id, // Для будущей аутентификации
       });
-
-      // Если указан шаблон, копируем данные из него
-      if (templateId) {
-        await ProjectController.applyTemplate(project.id, templateId);
-      }
 
       res.status(201).json(project);
     } catch (error) {
@@ -336,13 +331,6 @@ export class ProjectController {
     }
   }
 
-  // Применить шаблон к проекту
-  static async applyTemplate(projectId: number, templateId: number): Promise<void> {
-    // TODO: Логика копирования данных из шаблона
-    // Будет реализована в следующих этапах
-    console.log(`Применение шаблона ${templateId} к проекту ${projectId} - пока не реализовано`);
-  }
-
   // Экспорт проекта
   static async exportProject(req: Request, res: Response): Promise<void> {
     try {
@@ -376,50 +364,6 @@ export class ProjectController {
       res.json(exportData);
     } catch (error) {
       console.error('Ошибка при экспорте проекта:', error);
-      res.status(500).json({ message: 'Ошибка сервера' });
-    }
-  }
-
-  // Копирование проекта
-  static async copyProject(req: Request, res: Response): Promise<void> {
-    try {
-      const { id } = req.params;
-      const { name, code } = req.body;
-
-      if (!name || !code) {
-        res.status(400).json({ message: 'Название и код нового проекта обязательны' });
-        return;
-      }
-
-      // Проверяем существование исходного проекта
-      const sourceProject = await Project.findByPk(id);
-      if (!sourceProject) {
-        res.status(404).json({ message: 'Исходный проект не найден' });
-        return;
-      }
-
-      // Проверяем уникальность кода
-      const existingProject = await Project.findOne({ where: { code: code.toUpperCase() } });
-      if (existingProject) {
-        res.status(400).json({ message: 'Проект с таким кодом уже существует' });
-        return;
-      }
-
-      // Создаем новый проект
-      const newProject = await Project.create({
-        name,
-        code: code.toUpperCase(),
-        description: `Копия проекта "${sourceProject.name}"`,
-        status: 'active',
-        settings: sourceProject.settings,
-      });
-
-      // TODO: Копируем устройства и другие связанные данные
-      // Это будет реализовано в следующих этапах
-
-      res.status(201).json(newProject);
-    } catch (error) {
-      console.error('Ошибка при копировании проекта:', error);
       res.status(500).json({ message: 'Ошибка сервера' });
     }
   }

@@ -1,114 +1,32 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Project } from '../interfaces/Project';
-import { projectService } from '../services/projectService';
-
+import { workspaceApi } from '../workspace/api';
 interface ProjectContextType {
-  currentProject: Project | null;
-  currentProjectId: number | null;
-  projects: Project[];
-  loading: boolean;
+  currentProject: Project | null; currentProjectId: number | null; projects: Project[]; loading: boolean;
   setCurrentProjectId: (projectId: number | null) => void;
-  refreshProjects: () => Promise<void>;
-  refreshCurrentProject: () => Promise<void>;
+  refreshProjects: () => Promise<void>; refreshCurrentProject: () => Promise<void>;
 }
-
 const ProjectContext = createContext<ProjectContextType | undefined>(undefined);
-
-interface ProjectProviderProps {
-  children: ReactNode;
-}
-
-export const ProjectProvider: React.FC<ProjectProviderProps> = ({ children }) => {
-  const [currentProject, setCurrentProject] = useState<Project | null>(null);
-  const [currentProjectId, setCurrentProjectIdState] = useState<number | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  // Установка текущего проекта
-  const setCurrentProjectId = useCallback((projectId: number | null) => {
-    setCurrentProjectIdState(projectId);
-    
-    // Сохраняем в localStorage
-    if (projectId) {
-      localStorage.setItem('currentProjectId', projectId.toString());
-    } else {
-      localStorage.removeItem('currentProjectId');
-    }
-  }, []);
-
-  const refreshProjects = useCallback(async () => {
-    try {
-      setLoading(true);
-      const projectList = await projectService.getAllProjects();
-      setProjects(projectList);
-      
-      // Если нет выбранного проекта, выбираем дефолтный
-      if (!currentProjectId && projectList.length > 0) {
-        const defaultProject = projectList.find(p => p.code === 'DEFAULT') || projectList[0];
-        setCurrentProjectId(defaultProject.id);
-      }
-    } catch (error) {
-      console.error('Ошибка при загрузке проектов:', error);
-    } finally {
-      setLoading(false);
-    }
-  }, [currentProjectId, setCurrentProjectId]);
-
-  const refreshCurrentProject = useCallback(async () => {
-    if (currentProjectId) {
-      try {
-        const project = await projectService.getProjectById(currentProjectId);
-        setCurrentProject(project);
-      } catch (error) {
-        console.error('Ошибка при загрузке текущего проекта:', error);
-        setCurrentProject(null);
-      }
-    } else {
-      setCurrentProject(null);
-    }
-  }, [currentProjectId]);
-
-  // Загружаем список проектов при монтировании
-  useEffect(() => {
-    refreshProjects();
-  }, [refreshProjects]);
-
-  // Загружаем данные текущего проекта при изменении currentProjectId
-  useEffect(() => {
-    refreshCurrentProject();
-  }, [currentProjectId, refreshCurrentProject]);
-
-  // Инициализация при загрузке
-  useEffect(() => {
-    // Восстанавливаем из localStorage
-    const savedProjectId = localStorage.getItem('currentProjectId');
-    if (savedProjectId) {
-      setCurrentProjectIdState(parseInt(savedProjectId, 10));
-    }
-  }, []);
-
-  const value: ProjectContextType = {
-    currentProject,
-    currentProjectId,
-    projects,
-    loading,
-    setCurrentProjectId,
-    refreshProjects,
-    refreshCurrentProject,
-  };
-
-  return (
-    <ProjectContext.Provider value={value}>
-      {children}
-    </ProjectContext.Provider>
-  );
+export const ProjectProvider = ({ children }: { children: ReactNode }) => {
+  const { projectId } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const section = location.pathname.split('/')[3];
+  const targetSection = ['overview', 'devices', 'signals', 'documents', 'exchange', 'settings', 'admin'].includes(section) ? section : 'devices';
+  const client = useQueryClient();
+  const id = projectId && /^\d+$/.test(projectId) ? Number(projectId) : null;
+  const query = useQuery({ queryKey: ['projects'], queryFn: ({ signal }) => workspaceApi.projects(signal) });
+  const projects = query.data ?? [];
+  const project = projects.find((item) => item.id === id) ?? null;
+  useEffect(() => { if (project) localStorage.setItem('currentProjectId', String(project.id)); }, [project]);
+  const refresh = async () => { await client.invalidateQueries({ queryKey: ['projects'] }); };
+  return <ProjectContext.Provider value={{ currentProject: project, currentProjectId: id, projects, loading: query.isPending,
+    setCurrentProjectId: (next) => { void navigate(next ? `/projects/${next}/${targetSection}` : '/'); }, refreshProjects: refresh, refreshCurrentProject: refresh }}>{children}</ProjectContext.Provider>;
 };
-
-// Хук для использования контекста
-export const useProject = (): ProjectContextType => {
-  const context = useContext(ProjectContext);
-  if (context === undefined) {
-    throw new Error('useProject должен использоваться внутри ProjectProvider');
-  }
-  return context;
-}; 
+export const useProject = () => {
+  const value = useContext(ProjectContext);
+  if (!value) throw new Error('useProject должен использоваться внутри ProjectProvider');
+  return value;
+};

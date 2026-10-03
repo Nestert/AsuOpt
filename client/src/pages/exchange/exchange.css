@@ -1,0 +1,23 @@
+.exchange-page, .import-wizard { min-width: 0; }
+.export-panel { display: grid; gap: 20px; min-width: 0; }
+.export-panel .ant-alert { margin: 12px 0; }
+.export-panel .ant-select { width: 100%; }
+.export-form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 20px; }
+.export-columns { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.export-counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.export-note { margin: 16px 0; }
+.export-transfer { margin: 16px 0; }
+.export-actions { margin-top: 12px; }
+@media (max-width: 800px) { .export-form-grid { grid-template-columns: 1fr; } .export-columns { grid-template-columns: repeat(2,minmax(0,1fr)); } .export-panel .ant-card-head { padding: 0 16px; } .export-panel .ant-card-body { padding: 20px 16px; } }
+.import-wizard .ant-steps { margin-bottom: 24px; }
+.import-wizard .ant-alert, .import-wizard .ant-collapse, .import-wizard .ant-table-wrapper { margin: 16px 0; }
+.import-wizard .ant-space { margin: 16px 0; }
+.import-form-grid, .import-mapping-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0 20px; }
+.import-mapping-grid { margin-top: 24px; }
+.import-wizard .ant-select, .import-wizard .ant-input-number { width: 100%; }
+.import-row-error { color: #b42318; }
+.import-wizard td, .import-file-name { overflow-wrap: anywhere; white-space: pre-wrap; }
+.import-counts { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0; }
+.import-wizard .ant-upload-drag { margin-bottom: 24px; }
+@media (max-width: 1200px) { .import-form-grid, .import-mapping-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 800px) { .import-form-grid, .import-mapping-grid { grid-template-columns: 1fr; } .import-wizard .ant-card-head { padding: 0 16px; } .import-wizard .ant-card-body { padding: 20px 16px; } }

@@ -1,0 +1,35 @@
+import { createHash } from 'crypto';
+import { QueryTypes, Sequelize } from 'sequelize';
+import { migrations } from '../migrations/runner';
+import { quoteIdentifier } from '../migrations/sqliteTable';
+export interface ReadinessCheck { name:string; ready:boolean; code:string; details?:Record<string,unknown> }
+const required:Record<string,string[]>={
+  projects:['id','name','code','status','description','settings','created_by','created_at','updated_at'],users:['id','username','email','password','role','is_active','created_at','updated_at'],
+  device_references:['id','project_id','posDesignation','dataCategory','systemCode','parentDeviceReferenceId'],
+  devices:['id','project_id'],device_identity_map:['legacyDeviceId','deviceReferenceId'],kips:['deviceReferenceId'],zras:['deviceReferenceId'],
+  signals:['id','type','name','category','description','totalCount'],device_signals:['deviceReferenceId','signalId','count','project_id'],device_signal_overrides:['deviceReferenceId','signalId'],
+  device_type_signals:['project_id'],signal_generation_profiles:['project_id'],
+  documents:['id','project_id','name','description','created_by','created_at','updated_at','search_text'],document_versions:['id','document_id','version_number','filename','storage_path','mime_type','file_size','change_comment','uploaded_by','created_at','sha256'],
+  document_comparisons:['id','document_id','status','base_version_id','target_version_id','report_text','report_json','warnings','started_at','finished_at','created_at'],
+  storage_operations:['id','kind','state','relative_path','result_project_id','payload','created_at','updated_at'],background_jobs:['id','project_id','kind','state','stage','payload','attempts','subject_id','idempotency_key','completed','total','result','error','created_at','updated_at'],
+  import_sessions:['id','project_id','filename','format','sha256','source','created_by','created_at','preview','preview_token','job_id'],maintenance_operations:['id','action','project_id','actor_id','fingerprint','result','created_at'],
+};
+export async function canonicalSchemaCheck(database:Sequelize):Promise<ReadinessCheck>{
+  const check=(ready:boolean,code:string,details?:Record<string,unknown>):ReadinessCheck=>({name:'schema',ready,code,details});
+  try{
+    const tables=new Set((await database.query<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'",{type:QueryTypes.SELECT})).map(row=>row.name));
+    if(!tables.has('schema_migrations'))return check(false,'MIGRATIONS_REQUIRED',{requiredVersion:migrations.at(-1)!.version});
+    const history=await database.query<{version:number;name:string;checksum:string}>('SELECT version,name,checksum FROM schema_migrations ORDER BY version',{type:QueryTypes.SELECT});
+    if(history.some(row=>!migrations.some(migration=>migration.version===row.version)))return check(false,'MIGRATION_UNKNOWN');
+    for(const migration of migrations){const row=history.find(entry=>entry.version===migration.version);if(!row)return check(false,'MIGRATIONS_REQUIRED',{requiredVersion:migrations.at(-1)!.version});const checksum=createHash('sha256').update(`${migration.version}:${migration.name}:${migration.revision}`).digest('hex');if(row.name!==migration.name||row.checksum!==checksum)return check(false,'MIGRATION_REVISION_MISMATCH',{version:migration.version});}
+    for(const [table,fields]of Object.entries(required)){if(!tables.has(table))return check(false,'SCHEMA_TABLE_MISSING',{table});const columns=new Set((await database.query<{name:string}>(`PRAGMA table_info(${quoteIdentifier(table)})`,{type:QueryTypes.SELECT})).map(row=>row.name));const missing=fields.filter(field=>!columns.has(field));if(missing.length)return check(false,'SCHEMA_COLUMN_MISSING',{table,columns:missing});}
+    const indices:Record<string,Record<string,string[]>>={device_references:{idx_device_references_proj_pos:['project_id','posDesignation'],idx_device_references_id_project:['id','project_id']},device_signals:{idx_device_signals_reference_signal:['deviceReferenceId','signalId']},kips:{idx_kips_device_reference:['deviceReferenceId']},zras:{idx_zras_device_reference:['deviceReferenceId']}};
+    for(const [table,names]of Object.entries(indices)){const actual=await database.query<{name:string;unique:number}>(`PRAGMA index_list(${quoteIdentifier(table)})`,{type:QueryTypes.SELECT});for(const [name,fields]of Object.entries(names)){if(!actual.some(index=>index.name===name&&index.unique===1))return check(false,'SCHEMA_INDEX_MISSING',{name});const columns=await database.query<{name:string}>(`PRAGMA index_info(${quoteIdentifier(name)})`,{type:QueryTypes.SELECT});if(JSON.stringify(columns.map(column=>column.name))!==JSON.stringify(fields))return check(false,'SCHEMA_INDEX_MISMATCH',{name});}}
+    const triggers=new Set((await database.query<{name:string}>("SELECT name FROM sqlite_master WHERE type='trigger'",{type:QueryTypes.SELECT})).map(row=>row.name));
+    for(const name of ['legacy_device_insert_disabled','canonical_assignment_required_insert','canonical_assignment_required_update'])if(!triggers.has(name))return check(false,'SCHEMA_TRIGGER_MISSING',{name});
+    const integrity=await database.query<Record<string,string>>('PRAGMA quick_check',{type:QueryTypes.SELECT});if(integrity.length!==1||Object.values(integrity[0])[0]!=='ok')return check(false,'SQLITE_INTEGRITY_FAILED');
+    if((await database.query('PRAGMA foreign_key_check',{type:QueryTypes.SELECT})).length)return check(false,'SQLITE_FOREIGN_KEYS_FAILED');
+    const [enabled]=await database.query<{foreign_keys:number}>('PRAGMA foreign_keys',{type:QueryTypes.SELECT});if(enabled.foreign_keys!==1)return check(false,'SQLITE_FOREIGN_KEYS_DISABLED');
+    return check(true,'OK',{version:migrations.at(-1)!.version});
+  }catch{return check(false,'DATABASE_CHECK_FAILED');}
+}

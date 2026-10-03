@@ -31,6 +31,17 @@ describe('AuthContext unauthorized flow', () => {
     mockGetCurrentUser.mockReset();
   });
 
+  it('does not resurrect an expired session from a late auth check', async () => {
+    localStorage.setItem('token', 'expired');
+    let resolve!: (value: unknown) => void;
+    mockGetCurrentUser.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    render(<AuthProvider><Probe /></AuthProvider>);
+    act(() => { window.dispatchEvent(new CustomEvent('asuopt:auth-unauthorized')); });
+    await act(async () => { resolve({ id: 1, username: 'late' }); });
+    expect(screen.getByTestId('auth')).toHaveTextContent('false');
+    expect(localStorage.getItem('token')).toBeNull();
+  });
+
   it('clears auth state on unauthorized event without hard redirect', async () => {
     const originalHref = window.location.href;
 

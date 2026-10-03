@@ -25,9 +25,10 @@ const DataExportContent: React.FC = () => {
   // Обработчик экспорта устройств в Excel
   const handleExportDevices = async () => {
     try {
+      if (!currentProjectId) throw new Error('Выберите проект');
       setLoading(true);
 
-      const blob = await exportService.exportDevicesToExcel();
+      const blob = await exportService.exportDevicesToExcel(currentProjectId);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

@@ -18,15 +18,31 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '18'
+        node-version: '24'
         cache: 'npm'
         cache-dependency-path: server/package-lock.json
 
     - name: Install server dependencies
       run: cd server && npm ci
 
+    - name: Audit server dependencies
+      run: cd server && npm audit --audit-level=moderate
+
     - name: Run backend linting
       run: cd server && npm run lint
+
+    - name: Build backend
+      run: cd server && npm run build
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install PDF worker dependencies
+      run: python3 -m pip install -r server/requirements.txt
+
+    - name: Verify backup, restore and PDF worker tooling
+      run: python3 -m unittest discover -s tests -v
 
     - name: Run backend tests with coverage
       run: cd server && npm run test:coverage
@@ -47,18 +63,24 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '18'
+        node-version: '24'
         cache: 'npm'
         cache-dependency-path: client/package-lock.json
 
     - name: Install client dependencies
       run: cd client && npm ci
 
+    - name: Audit client dependencies
+      run: cd client && npm audit --audit-level=moderate
+
     - name: Run frontend linting
       run: cd client && npm run lint
 
+    - name: Check frontend types
+      run: cd client && npm run typecheck
+
     - name: Run frontend tests
-      run: cd client && npm test -- --coverage --watchAll=false --testPathIgnorePatterns="DeviceFilters.test.tsx"
+      run: cd client && npm test -- --coverage --runInBand
 
     - name: Upload frontend coverage to Codecov
       uses: codecov/codecov-action@v4
@@ -69,6 +91,21 @@ jobs:
 
     - name: Build frontend
       run: cd client && npm run build
+
+    - name: Install browser for UI tests
+      run: cd client && npx playwright install --with-deps chromium
+
+    - name: Run browser scenarios
+      run: cd client && npm run test:e2e
+
+    - name: Upload browser diagnostics
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: frontend-browser-diagnostics
+        path: |
+          client/playwright-report/
+          client/test-results/
 
   build-and-deploy:
     runs-on: ubuntu-latest
@@ -83,7 +120,7 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '18'
+        node-version: '24'
         cache: 'npm'
         cache-dependency-path: |
           server/package-lock.json
@@ -101,16 +138,34 @@ jobs:
     - name: Build client
       run: cd client && npm run build
 
-    - name: Create deployment package
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Create and verify deployment package
       run: |
-        mkdir -p dist
-        cp -r server/dist/* dist/
-        cp -r client/build/* dist/
-        cp server/package*.json dist/
-        cp restart_services.sh dist/
+        python3 scripts/build_release.py --output release
+        python3 scripts/verify_release.py release
+
+    - name: Install production dependencies in the packaged server
+      run: cd release/server && npm ci --omit=dev
+
+    - name: Install packaged PDF worker dependencies
+      run: python3 -m pip install -r release/server/requirements.txt
+
+    - name: Install Chromium for the packaged runtime check
+      run: cd client && npx playwright install --with-deps chromium
+
+    - name: Check packaged Python, Chromium and fonts
+      run: |
+        task_chromium_path=$(node -p 'require("./client/node_modules/@playwright/test").chromium.executablePath()')
+        CHROMIUM_EXECUTABLE_PATH="$task_chromium_path" node release/scripts/check_runtime.cjs release
+
+    - name: Exclude installed dependencies from the portable artifact
+      run: rm -rf release/server/node_modules
 
     - name: Upload build artifacts
       uses: actions/upload-artifact@v4
       with:
         name: asuopt-build
-        path: dist/
+        path: release/

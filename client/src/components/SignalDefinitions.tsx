@@ -55,7 +55,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       const data = await signalService.getAllSignals();
       setSignals(data);
       setLoading(false);
-    } catch (error) {
+    } catch {
       message.error('Не удалось загрузить сигналы');
       setLoading(false);
     }
@@ -114,7 +114,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
 
       setIsModalVisible(false);
       fetchSignals();
-    } catch (error) {
+    } catch {
       message.error('Произошла ошибка при сохранении сигнала');
     }
   };
@@ -125,7 +125,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       await signalService.deleteSignal(id);
       message.success('Сигнал успешно удален');
       fetchSignals();
-    } catch (error) {
+    } catch {
       message.error('Не удалось удалить сигнал');
     }
   };
@@ -209,7 +209,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       } else {
         message.error(result.message);
       }
-    } catch (error) {
+    } catch {
       message.error('Ошибка при импорте сигналов');
     } finally {
       setUploading(false);
@@ -238,7 +238,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       } else {
         message.error(result.message);
       }
-    } catch (error) {
+    } catch {
       message.error('Ошибка при назначении сигналов устройствам');
     } finally {
       setLoading(false);

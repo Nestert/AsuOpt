@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Modal, Button, Select, Space, message } from 'antd';
 import { FilePdfOutlined, FileWordOutlined } from '@ant-design/icons';
-import { deviceService, exportService } from '../services/api';
+import { exportsApi } from '../pages/exchange/exportsApi';
+import { useProject } from '../contexts/ProjectContext';
 
 interface QuestionnaireModalProps {
   visible: boolean;
@@ -12,25 +13,15 @@ interface QuestionnaireModalProps {
 const { Option } = Select;
 
 const QuestionnaireModal: React.FC<QuestionnaireModalProps> = ({ visible, deviceIds, onClose }) => {
+  const { currentProjectId } = useProject();
   const [format, setFormat] = useState<'pdf' | 'word'>('pdf');
   const [loading, setLoading] = useState(false);
 
   const handleGenerate = async () => {
     setLoading(true);
     try {
-      const devicesData = await deviceService.getDevicesByIds(deviceIds);
-      
-      // Преобразуем формат DeviceFullData в формат { device, kip, zra }
-      const transformedDevices = devicesData.map((d: any) => ({
-        device: d.reference,
-        kip: d.kip,
-        zra: d.zra
-      }));
-      
-      const blob = await exportService.generateQuestionnaire({
-        devices: transformedDevices,
-        format
-      });
+      if (!currentProjectId) throw new Error('Выберите проект');
+      const { blob } = await exportsApi.download(currentProjectId, { kind: 'questionnaire', format: format === 'word' ? 'docx' : 'pdf', scope: { mode: 'selected', deviceIds } });
       const url = window.URL.createObjectURL(blob);
 
       const a = document.createElement('a');

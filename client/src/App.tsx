@@ -1,388 +1,90 @@
-import React, { useState, useCallback } from 'react';
-// Импортируем патч для совместимости с React 19
+import { lazy, Suspense, useEffect, useState } from 'react';
 import '@ant-design/v5-patch-for-react-19';
-import { ConfigProvider, Layout, Tabs, App, Space, Spin, Button, Dropdown } from 'antd';
-import { LogoutOutlined, UserOutlined } from '@ant-design/icons';
+import { App as AntApp, Button, Card, ConfigProvider, Dropdown, Layout, Menu, Select, Space, Tag, Typography } from 'antd';
+import { DashboardOutlined, DatabaseOutlined, FileTextOutlined, ImportOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SettingOutlined, TableOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons';
 import ruRU from 'antd/es/locale/ru_RU';
-import DeviceTree from './components/DeviceTree';
-import DeviceDetails from './components/DeviceDetails';
-import BatchEditModal from './components/BatchEditModal';
-import QuestionnaireModal from './components/QuestionnaireModal';
-import ImportData from './components/ImportData';
-import DatabaseActions from './components/DatabaseActions';
-import SignalManagement from './components/SignalManagement';
-import DataExport from './components/DataExport';
-import ProjectSelector from './components/ProjectSelector';
-import ProjectManagement from './components/ProjectManagement';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useNavigate } from 'react-router-dom';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { ProjectProvider, useProject } from './contexts/ProjectContext';
 import Login from './components/Login';
 import Register from './components/Register';
-import DocumentManager from './components/DocumentManager';
-import { ProjectProvider, useProject } from './contexts/ProjectContext';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
+const DocumentsPage = lazy(() => import('./pages/documents/DocumentsPage'));
+const SignalsPage = lazy(() => import('./pages/signals/SignalsPage'));
+const ProjectsPage = lazy(() => import('./pages/projects/ProjectsPage'));
+const SettingsPage = lazy(() => import('./pages/projects/ProjectsPage').then((module) => ({ default: module.SettingsPage })));
+const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
+const ExchangePage = lazy(() => import('./pages/exchange/ExchangePage'));
+import { workspaceApi } from './workspace/api';
+import { Loading, NoData, QueryError } from './workspace/QueryState';
+const DevicesPage = lazy(() => import('./pages/devices/DevicesPage'));
 import './App.css';
-
-const { Header, Sider, Content } = Layout;
-
-// Компонент с аутентификацией и маршрутизацией
-const MainApp: React.FC = () => {
-  const { isAuthenticated, isLoading } = useAuth();
-
-  if (isLoading) {
-    return (
-      <div style={{
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        minHeight: '100vh'
-      }}>
-        <Spin size="large" />
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return <AuthWrapper />;
-  }
-
-  return <InnerApp />;
-};
-
-
-// Компонент для управления отображением Login/Register
-const AuthWrapper: React.FC = () => {
-  const [isLogin, setIsLogin] = useState(true);
-
-  return isLogin ? (
-    <Login onSwitchToRegister={() => setIsLogin(false)} />
-  ) : (
-    <Register onSwitchToLogin={() => setIsLogin(true)} />
-  );
-};
-
-// Внутренний компонент основного приложения
-const InnerApp: React.FC = () => {
-  const [selectedDeviceId, setSelectedDeviceId] = useState<number | null>(null);
-  const [selectedDeviceIds, setSelectedDeviceIds] = useState<number[]>([]);
-  const [treeUpdateCounter, setTreeUpdateCounter] = useState<number>(0);
-  const [projectManagementVisible, setProjectManagementVisible] = useState(false);
-  const [batchEditVisible, setBatchEditVisible] = useState(false);
-  const [questionnaireVisible, setQuestionnaireVisible] = useState(false);
-  const [questionnaireDeviceIds, setQuestionnaireDeviceIds] = useState<number[]>([]);
-
-  // Теперь notification доступен внутри компонента App
-  const { notification } = App.useApp();
-
-  // Используем контексты
-  const { currentProjectId, setCurrentProjectId, refreshProjects } = useProject();
-  const { user, logout } = useAuth();
-
-  // Обработчик выхода
-  const handleLogout = () => {
-    logout();
-    notification.success({
-      message: 'Выход выполнен',
-      description: 'Вы успешно вышли из системы',
-      duration: 3
-    });
-  };
-
-  // Обработчик выбора устройства
-  const handleSelectDevice = useCallback((deviceId: number | null) => {
-    setSelectedDeviceId(deviceId);
-  }, []);
-
-  // Обработчик множественного выбора устройств
-  const handleSelectDevices = useCallback((deviceIds: number[]) => {
-    setSelectedDeviceIds(deviceIds);
-    // Также устанавливаем первое выбранное устройство для одиночного просмотра
-    if (deviceIds.length > 0) {
-      setSelectedDeviceId(deviceIds[0]);
-    } else {
-      setSelectedDeviceId(null);
-    }
-  }, []);
-
-  // Обработчик смены вкладки
-  const handleTabChange = (key: string) => {
-    if (key !== 'devices') {
-      // setSelectedDeviceId(null);
-    }
-  };
-
-  // Обработчик успешного импорта
-  const handleImportSuccess = (message: string) => {
-    notification.success({
-      message: 'Успешный импорт',
-      description: message,
-      duration: 5
-    });
-    // Обновляем дерево устройств после импорта
-    setTreeUpdateCounter(prev => prev + 1);
-  };
-
-  // Обработчик ошибки импорта
-  const handleImportError = (error: string) => {
-    notification.error({
-      message: 'Ошибка импорта',
-      description: error,
-      duration: 5
-    });
-  };
-
-  // Обработчик удаления устройства
-  const handleDeviceDeleted = useCallback(() => {
-    setSelectedDeviceId(null);
-    setTreeUpdateCounter(prev => prev + 1);
-  }, []);
-
-  // Обработчик обновления устройства
-  const handleDeviceUpdated = useCallback(() => {
-    setTreeUpdateCounter(prev => prev + 1);
-  }, []);
-
-  // Обработчик очистки базы данных
-  const handleDatabaseCleared = () => {
-    notification.success({
-      message: 'База данных обновлена',
-      description: 'Операция выполнена успешно',
-      duration: 5
-    });
-    // Сбрасываем выбранное устройство
-    setSelectedDeviceId(null);
-    // Обновляем дерево устройств
-    setTreeUpdateCounter(prev => prev + 1);
-  };
-
-  // Обработчики для проектов
-  const handleProjectChange = (projectId: number | null) => {
-    setCurrentProjectId(projectId);
-    // Сбрасываем выбранное устройство при смене проекта
-    setSelectedDeviceId(null);
-    // Обновляем дерево устройств
-    setTreeUpdateCounter(prev => prev + 1);
-  };
-
-  const handleManageProjects = () => {
-    setProjectManagementVisible(true);
-  };
-
-  const handleProjectCreated = () => {
-    refreshProjects();
-    notification.success({
-      message: 'Проект создан',
-      description: 'Новый проект успешно создан',
-      duration: 3
-    });
-  };
-
-  // Меню пользователя
-  const userMenuItems = [
-    {
-      key: 'user-info',
-      label: (
-        <div style={{ padding: '8px 0' }}>
-          <div><strong>{user?.username}</strong></div>
-          <div style={{ fontSize: '12px', color: '#666' }}>{user?.email}</div>
-          <div style={{ fontSize: '12px', color: '#666' }}>Роль: {user?.role === 'admin' ? 'Администратор' : 'Пользователь'}</div>
-        </div>
-      ),
-      disabled: true,
-    },
-    {
-      type: 'divider' as const,
-    },
-    {
-      key: 'logout',
-      icon: <LogoutOutlined />,
-      label: 'Выйти',
-      onClick: handleLogout,
-    },
-  ];
-
-  return (
-    <Layout className="app-layout">
-      <Header className="app-header">
-        <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-          <h1 style={{ margin: 0, color: 'white' }}>АСУ-Оптимизация</h1>
-          <Space>
-            <ProjectSelector
-              currentProjectId={currentProjectId}
-              onProjectChange={handleProjectChange}
-              onManageProjects={handleManageProjects}
-            />
-            <Dropdown
-              menu={{ items: userMenuItems }}
-              placement="bottomRight"
-              trigger={['click']}
-            >
-              <Button
-                type="text"
-                icon={<UserOutlined />}
-                style={{ color: 'white' }}
-              >
-                {user?.username}
-              </Button>
-            </Dropdown>
-          </Space>
-        </Space>
-      </Header>
-
-      <Layout className="main-layout">
-        <Tabs
-          defaultActiveKey="devices"
-          onChange={handleTabChange}
-          type="card"
-          className="main-tabs"
-          items={[
-            {
-              key: 'devices',
-              label: 'Устройства',
-              children: (
-                <Layout className="content-layout">
-                  <Sider width={350} className="app-sider">
-                    <DeviceTree
-                      onSelectDevice={handleSelectDevice}
-                      onSelectDevices={handleSelectDevices}
-                      onOpenBatchEdit={(deviceIds) => {
-                        setSelectedDeviceIds(deviceIds);
-                        setBatchEditVisible(true);
-                      }}
-                      onGenerateQuestionnaire={(deviceIds) => {
-                        setQuestionnaireDeviceIds(deviceIds);
-                        setQuestionnaireVisible(true);
-                      }}
-                      updateCounter={treeUpdateCounter}
-                    />
-                  </Sider>
-                  <Content className="app-content">
-                    <DeviceDetails
-                      deviceId={selectedDeviceId}
-                      onDeviceDeleted={handleDeviceDeleted}
-                      onDeviceUpdated={handleDeviceUpdated}
-                    />
-                  </Content>
-                </Layout>
-              )
-            },
-            {
-              key: 'signals',
-              label: 'Сигналы',
-              children: (
-                <Layout className="content-layout">
-                  <Content className="app-content">
-                    <SignalManagement />
-                  </Content>
-                </Layout>
-              )
-            },
-            {
-              key: 'documents',
-              label: 'Документы',
-              children: (
-                <Layout className="content-layout">
-                  <Content className="app-content">
-                    <DocumentManager />
-                  </Content>
-                </Layout>
-              )
-            },
-            {
-              key: 'export',
-              label: 'Экспорт данных',
-              children: (
-                <Layout className="content-layout">
-                  <Content className="app-content">
-                    <DataExport />
-                  </Content>
-                </Layout>
-              )
-            },
-            {
-              key: 'import',
-              label: 'Импорт данных',
-              children: (
-                <Layout className="content-layout">
-                  <Content className="app-content">
-                    <ImportData
-                      onImportSuccess={handleImportSuccess}
-                      onImportError={handleImportError}
-                    />
-                  </Content>
-                </Layout>
-              )
-            },
-            {
-              key: 'database',
-              label: 'Управление БД',
-              children: (
-                <Layout className="content-layout">
-                  <Content className="app-content">
-                    <DatabaseActions
-                      onDatabaseCleared={handleDatabaseCleared}
-                    />
-                  </Content>
-                </Layout>
-              )
-            }
-          ]}
-        />
-      </Layout>
-
-      {/* Модальное окно управления проектами */}
-      <ProjectManagement
-        visible={projectManagementVisible}
-        onClose={() => setProjectManagementVisible(false)}
-        onProjectCreated={handleProjectCreated}
-        currentProjectId={currentProjectId}
-      />
-
-      {/* Модальное окно массового редактирования */}
-      <BatchEditModal
-        visible={batchEditVisible}
-        deviceIds={selectedDeviceIds}
-        onClose={() => {
-          setBatchEditVisible(false);
-          setSelectedDeviceIds([]);
-        }}
-        onSuccess={() => {
-          setTreeUpdateCounter(prev => prev + 1);
-        }}
-      />
-
-      {/* Модальное окно генерации опросного листа */}
-      <QuestionnaireModal
-        visible={questionnaireVisible}
-        deviceIds={questionnaireDeviceIds}
-        onClose={() => {
-          setQuestionnaireVisible(false);
-          setQuestionnaireDeviceIds([]);
-        }}
-      />
+const titles: Record<string, string> = { overview: 'Обзор', devices: 'Устройства', signals: 'Сигналы', documents: 'Документы', exchange: 'Импорт и экспорт', settings: 'Настройки', admin: 'Обслуживание базы' };
+function ProjectEntry() {
+  const query = useQuery({ queryKey: ['projects'], queryFn: ({ signal }) => workspaceApi.projects(signal) });
+  if (query.isPending) return <Loading />;
+  if (query.isError) return <QueryError error={query.error} retry={query.refetch} />;
+  if (!query.data.length) return <Navigate to="/projects" replace />;
+  const saved = Number(localStorage.getItem('currentProjectId'));
+  const project = query.data.find((item) => item.id === saved) ?? query.data.find((item) => item.code === 'DEFAULT') ?? query.data[0];
+  return <Navigate to={`/projects/${project.id}/devices`} replace />;
+}
+function WorkspaceShell() {
+  const { user } = useAuth();
+  const { currentProject, currentProjectId, projects, loading, setCurrentProjectId } = useProject();
+  const query = useQuery({ queryKey: ['projects'], queryFn: ({ signal }) => workspaceApi.projects(signal) });
+  const location = useLocation(); const navigate = useNavigate();
+  const [collapsed, setCollapsed] = useState(false);
+  const section = location.pathname.split('/')[3] || 'devices';
+  const entries = [{ key: 'overview', icon: <DashboardOutlined /> }, { key: 'devices', icon: <TableOutlined /> }, { key: 'signals', icon: <ThunderboltOutlined /> }, { key: 'documents', icon: <FileTextOutlined /> }, { key: 'exchange', icon: <ImportOutlined /> }, { key: 'settings', icon: <SettingOutlined /> }, ...(user?.role === 'admin' ? [{ key: 'admin', icon: <DatabaseOutlined /> }] : [])];
+  return <Layout className="workspace-shell">
+    <Layout.Sider theme="light" width={206} collapsedWidth={64} collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} className="workspace-nav">
+      <div className="brand" title="АСУ-Оптимизация"><span className="brand-mark">АО</span>{!collapsed && <span>АСУ-Оптимизация<small>Рабочее место инженера</small></span>}</div>
+      <Menu selectedKeys={[section]} items={entries.map((entry) => ({ ...entry, label: titles[entry.key] }))} onClick={({ key }) => { void navigate(`/projects/${currentProjectId}/${key}`); }} />
+      <div className="nav-footer"><Button type="text" aria-label={collapsed ? 'Развернуть меню' : 'Свернуть меню'} icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={() => setCollapsed(!collapsed)} /></div>
+    </Layout.Sider>
+    <Layout className="workspace-main">
+      <Layout.Header className="workspace-header"><div className="project-control"><span className="eyebrow">Проект</span><Select aria-label="Текущий проект" value={currentProjectId ?? undefined} loading={loading} showSearch optionFilterProp="label" options={projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} onChange={setCurrentProjectId} /></div>
+        <Space>{currentProject?.status === 'archived' && <Tag>Архив · чтение</Tag>}<Dropdown trigger={['click']} menu={{ items: [{ key: 'info', disabled: true, label: user?.email }, { key: 'logout', label: 'Выйти', icon: <LogoutOutlined />, onClick: () => { void navigate('/logout'); } }] }}><Button type="text" icon={<UserOutlined />}>{user?.username}</Button></Dropdown></Space>
+      </Layout.Header>
+      <Layout.Content className="workspace-content">
+        {loading ? <Loading /> : query.isError ? <QueryError error={query.error} retry={query.refetch} /> : !currentProject ? <NoData description="Проект не найден. Выберите другой проект" /> : <Outlet key={currentProject.id} />}
+      </Layout.Content>
     </Layout>
-  );
-};
-
-// Основной компонент приложения
-const AppComponent: React.FC = () => {
-  return (
-    <ConfigProvider
-      locale={ruRU}
-      theme={{
-        token: {
-          colorPrimary: '#1677ff',
-          borderRadius: 4,
-        },
-      }}
-    >
-      <App>
-        <AuthProvider>
-          <ProjectProvider>
-            <MainApp />
-          </ProjectProvider>
-        </AuthProvider>
-      </App>
-    </ConfigProvider>
-  );
-};
-
-export default AppComponent;
+  </Layout>;
+}
+function Overview() {
+  const { currentProjectId, currentProject } = useProject();
+  const query = useQuery({ queryKey: ['project', currentProjectId, 'summary'], queryFn: ({ signal }) => workspaceApi.summary(currentProjectId!, signal) });
+  return <div className="page"><div className="page-title"><Typography.Title level={3}>{currentProject?.name}</Typography.Title><Typography.Text type="secondary">Сводка назначений сигналов</Typography.Text></div>{query.isError ? <QueryError error={query.error} retry={query.refetch} /> : query.isPending ? <Loading /> : <div className="overview-cards">{Object.entries(query.data).map(([type, count]) => <Card key={type}><span className="eyebrow">{type}</span><strong className="metric">{count}</strong></Card>)}</div>}</div>;
+}
+function LogoutPage() {
+  const { logout } = useAuth(); const navigate = useNavigate();
+  useEffect(() => { void Promise.resolve(navigate('/', { replace: true })).then(logout); }, [logout, navigate]);
+  return <Loading />;
+}
+function ProjectRoot() { return <ProjectProvider><WorkspaceShell /></ProjectProvider>; }
+const routes = [{ path: '/logout', element: <LogoutPage /> }, { path: '/', element: <ProjectEntry /> }, { path: '/projects', element: <ProjectsPage /> }, { path: '/projects/:projectId', element: <ProjectRoot />, children: [{ index: true, element: <Navigate to="devices" replace /> }, { path: 'devices/:deviceId?', element: <DevicesPage /> }, { path: 'overview', element: <Overview /> }, { path: 'signals', element: <SignalsPage /> }, { path: 'documents/:documentId?', element: <DocumentsPage /> }, { path: 'exchange', element: <ExchangePage /> }, { path: 'exchange/import/:sessionId', element: <ExchangePage /> }, { path: 'settings', element: <SettingsPage /> }, { path: 'admin', element: <AdminPage /> }] }, { path: '*', element: <Navigate to="/" replace /> }];
+let browserRouter: ReturnType<typeof createBrowserRouter> | undefined;
+function getBrowserRouter() { browserRouter ??= createBrowserRouter(routes); return browserRouter; }
+function AuthorizedWorkspace() {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 30000, retry: (count, error) => count < 1 && (error as { response?: { status: number } }).response?.status !== 401, refetchOnWindowFocus: false } } }));
+  const [router] = useState(getBrowserRouter);
+  useEffect(() => () => { void client.cancelQueries(); client.clear(); }, [client]);
+  return <QueryClientProvider client={client}><Suspense fallback={<Loading />}><RouterProvider router={router} /></Suspense></QueryClientProvider>;
+}
+function AuthGate() {
+  const { user, isAuthenticated, isLoading } = useAuth();
+  const [registration, setRegistration] = useState(false);
+  const [client] = useState(() => new QueryClient());
+  if (isLoading) return <Loading />;
+  return isAuthenticated ? <AuthorizedWorkspace key={user?.id} /> : <QueryClientProvider client={client}><LoginPage registration={registration} setRegistration={setRegistration} /></QueryClientProvider>;
+}
+function LoginPage({ registration, setRegistration }: { registration: boolean; setRegistration: (value: boolean) => void }) {
+  const config = useQuery({ queryKey: ['auth-config'], queryFn: ({ signal }) => workspaceApi.authConfig(signal), retry: false });
+  const allowed = config.data?.publicRegistration === true;
+  return registration && allowed ? <Register onSwitchToLogin={() => setRegistration(false)} /> : <Login onSwitchToRegister={allowed ? () => setRegistration(true) : undefined} />;
+}
+export default function App() {
+  return <ConfigProvider locale={ruRU} theme={{ token: { colorPrimary: '#2563eb', colorBgLayout: '#f3f5f8', colorText: '#233044', colorBorderSecondary: '#e6eaf0', borderRadius: 8, fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }, components: { Layout: { headerBg: '#fff', siderBg: '#fff' }, Table: { headerBg: '#f7f9fc', cellPaddingBlock: 12 } } }}><AntApp><AuthProvider><AuthGate /></AuthProvider></AntApp></ConfigProvider>;
+}

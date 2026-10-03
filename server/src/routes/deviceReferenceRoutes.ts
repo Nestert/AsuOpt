@@ -1,3 +1,5 @@
+import { sequelize } from '../config/database';
+import { createCanonicalCompatibility } from './canonicalCompatibility';
 import express from 'express';
 import { DeviceReferenceController } from '../controllers/DeviceReferenceController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
@@ -7,6 +9,7 @@ import { deviceReferenceListQuerySchema, deviceReferenceTreeQuerySchema } from '
 const router = express.Router();
 
 router.use(authenticateToken);
+router.use(createCanonicalCompatibility(sequelize, 'references'));
 
 // Получение всех устройств
 router.get('/', validateQuery(deviceReferenceListQuerySchema), DeviceReferenceController.getAllDevices);

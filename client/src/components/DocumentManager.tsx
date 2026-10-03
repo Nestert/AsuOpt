@@ -1,11 +1,12 @@
+import ComparisonReportView from '../pages/documents/ComparisonReport';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Table, Button, Modal, Form, Input, Upload, Space, Typography,
-  Tooltip, Popconfirm, Tag, App, Alert, Spin
+  Tooltip, Popconfirm, Tag, App, Spin
 } from 'antd';
 import {
   UploadOutlined, HistoryOutlined, DownloadOutlined, DeleteOutlined,
-  PlusOutlined, FileOutlined, DiffOutlined, ReloadOutlined, WarningOutlined
+  PlusOutlined, FileOutlined, DiffOutlined, ReloadOutlined
 } from '@ant-design/icons';
 import type { UploadFile } from 'antd/es/upload/interface';
 import { documentService } from '../services/api';
@@ -39,7 +40,7 @@ interface DocumentRecord {
 
 interface ComparisonReport {
   id: number;
-  status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
+  status: 'PENDING' | 'RUNNING' | 'DONE' | 'PARTIAL' | 'UNAVAILABLE' | 'FAILED';
   reportText: string | null;
   reportJson: any;
   warnings: string[] | null;
@@ -74,6 +75,8 @@ const comparisonStatusTag = (status: string | null | undefined) => {
     RUNNING: { color: 'processing', label: 'Выполняется' },
     DONE: { color: 'success', label: 'Готово' },
     FAILED: { color: 'error', label: 'Ошибка' },
+    PARTIAL: { color: 'warning', label: 'Частичное сравнение' },
+    UNAVAILABLE: { color: 'default', label: 'Сравнение недоступно' },
   };
   const cfg = map[status] || { color: 'default', label: status };
   return <Tag color={cfg.color}>{cfg.label}</Tag>;
@@ -184,15 +187,16 @@ const DocumentManagerContent: React.FC = () => {
       setUploadLoading(true);
       const formData = new FormData();
       if (values.changeComment) formData.append('changeComment', values.changeComment);
+      formData.append('expectedUpdatedAt', uploadTargetDoc.updatedAt ?? 'null');
       formData.append('file', uploadFileList[0].originFileObj as File);
-      const newVersion = await documentService.uploadVersion(uploadTargetDoc.id, formData);
+      const newVersion = await documentService.uploadVersion(uploadTargetDoc.id, formData, currentProjectId);
       message.success('Новая версия загружена');
       setUploadVisible(false);
       setUploadTargetDoc(null);
       loadDocuments();
 
       // Если запустилось сравнение — начать polling
-      if (newVersion.comparisonId && newVersion.comparisonStatus && newVersion.comparisonStatus !== 'DONE' && newVersion.comparisonStatus !== 'FAILED') {
+      if (newVersion.comparisonId && newVersion.comparisonStatus && !['DONE','PARTIAL','UNAVAILABLE','FAILED'].includes(newVersion.comparisonStatus)) {
         startComparisonPolling(uploadTargetDoc.id, newVersion.comparisonId);
         message.info('Сравнение версий запущено, статус обновится автоматически');
       }
@@ -208,18 +212,22 @@ const DocumentManagerContent: React.FC = () => {
     if (pollingRef.current.has(comparisonId)) return;
     const timer = setInterval(async () => {
       try {
-        const data = await documentService.getComparison(documentId, comparisonId);
-        if (data.status === 'DONE' || data.status === 'FAILED') {
+        const data = await documentService.getComparison(documentId, comparisonId, currentProjectId);
+        if (['DONE','PARTIAL','UNAVAILABLE','FAILED'].includes(data.status)) {
           clearInterval(timer);
           pollingRef.current.delete(comparisonId);
           if (data.status === 'DONE') {
-            message.success('Сравнение версий завершено');
+            message.success('Полное сравнение текста завершено');
+          } else if (data.status === 'PARTIAL') {
+            message.warning('Текст удалось сравнить частично. Проверьте предупреждения.');
+          } else if (data.status === 'UNAVAILABLE') {
+            message.warning('Текстовое сравнение недоступно. Проверьте отчёт.');
           } else {
             message.warning('Сравнение версий завершилось с ошибкой');
           }
           // Обновить список версий если модалка открыта
           if (versionsVisible && versionsDoc?.id === documentId) {
-            const updated = await documentService.listVersions(documentId);
+            const updated = await documentService.listVersions(documentId, currentProjectId);
             setVersions(updated);
           }
         }
@@ -237,7 +245,7 @@ const DocumentManagerContent: React.FC = () => {
     setVersionsVisible(true);
     setVersionsLoading(true);
     try {
-      const data = await documentService.listVersions(doc.id);
+      const data = await documentService.listVersions(doc.id, currentProjectId);
       setVersions(data);
     } catch {
       message.error('Не удалось загрузить историю версий');
@@ -250,7 +258,7 @@ const DocumentManagerContent: React.FC = () => {
     if (!versionsDoc) return;
     setVersionsLoading(true);
     try {
-      const data = await documentService.listVersions(versionsDoc.id);
+      const data = await documentService.listVersions(versionsDoc.id, currentProjectId);
       setVersions(data);
     } catch {
       message.error('Не удалось обновить историю версий');
@@ -262,7 +270,7 @@ const DocumentManagerContent: React.FC = () => {
   // --- Скачивание ---
   const handleDownload = async (doc: DocumentRecord, version: DocumentVersion) => {
     try {
-      const blob = await documentService.downloadVersion(doc.id, version.id);
+      const blob = await documentService.downloadVersion(doc.id, version.id, currentProjectId);
       triggerDownload(blob, version.filename);
     } catch {
       message.error('Ошибка при скачивании файла');
@@ -272,7 +280,8 @@ const DocumentManagerContent: React.FC = () => {
   // --- Удаление ---
   const handleDelete = async (docId: number) => {
     try {
-      await documentService.deleteDocument(docId);
+      const result = await documentService.deleteDocument(docId, currentProjectId, documents.find(doc => doc.id === docId)?.updatedAt);
+      if (result?.cleanupPending) message.warning('Документ удалён; очистка файлов ожидает повторного выполнения');
       message.success('Документ удалён');
       loadDocuments();
     } catch {
@@ -285,7 +294,7 @@ const DocumentManagerContent: React.FC = () => {
     setReportVisible(true);
     setReportLoading(true);
     try {
-      const data = await documentService.getComparison(documentId, comparisonId);
+      const data = await documentService.getComparison(documentId, comparisonId, currentProjectId);
       setReportData(data);
     } catch {
       message.error('Не удалось загрузить отчёт');
@@ -299,7 +308,7 @@ const DocumentManagerContent: React.FC = () => {
     setReportVisible(true);
     setReportLoading(true);
     try {
-      const data = await documentService.getVersionComparison(documentId, versionId);
+      const data = await documentService.getVersionComparison(documentId, versionId, currentProjectId);
       if (!data) {
         message.info('Отчёт сравнения для этой версии не найден');
         setReportVisible(false);
@@ -317,7 +326,7 @@ const DocumentManagerContent: React.FC = () => {
   const handleDownloadReport = async () => {
     if (!reportData || !versionsDoc) return;
     try {
-      const blob = await documentService.downloadComparisonReport(versionsDoc.id, reportData.id);
+      const blob = await documentService.downloadComparisonReport(versionsDoc.id, reportData.id, currentProjectId);
       triggerDownload(blob, `comparison_${reportData.id}.txt`);
     } catch {
       message.error('Ошибка при скачивании отчёта');
@@ -387,7 +396,7 @@ const DocumentManagerContent: React.FC = () => {
           )}
           <Tooltip title="История версий">
             <Button
-              icon={<HistoryOutlined />}
+              aria-label="История версий" icon={<HistoryOutlined aria-hidden />}
               size="small"
               onClick={() => openVersions(record)}
             />
@@ -465,7 +474,7 @@ const DocumentManagerContent: React.FC = () => {
           return (
             <Tooltip title="Загрузить отчёт сравнения">
               <Button
-                icon={<DiffOutlined />}
+                aria-label="Отчёт сравнения" icon={<DiffOutlined aria-hidden />}
                 size="small"
                 onClick={() => openVersionComparison(versionsDoc.id, record.id)}
               />
@@ -475,10 +484,10 @@ const DocumentManagerContent: React.FC = () => {
         return (
           <Space size={4}>
             {comparisonStatusTag(record.comparisonStatus)}
-            {record.comparisonStatus === 'DONE' && record.comparisonId && (
+            {['DONE','PARTIAL','UNAVAILABLE'].includes(record.comparisonStatus ?? '') && record.comparisonId && (
               <Tooltip title="Просмотр отчёта">
                 <Button
-                  icon={<DiffOutlined />}
+                  aria-label="Отчёт сравнения" icon={<DiffOutlined aria-hidden />}
                   size="small"
                   onClick={() => openReport(versionsDoc.id, record.comparisonId!)}
                 />
@@ -635,7 +644,7 @@ const DocumentManagerContent: React.FC = () => {
         open={reportVisible}
         onCancel={() => { setReportVisible(false); setReportData(null); }}
         footer={
-          reportData?.status === 'DONE' ? (
+          ['DONE','PARTIAL','UNAVAILABLE'].includes(reportData?.status ?? '') ? (
             <Button icon={<DownloadOutlined />} onClick={handleDownloadReport}>
               Скачать .txt
             </Button>
@@ -645,62 +654,7 @@ const DocumentManagerContent: React.FC = () => {
       >
         {reportLoading && <Spin style={{ display: 'block', textAlign: 'center', padding: 32 }} />}
         {!reportLoading && reportData && (
-          <Space direction="vertical" style={{ width: '100%' }}>
-            <Space>
-              <Text type="secondary">Статус:</Text>
-              {comparisonStatusTag(reportData.status)}
-              {reportData.finishedAt && (
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  {new Date(reportData.finishedAt).toLocaleString('ru-RU')}
-                </Text>
-              )}
-            </Space>
-
-            {reportData.warnings && reportData.warnings.length > 0 && (
-              <Alert
-                type="warning"
-                icon={<WarningOutlined />}
-                showIcon
-                message="Предупреждения"
-                description={
-                  <ul style={{ margin: 0, paddingLeft: 16 }}>
-                    {reportData.warnings.map((w, i) => <li key={i}>{w}</li>)}
-                  </ul>
-                }
-              />
-            )}
-
-            {reportData.status === 'DONE' && reportData.reportJson && (
-              <Alert
-                type="info"
-                message={`Изменено листов: ${reportData.reportJson.changedPages ?? '?'} из ${reportData.reportJson.pageCount ?? '?'}`}
-              />
-            )}
-
-            {reportData.status === 'DONE' && reportData.reportText && (
-              <pre style={{
-                background: '#f6f8fa',
-                border: '1px solid #d0d7de',
-                borderRadius: 6,
-                padding: 12,
-                fontSize: 12,
-                maxHeight: 400,
-                overflow: 'auto',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-              }}>
-                {reportData.reportText}
-              </pre>
-            )}
-
-            {(reportData.status === 'PENDING' || reportData.status === 'RUNNING') && (
-              <Alert type="info" message="Сравнение ещё выполняется. Попробуйте открыть позже." />
-            )}
-
-            {reportData.status === 'FAILED' && (
-              <Alert type="error" message="Сравнение завершилось с ошибкой." />
-            )}
-          </Space>
+          <ComparisonReportView report={reportData} />
         )}
       </Modal>
     </div>

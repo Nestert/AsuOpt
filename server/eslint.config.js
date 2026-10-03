@@ -32,6 +32,7 @@ module.exports = [
       '@typescript-eslint': tseslint,
     },
     rules: {
+      'no-unused-vars': 'off', // Use the TypeScript rule for type signatures and parameter properties.
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       '@typescript-eslint/explicit-function-return-type': 'off',
       '@typescript-eslint/no-explicit-any': 'warn',

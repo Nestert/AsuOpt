@@ -1,126 +1,51 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { User, LoginRequest, RegisterRequest, AuthContextType } from '../interfaces/User';
 import { authService, AUTH_UNAUTHORIZED_EVENT } from '../services/api';
-
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-interface AuthProviderProps {
-  children: ReactNode;
-}
-
-export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
+export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-
-  const isAuthenticated = !!user;
-
-  // Вход в систему
-  const login = async (credentials: LoginRequest): Promise<void> => {
-    try {
-      const response = await authService.login(credentials);
-      const { token, user: userData } = response;
-
-      // Сохраняем токен и данные пользователя в localStorage
-      localStorage.setItem('token', token);
-      localStorage.setItem('user', JSON.stringify(userData));
-
-      // Устанавливаем пользователя в состоянии
-      setUser(userData);
-    } catch (error) {
-      console.error('Ошибка входа:', error);
-      throw error;
-    }
+  const generation = useRef(0);
+  const logout = useCallback(() => {
+    generation.current += 1;
+    localStorage.removeItem('token'); localStorage.removeItem('user');
+    setUser(null); setIsLoading(false);
+  }, []);
+  const accept = (token: string, next: User) => {
+    localStorage.setItem('token', token); localStorage.setItem('user', JSON.stringify(next));
+    setUser(next); setIsLoading(false);
   };
-
-  // Регистрация
-  const register = async (userData: RegisterRequest): Promise<void> => {
-    try {
-      const response = await authService.register(userData);
-      const { token, user: newUser } = response;
-
-      // Сохраняем токен и данные пользователя в localStorage
-      localStorage.setItem('token', token);
-      localStorage.setItem('user', JSON.stringify(newUser));
-
-      // Устанавливаем пользователя в состоянии
-      setUser(newUser);
-    } catch (error) {
-      console.error('Ошибка регистрации:', error);
-      throw error;
-    }
+  const login = async (credentials: LoginRequest) => {
+    const current = ++generation.current;
+    const response = await authService.login(credentials);
+    if (current === generation.current) accept(response.token, response.user);
   };
-
-  // Выход из системы
-  const logout = (): void => {
-    // Очищаем localStorage
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-
-    // Сбрасываем состояние
-    setUser(null);
+  const register = async (credentials: RegisterRequest) => {
+    const current = ++generation.current;
+    const response = await authService.register(credentials);
+    if (current === generation.current) accept(response.token, response.user);
   };
-
-  // Проверка аутентификации при загрузке приложения
-  const checkAuth = async (): Promise<void> => {
+  const checkAuth = useCallback(async () => {
+    const current = ++generation.current;
+    const token = localStorage.getItem('token');
     try {
-      const token = localStorage.getItem('token');
-      const userData = localStorage.getItem('user');
-
-      if (token && userData) {
-        // Проверяем токен на сервере
-        const user = await authService.getCurrentUser();
-        setUser(user);
+      if (token) {
+        const next = await authService.getCurrentUser();
+        if (current === generation.current && token === localStorage.getItem('token')) setUser(next);
       }
-    } catch (error) {
-      console.error('Ошибка проверки аутентификации:', error);
-      // Если токен недействителен, очищаем данные
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      setUser(null);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Проверяем аутентификацию при монтировании
+    } catch {
+      if (current === generation.current) logout();
+    } finally { if (current === generation.current) setIsLoading(false); }
+  }, [logout]);
   useEffect(() => {
-    checkAuth();
-  }, []);
-
-  useEffect(() => {
-    const handleUnauthorized = () => {
-      setUser(null);
-      setIsLoading(false);
-    };
-
-    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
-    return () => {
-      window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
-    };
-  }, []);
-
-  const value: AuthContextType = {
-    user,
-    isAuthenticated,
-    isLoading,
-    login,
-    register,
-    logout,
-    checkAuth,
-  };
-
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  );
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, logout);
+    void checkAuth();
+    return () => { generation.current += 1; window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, logout); };
+  }, [checkAuth, logout]);
+  return <AuthContext.Provider value={{ user, isAuthenticated: !!user, isLoading, login, register, logout, checkAuth }}>{children}</AuthContext.Provider>;
 };
-
-// Хук для использования контекста
 export const useAuth = (): AuthContextType => {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth должен использоваться внутри AuthProvider');
-  }
-  return context;
+  const value = useContext(AuthContext);
+  if (!value) throw new Error('useAuth должен использоваться внутри AuthProvider');
+  return value;
 };

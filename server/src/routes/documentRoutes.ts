@@ -1,10 +1,13 @@
 import express, { Request, Response, NextFunction } from 'express';
 import { authenticateToken } from '../middleware/auth';
 import * as documentController from '../controllers/documentController';
+import { sequelize } from '../config/database';
+import { documentCompatibility } from './documentV2Routes';
 
 const router = express.Router();
 
 router.use(authenticateToken);
+router.use(documentCompatibility(sequelize));
 
 router.get('/', (req: Request, res: Response, next: NextFunction) => {
   documentController.listDocuments(req, res, next).catch(next);
@@ -55,4 +58,3 @@ router.delete('/:id', (req: Request, res: Response, next: NextFunction) => {
 });
 
 export default router;
-

@@ -1,0 +1,88 @@
+import { QueryTypes, Sequelize, Transaction } from 'sequelize';
+import { ApiError } from '../errors/ApiError';
+import { SignalDefinitionPatch } from '../contracts/devices';
+import { quoteIdentifier } from '../migrations/sqliteTable';
+
+export interface SignalListOptions {
+  limit: number; offset: number; sort: 'type' | 'name' | 'createdAt' | 'updatedAt' | 'totalCount'; order: 'ASC' | 'DESC';
+  q?: string; type?: string; projectId?: number; assignedOnly?: boolean;
+}
+/** The catalog is global; project counts always come from canonical assignments. */
+export class CanonicalSignalCatalog {
+  constructor(private readonly database: Sequelize) {}
+  async list(options: SignalListOptions) {
+    return this.database.transaction(async (transaction) => {
+      await this.ensureReady(transaction);
+      const { projectId } = options;
+      if (options.assignedOnly && projectId === undefined) throw new ApiError(400, 'PROJECT_REQUIRED', 'Для проектного списка укажите projectId');
+      if (projectId !== undefined) {
+        const project = await this.database.query('SELECT id FROM projects WHERE id=:projectId', { replacements: { projectId }, type: QueryTypes.SELECT, transaction });
+        if (!project.length) throw new ApiError(404, 'PROJECT_NOT_FOUND', 'Проект не найден');
+      }
+      const totals = `COALESCE((SELECT SUM(a.count) FROM device_signals a JOIN device_references r ON r.id=a.deviceReferenceId AND r.project_id=a.project_id
+        WHERE a.signalId=s.id ${projectId === undefined ? '' : 'AND r.project_id=:projectId'}),0)`;
+      const conditions: string[] = [];
+      const replacements: Record<string, unknown> = { projectId, limit: options.limit, offset: options.offset };
+      if (options.type) { conditions.push('s.type=:type'); replacements.type = options.type; }
+      if (options.q) {
+        replacements.q = `%${options.q.replace(/[!%_]/g, (char) => `!${char}`)}%`;
+        const columns = await this.columns(transaction);
+        conditions.push(`(${['name','description','category','connectionType','voltage'].filter((field) => columns.has(field)).map((field) => `s.${quoteIdentifier(field)} LIKE :q ESCAPE '!'`).join(' OR ')})`);
+      }
+      if (options.assignedOnly) conditions.push('EXISTS(SELECT 1 FROM device_signals a WHERE a.signalId=s.id AND a.project_id=:projectId)');
+      const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+      const [count] = await this.database.query<{ total: number }>(`SELECT COUNT(*) AS total FROM signals s ${where}`, { replacements, type: QueryTypes.SELECT, transaction });
+      if (!['type', 'name', 'createdAt', 'updatedAt', 'totalCount'].includes(options.sort) || !['ASC','DESC'].includes(options.order)) throw new ApiError(400, 'INVALID_SORT', 'Недопустимая сортировка');
+      const rows = await this.database.query<Record<string, unknown>>(`SELECT s.*, ${totals} AS computedCount FROM signals s ${where}
+        ORDER BY ${options.sort === 'totalCount' ? 'computedCount' : `s.${quoteIdentifier(options.sort)}`} ${options.order},s.id ASC LIMIT :limit OFFSET :offset`, { replacements, type: QueryTypes.SELECT, transaction });
+      return { items: rows.map(({ computedCount, ...signal }) => ({ ...signal, totalCount: computedCount })), total: count.total, limit: options.limit, offset: options.offset };
+    });
+  }
+  private async ensureReady(transaction: Transaction) {
+    const tables = await this.database.query("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'", { type: QueryTypes.SELECT, transaction });
+    const applied = tables.length ? await this.database.query('SELECT version FROM schema_migrations WHERE version=7', { type: QueryTypes.SELECT, transaction }) : [];
+    if (!applied.length) throw new ApiError(503, 'MIGRATION_REQUIRED', 'Для справочника API v2 требуется миграция 007');
+  }
+  private async columns(transaction: Transaction) {
+    const rows = await this.database.query<{ name: string }>('PRAGMA table_info(signals)', { type: QueryTypes.SELECT, transaction });
+    return new Set(rows.map((row) => row.name));
+  }
+  async save(input: SignalDefinitionPatch, id?: number) {
+    return this.database.transaction({ type: Transaction.TYPES.IMMEDIATE }, async (transaction) => {
+      await this.ensureReady(transaction);
+      if (id !== undefined) {
+        const existing = await this.database.query('SELECT id FROM signals WHERE id=:id', { replacements: { id }, type: QueryTypes.SELECT, transaction });
+        if (!existing.length) throw new ApiError(404, 'SIGNAL_NOT_FOUND', 'Сигнал не найден');
+      }
+      const columns = await this.columns(transaction);
+      const values: Record<string, unknown> = { ...input };
+      const timestamp = new Date().toISOString();
+      if (columns.has('updatedAt')) values.updatedAt = timestamp;
+      if (id === undefined) {
+        values.totalCount = 0;
+        if (columns.has('createdAt')) values.createdAt = timestamp;
+      }
+      const keys = Object.keys(values);
+      const replacements = Object.fromEntries(keys.map((field, index) => [`v${index}`, values[field]]));
+      if (id === undefined) {
+        await this.database.query(`INSERT INTO signals(${keys.map(quoteIdentifier).join(',')}) VALUES(${keys.map((_,index) => `:v${index}`).join(',')})`, { replacements, transaction });
+        const [row] = await this.database.query<{ id: number }>('SELECT last_insert_rowid() AS id', { type: QueryTypes.SELECT, transaction }); id = row.id;
+      } else {
+        await this.database.query(`UPDATE signals SET ${keys.map((field,index) => `${quoteIdentifier(field)}=:v${index}`).join(',')} WHERE id=:id`, { replacements: { ...replacements, id }, transaction });
+      }
+      const [signal] = await this.database.query(`SELECT s.*, COALESCE((SELECT SUM(a.count) FROM device_signals a JOIN device_references r ON r.id=a.deviceReferenceId AND r.project_id=a.project_id WHERE a.signalId=s.id),0) AS totalCount FROM signals s WHERE s.id=:id`, { replacements: { id }, type: QueryTypes.SELECT, transaction });
+      return signal;
+    });
+  }
+  async remove(id: number) {
+    return this.database.transaction({ type: Transaction.TYPES.IMMEDIATE }, async (transaction) => {
+      await this.ensureReady(transaction);
+      const existing = await this.database.query('SELECT id FROM signals WHERE id=:id', { replacements: { id }, transaction, type: QueryTypes.SELECT });
+      if (!existing.length) throw new ApiError(404, 'SIGNAL_NOT_FOUND', 'Сигнал не найден');
+      const assignments = await this.database.query('SELECT id FROM device_signals WHERE signalId=:id LIMIT 1', { replacements: { id }, transaction, type: QueryTypes.SELECT });
+      if (assignments.length) throw new ApiError(409, 'SIGNAL_IN_USE', 'Сигнал назначен устройствам. Сначала снимите назначения');
+      await this.database.query('DELETE FROM device_signal_overrides WHERE signalId=:id', { replacements: { id }, transaction });
+      await this.database.query('DELETE FROM signals WHERE id=:id', { replacements: { id }, transaction });
+    });
+  }
+}

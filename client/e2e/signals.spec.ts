@@ -1,0 +1,47 @@
+import { test, expect } from './fixture';
+test('keeps project counts separate from the paginated global catalog, with URL filters and project switching', async ({ page, state }) => {
+  await page.goto('/projects/1/signals');
+  await expect(page.locator('.signals-table tbody .ant-table-row')).toHaveCount(1);
+  await expect(page.locator('.signals-table tbody').getByText('10000', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Создать сигнал' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Общий справочник' }).click();
+  await expect(page).toHaveURL(/scope=catalog/);
+  await expect(page.locator('.signals-table tbody .ant-table-row')).toHaveCount(50);
+  await page.getByTitle('2', { exact: true }).click(); await expect(page).toHaveURL(/page=2/);
+  await page.getByRole('searchbox', { name: 'Поиск сигналов' }).fill('Готовность'); await page.getByRole('searchbox', { name: 'Поиск сигналов' }).press('Enter');
+  await expect(page).toHaveURL(/q=/); await expect(page.locator('.signals-table tbody .ant-table-row')).toHaveCount(1);
+  await page.reload(); await expect(page.getByRole('searchbox', { name: 'Поиск сигналов' })).toHaveValue('Готовность');
+  await page.getByRole('tab', { name: 'Назначено в проекте' }).click();
+  await page.getByRole('combobox', { name: 'Текущий проект' }).focus(); await page.getByRole('combobox', { name: 'Текущий проект' }).press('ArrowDown'); await page.getByTitle('P2 · Независимый проект', { exact: true }).click();
+  await expect(page).toHaveURL(/projects\/2\/signals$/);
+  await expect(page.locator('.signals-table tbody').getByText('2', { exact: true })).toBeVisible();
+  expect(state.requests.some((item) => item.path === '/api/v2/projects/2/signals')).toBe(true);
+});
+test('validates and saves admin catalog edits, guards navigation, and shows backend field errors', async ({ page, state }) => {
+  state.role = 'admin'; await page.goto('/projects/1/devices');
+  await page.getByRole('menuitem', { name: /Сигналы/ }).click();
+  await page.getByRole('tab', { name: 'Общий справочник' }).click();
+  await page.getByRole('button', { name: 'Создать сигнал' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Создать определение сигнала' });
+  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(dialog.getByText('Обязательное поле')).toBeVisible();
+  expect(state.requests.filter((item) => item.path === '/api/v2/signals' && item.method === 'POST')).toHaveLength(0);
+  await dialog.getByRole('textbox', { name: 'Название сигнала' }).fill('Проверенный сигнал');
+  await dialog.getByRole('textbox', { name: 'Описание сигнала' }).fill('Описание с числами 24, 4–20');
+  await page.evaluate(() => window.history.go(-2));
+  await expect(page.getByText('Есть несохранённые изменения')).toBeVisible(); await page.getByRole('button', { name: 'Остаться', exact: true }).click();
+  await page.route('**/api/v2/signals', async (route) => { if (route.request().method() === 'POST') await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 'VALIDATION_ERROR', message: 'Проверьте название', requestId: 'catalog-test', fieldErrors: { name: ['Название отклонено сервером'] } } }) }); else await route.fallback(); });
+  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click(); await expect(dialog.getByText('Название отклонено сервером')).toBeVisible();
+  await page.unroute('**/api/v2/signals');
+  await dialog.getByRole('textbox', { name: 'Название сигнала' }).fill('Проверенный сигнал 2');
+  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click(); await expect(dialog).toHaveCount(0);
+  expect(state.requests.find((item) => item.method === 'POST' && item.path === '/api/v2/signals')?.body).toMatchObject({ name: 'Проверенный сигнал 2', type: 'AI', description: 'Описание с числами 24, 4–20' });
+  await page.getByRole('searchbox', { name: 'Поиск сигналов' }).fill('Проверенный сигнал 2'); await page.getByRole('searchbox', { name: 'Поиск сигналов' }).press('Enter');
+  await expect(page.locator('.signals-table tbody').getByText('Проверенный сигнал 2')).toBeVisible();
+});
+for (const width of [1440, 1280, 1024, 768]) test(`signals layout at ${width}px`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 1000 }); await page.goto('/projects/1/signals?scope=catalog');
+  await expect(page.locator('.signals-table tbody .ant-table-row')).toHaveCount(50);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath(`signals-${width}.png`), fullPage: true, animations: 'disabled' });
+});

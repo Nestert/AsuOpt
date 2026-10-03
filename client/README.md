@@ -1,46 +1,69 @@
-# Getting Started with Create React App
+# Клиент АСУ-Оптимизация
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+React 19, TypeScript, Ant Design, Vite, React Router и TanStack Query. Общие схемы и DTO импортируются из `../server/src/contracts`; клиент собирается из корня репозитория с сохранённым каталогом сервера.
 
-## Available Scripts
+## Запуск и проверки
 
-In the project directory, you can run:
+```bash
+nvm install
+nvm use
+cd client
+npm ci
+npm run dev
+npm run typecheck
+npm run lint
+npm test -- --runInBand
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
 
-### `npm start`
+Vite слушает `http://127.0.0.1:3000`, проксирует `/api` на сервер `http://127.0.0.1:3001`. Для другого сервера: `ASUOPT_API_PROXY=http://127.0.0.1:4311 npm run dev`. `VITE_API_URL` задаёт API в сборке; `VITE_SHOW_TEST_CREDENTIALS=true` явно включает подсказку тестовых логинов. Прежние `REACT_APP_*` больше не используются.
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+Результат сборки: `client/dist/`. Веб-сервер должен отдавать `index.html` для адресов `/projects/...`, проксировать `/api` на Express и не заменять API-ошибки HTML. `npm run preview` проверяет только статическую сборку; API подключается отдельно.
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+Новый экран устройств требует схемы 007, документы — 010, импорт — 011, административное обслуживание — 012. Рабочая база пока не переключена: используйте восстановленную копию и офлайн-миграции по [инструкции](../docs/backup-and-migrations.md). Для проверки собранного сервера задайте `JWT_SECRET`, `PORT`, `DATABASE_PATH` и `STORAGE_DIR` восстановленной копии; установите серверные зависимости и Python worker. Проектный экспорт реализован; PDF требует Chromium.
 
-### `npm test`
+## Устройства
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+Адрес `/projects/:projectId/devices/:deviceId`, создание через `/devices/new`. Поиск, фильтры, страница и сортировка сохраняются в query string. Таблица получает страницы 50/100/200; раскрытие дерева — 100 позиций с дозагрузкой. Массовый выбор независим от открытой карточки и сбрасывается при смене проекта или фильтра. Представления и колонки сохраняются отдельно для пользователя и проекта.
 
-### `npm run build`
+Проектные ключи запросов начинаются с `['project', projectId]`. Функции чтения принимают AbortSignal; после записи инвалидируются данные соответствующего проекта. При завершении сессии кэш очищается. Используйте эти правила и общие контракты при переносе остальных разделов.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Playwright использует API-фикстуру с 10 000 устройствами и двумя проектами; серверные тесты отдельно проверяют настоящую SQLite и транзакции. Для локального Chrome можно задать `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. В CI устанавливается Chromium; диагностика сохраняется в `playwright-report/` и `test-results/`.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+## Документы
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+Адрес `/projects/:projectId/documents/:documentId?`. Поиск `q`, страница списка `page`, страница истории `versionPage` и открытый отчёт `comparison` сохраняются в URL. Список получает 25 документов, история — 10 версий. Выбор версий для сравнения дозагружается по 100; вся история остаётся доступной.
 
-### `npm run eject`
+Создание, редактирование и загрузка новой версии используют общие схемы. После ошибки поля и файл сохраняются, повтор загрузки использует прежний requestKey. При конфликте можно обновить серверную версию документа, сохранив введённые данные. Закрытие формы и переходы с изменениями требуют выбора пользователя. Проектные запросы отменяются при уходе; архив разрешает историю, отчёты и скачивание.
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+Прогресс загрузки показывает фактически переданные байты. Сравнения опрашиваются до конечного статуса; отчёт показывает страницы, покрытие, изменения чисел/дат и предупреждения о неполном извлечении. Скачивания версий и .txt-отчётов используют авторизованный API.
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+Проверки экрана: четыре теста форм и отмены запросов, десять браузерных сценариев, включая повтор после ошибки, истечение сессии, 120 версий и ширины 1440/1280/1024/768 px. Отдельная репетиция собранного клиента и production-сервера проверяет настоящие PDF, SHA-256 скачивания и неизменность исходных строк; сведения в [состоянии реализации](../docs/redesign-progress.md).
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
+## Импорт
 
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
+Адрес `/projects/:projectId/exchange/import/:sessionId`; шаг `stage`, страница `page` и настройки чтения `parse` сохраняются в URL. Файл → настройки листа/CSV → колонки → проверка → отчёт. До загрузки выбирается физическая строка заголовков, для CSV также разделитель и кодировка. XLSX показывает все листы. Изменённые настройки нужно перечитать перед продолжением.
 
-## Learn More
+Сопоставление использует общие подписи и индексы колонок; неоднозначные заголовки не угадываются. Новые/изменённые/пропущенные/ошибочные строки показаны с номером, прежним и новым значением. Пустые ячейки сохраняют прежние данные; очистка включается явно. При ошибках применение доступно только после выбора исключения. До подтверждения изменяются только настройки импорта, без записи устройств.
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+Передача файла показывает реальные байты. Задание опрашивается до конечного статуса, без искусственного процента внутри транзакции; результат даёт фактические количества созданных/обновлённых позиций и полный JSON-отчёт. Повтор после сетевого сбоя использует прежний requestKey; устаревший предпросмотр можно проверить заново. После завершения обновляется кэш проекта.
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+Файл и значения формы сохраняются при ошибке. Смена проекта, вкладки или страницы с несохранёнными настройками защищена; уход отменяет запросы. Архив допускает предпросмотр/отчёт/скачивание, запись отключена. На сервере session и задание проверяются в выбранном проекте.
+
+Проверки: четыре RTL-сценария и десять сценариев Playwright, включая multipart, CSV/XLSX, пагинацию, повтор, устаревший token, истечение сессии, архив и четыре ширины. Репетиция собранного интерфейса на копии использует настоящие файлы, сверяет SHA-256 передачи, результат и исходные данные; отчёты указаны в [состоянии реализации](../docs/redesign-progress.md).
+
+Официальные справочники: [Vite](https://vite.dev/guide/), [блокировка переходов Router](https://reactrouter.com/api/hooks/useBlocker), [отмена запросов TanStack Query](https://tanstack.com/query/latest/docs/framework/react/guides/query-cancellation).
+
+## Проектный экспорт
+
+«Импорт и экспорт → Экспорт» использует `ExportPanel` и `/api/v2/projects/:projectId/exports`. Выберите устройства/сигналы/опросные листы, XLSX/PDF/DOCX и область: весь проект, результат фильтра или выбранные позиции. Для сигналов доступны общие подписи столбцов. Сервер показывает сводку и самостоятельно читает актуальные данные при скачивании.
+
+Кнопка «Экспорт» на экране устройств открывает эту же форму с фильтром и выбранными ID, включая выбор на разных страницах. Пагинация не ограничивает область фильтра. На самостоятельной странице поиск позиций получает первые 50 совпадений, выбор сохраняется между поисками. Архив доступен для экспорта. Изменение условий отменяет устаревший запрос сводки; уход, смена проекта или «Отменить» прерывают скачивание. До получения ответа показан этап формирования, затем реально полученные байты. Ошибки сохраняют настройки и показывают requestId. Прямой адрес вкладки: `/projects/:projectId/exchange?tab=export`.
+
+## Обслуживание базы
+
+Адрес `/projects/:projectId/admin` доступен администратору. Операции имеют серверный предпросмотр, точное подтверждение кодом и UUID для безопасного повтора после потерянного ответа. Изменившиеся данные требуют нового предпросмотра. Снятие назначений сохраняет ручные исключения, очистка устройств сохраняет документы, окончательное удаление учитывает файлы и задания. Архив защищён от частичной очистки; DEFAULT — от окончательного удаления.
+
+Пока запись выполняется, закрытие формы и переходы заблокированы. После удаления открывается выбор проектов и очищается сохранённый выбор; кэш обновляется без перезагрузки окна. Закрытие предпросмотра отменяет запрос и игнорирует поздний ответ. Состояние показывает нарушения связей, задания и отложенную очистку; последнюю можно повторить. Контракты — в [API](../docs/api.md).

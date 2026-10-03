@@ -34,7 +34,9 @@ export const errorHandler = (err: unknown, req: Request, res: Response, next: Ne
   void next;
 
   if (err instanceof ApiError) {
-    res.status(err.statusCode).json(buildErrorPayload(req, err.statusCode, err.code, err.message, err.details));
+    const payload = buildErrorPayload(req, err.statusCode, err.code, err.message, err.details);
+    if (err.fieldErrors) payload.error.fieldErrors = err.fieldErrors;
+    res.status(err.statusCode).json(payload);
     return;
   }
 

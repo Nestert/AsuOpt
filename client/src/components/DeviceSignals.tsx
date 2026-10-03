@@ -28,7 +28,7 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId }) => {
       const data = await signalService.getDeviceSignals(deviceId);
       setDeviceSignals(data);
       setLoading(false);
-    } catch (error) {
+    } catch {
       message.error('Не удалось загрузить сигналы устройства');
       setLoading(false);
     }
@@ -50,7 +50,7 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId }) => {
       setSignals(data);
       form.resetFields();
       setIsModalVisible(true);
-    } catch (error) {
+    } catch {
       message.error('Не удалось загрузить список сигналов');
     }
   };
@@ -93,7 +93,7 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId }) => {
       await signalService.removeSignalFromDevice(deviceId, signalId);
       message.success('Сигнал успешно удален с устройства');
       fetchDeviceSignals();
-    } catch (error) {
+    } catch {
       message.error('Не удалось удалить сигнал с устройства');
     }
   };

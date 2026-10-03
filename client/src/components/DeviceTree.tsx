@@ -484,7 +484,7 @@ const DeviceTree: React.FC<DeviceTreeProps> = ({ onSelectDevice, onSelectDevices
   };
 
   // Обработчик множественного выбора (через чекбоксы)
-  const onCheck = (checked: React.Key[] | { checked: React.Key[]; halfChecked: React.Key[] }, info: any) => {
+  const onCheck = (checked: React.Key[] | { checked: React.Key[]; halfChecked: React.Key[] }, _info: any) => {
     // Получаем массив ключей (может быть объект с checked и halfChecked или просто массив)
     const checkedKeyArray = Array.isArray(checked) ? checked : checked.checked;
 

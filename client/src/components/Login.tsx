@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Form, Input, Button, Card, Typography, Space, Alert } from 'antd';
 import { UserOutlined, LockOutlined } from '@ant-design/icons';
 import { useAuth } from '../contexts/AuthContext';
+import { runtimeConfig } from '../config/environment';
 import { LoginRequest } from '../interfaces/User';
 
 const { Title, Text, Link } = Typography;
@@ -15,6 +16,7 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { login } = useAuth();
+  const showTestCredentials = runtimeConfig.showTestCredentials;
 
   const handleSubmit = async (values: LoginRequest) => {
     setLoading(true);
@@ -42,7 +44,7 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
     }}>
       <Card
         style={{ width: 400, boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
-        bodyStyle={{ padding: '32px' }}
+        styles={{ body: { padding: '32px' } }}
       >
         <Space direction="vertical" size="large" style={{ width: '100%', textAlign: 'center' }}>
           <div>
@@ -107,22 +109,24 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
             </Form.Item>
           </Form>
 
-          <div style={{ textAlign: 'center' }}>
+          {onSwitchToRegister && <div style={{ textAlign: 'center' }}>
             <Text type="secondary">
               Нет аккаунта?{' '}
               <Link onClick={onSwitchToRegister}>
                 Зарегистрироваться
               </Link>
             </Text>
-          </div>
+          </div>}
 
-          <div style={{ padding: '16px', background: '#f6f6f6', borderRadius: '4px' }}>
-            <Text type="secondary" style={{ fontSize: '12px' }}>
-              <strong>Тестовые учетные данные:</strong><br />
-              Admin: admin / admin123<br />
-              User: user / admin123
-            </Text>
-          </div>
+          {showTestCredentials && (
+            <div style={{ padding: '16px', background: '#f6f6f6', borderRadius: '4px' }}>
+              <Text type="secondary" style={{ fontSize: '12px' }}>
+                <strong>Тестовые учетные данные:</strong><br />
+                Admin: admin / admin123<br />
+                User: user / admin123
+              </Text>
+            </div>
+          )}
         </Space>
       </Card>
     </div>
