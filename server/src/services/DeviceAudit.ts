@@ -1,3 +1,4 @@
+import { captureIoAssignments } from './IoPlacementGuards';
 import { createHash, randomUUID } from 'crypto';
 import { QueryTypes, Sequelize, Transaction } from 'sequelize';
 import { ApiError } from '../errors/ApiError';
@@ -28,7 +29,8 @@ export class DeviceAudit {
     const [template]=templatesAvailable?await this.select<NonNullable<AuditSnapshot['template']>>('SELECT v.template_id AS templateId,v.id AS versionId,v.version_number AS versionNumber,t.name AS templateName FROM device_template_bindings b JOIN device_template_versions v ON v.id=b.version_id AND v.project_id=b.project_id JOIN device_templates t ON t.id=v.template_id AND t.project_id=v.project_id WHERE b.project_id=:projectId AND b.device_id=:deviceId',{projectId,deviceId},transaction):[];
     const instancesAvailable=(await this.select("SELECT name FROM sqlite_master WHERE type='table' AND name='signal_instances'",{},transaction)).length>0;
     const signalInstances=instancesAvailable?await this.select<NonNullable<AuditSnapshot['signalInstances']>[number]>('SELECT id,signal_id signalId,io_type ioType,name,purpose,nature,electrical_interface electricalInterface,measure_unit measureUnit,range_text rangeText,range_min rangeMin,range_max rangeMax,plc,review,reviewed_by reviewedBy,reviewed_at reviewedAt,created_by createdBy,created_at createdAt,updated_at updatedAt FROM signal_instances WHERE project_id=:projectId AND device_id=:deviceId ORDER BY id',{projectId,deviceId},transaction):[];
-    return { device: selectFields(device, deviceShape), kip: kip ? selectFields(kip, kipShape) : null, zra: zra ? selectFields(zra, zraShape) : null, signals, overrides: overrides.map(row => row.signalId), updatedAt: device.updatedAt as string | null,...(instancesAvailable?{signalInstances}:{}),...(templatesAvailable?{template:template??null}:{}) };
+    const ioAssignments=await captureIoAssignments(this.database,projectId,deviceId,transaction);
+    return { ...(ioAssignments!==undefined?{ioAssignments}:{}),device: selectFields(device, deviceShape), kip: kip ? selectFields(kip, kipShape) : null, zra: zra ? selectFields(zra, zraShape) : null, signals, overrides: overrides.map(row => row.signalId), updatedAt: device.updatedAt as string | null,...(instancesAvailable?{signalInstances}:{}),...(templatesAvailable?{template:template??null}:{}) };
   }
   async record(projectId: number, deviceId: number, before: AuditSnapshot | null, action: string, context: AuditContext, transaction: Transaction) {
     if (!await this.available(transaction)) return;

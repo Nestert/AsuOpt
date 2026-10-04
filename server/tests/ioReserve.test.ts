@@ -1,0 +1,3 @@
+import { matchIoReserve } from '../src/services/IoReserve';
+test('shared capacity cannot meet simultaneous independent type totals',()=>{expect(matchIoReserve({AI:1,AO:0,DI:1,DO:0},[{mask:5,count:1}]).canMeetAll).toBe(false);expect(matchIoReserve({AI:1,AO:0,DI:1,DO:0},[{mask:5,count:2}]).canMeetAll).toBe(true);});
+test('matching reallocates universal supply to leave specialized capacity useful',()=>{expect(matchIoReserve({AI:2,AO:1,DI:2,DO:1},[{mask:15,count:2},{mask:1,count:2},{mask:4,count:2}])).toEqual({canMeetAll:true,assignedReserve:{AI:2,AO:1,DI:2,DO:1}});expect(matchIoReserve({AI:0,AO:0,DI:0,DO:0},[]).canMeetAll).toBe(true);expect(matchIoReserve({AI:1000000,AO:1000000,DI:1000000,DO:1000000},[{mask:15,count:4000000}]).canMeetAll).toBe(true);});

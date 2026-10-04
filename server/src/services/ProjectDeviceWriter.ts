@@ -1,3 +1,4 @@
+import { releaseDeviceChannels } from './IoPlacementGuards';
 import { createHash } from 'crypto';
 import { QueryTypes, Sequelize, Transaction, UniqueConstraintError } from 'sequelize';
 import { ApiError } from '../errors/ApiError';
@@ -211,6 +212,7 @@ export class ProjectDeviceWriter {
       const context=auditContext(actor), before=await this.audit.capture(projectId,deviceId,transaction);
       this.ensureVersion(row, expectedUpdatedAt);
       const signals = await this.select<{ signalId: number }>('SELECT signalId FROM device_signals WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
+      await releaseDeviceChannels(this.database,projectId,deviceId,transaction);
       await this.query('DELETE FROM device_signals WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
       for (const table of ['kips', 'zras']) await this.query(`DELETE FROM ${table} WHERE deviceReferenceId=:deviceId`, { deviceId }, transaction);
       await this.query('DELETE FROM device_identity_map WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
@@ -232,7 +234,9 @@ export class ProjectDeviceWriter {
   }
   /** Instance metadata and canonical assignment changes share the existing writer/audit transaction. */
   async writeSignalDetails<T>(projectId:number,deviceId:number,transaction:Transaction,actor:AuditActor,action:string,change:(_stamp:string)=>Promise<T>):Promise<T>{
-    await this.ensureWritable(projectId,transaction);const device=await this.device(projectId,deviceId,transaction),before=await this.audit.capture(projectId,deviceId,transaction),stamp=this.timestamp(device);
+    await this.ensureWritable(projectId,transaction);const device=await this.device(projectId,deviceId,transaction),before=await this.audit.capture(projectId,deviceId,transaction);
+    // A copied instance or another engineering write may have a newer stamp than its device.
+    const latestInstance=(before?.signalInstances??[]).reduce((latest,row)=>Math.max(latest,Date.parse(row.updatedAt)||0),0),stamp=new Date(Math.max(Date.parse(this.timestamp(device)),latestInstance+1)).toISOString();
     const result=await change(stamp);await this.patch('device_references','id=:deviceId AND project_id=:projectId',{deviceId,projectId},{updatedAt:stamp},transaction);await this.audit.record(projectId,deviceId,before,action,auditContext({...actor,source:actor.source??'signal-detail'}),transaction);return result;
   }
 

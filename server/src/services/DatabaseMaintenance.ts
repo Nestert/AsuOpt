@@ -8,7 +8,8 @@ import { storedFile } from '../storage/files';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 type Row=Record<string,unknown>;
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const tables=['projects','device_references','devices','device_identity_map','kips','zras','device_signals','signal_instances','device_signal_overrides','signals','signal_categories','device_type_signals','signal_generation_profiles','documents','document_versions','document_comparisons','background_jobs','job_notifications','import_sessions','storage_operations','maintenance_operations','device_document_links','device_audit_events','project_quality_policies','project_quality_exclusions','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_bindings','device_template_signal_refs','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs','project_signal_rule_bindings','users'];
+const ioTables=['io_cabinets','io_controllers','io_stations','io_slots','io_module_definitions','io_module_definition_versions','io_modules','io_module_slots','io_channels','io_channel_modes','io_assignments','io_audit_events'];
+const tables=[...ioTables,'projects','device_references','devices','device_identity_map','kips','zras','device_signals','signal_instances','device_signal_overrides','signals','signal_categories','device_type_signals','signal_generation_profiles','documents','document_versions','document_comparisons','background_jobs','job_notifications','import_sessions','storage_operations','maintenance_operations','device_document_links','device_audit_events','project_quality_policies','project_quality_exclusions','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_bindings','device_template_signal_refs','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs','project_signal_rule_bindings','users'];
 export class DatabaseMaintenance {
   constructor(private readonly database:Sequelize,private readonly storageRoot=defaultStorageRoot){}
   private select<T extends object=Row>(sql:string,replacements:Row={},transaction?:Transaction){return this.database.query<T>(sql,{replacements,transaction,type:QueryTypes.SELECT});}
@@ -47,6 +48,8 @@ export class DatabaseMaintenance {
         counts.devices=data.devices.length;counts.kips=data.kips.length;counts.zras=data.zras.length;
       }
       const foundationTables=new Set((await this.select<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'",{},transaction)).map(row=>row.name));
+      if(foundationTables.has('io_assignments')){await read('io_assignments','SELECT * FROM io_assignments WHERE project_id=:id ORDER BY id');counts.io_assignments=data.io_assignments.length;}
+      if(scope.action==='project_delete')for(const name of ioTables.filter(name=>name!=='io_assignments'))if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id`);counts[name]=data[name].length;}
       if(foundationTables.has('signal_instances')){await read('signal_instances','SELECT * FROM signal_instances WHERE project_id=:id ORDER BY id');counts.signal_instances=data.signal_instances.length;}
       if(scope.action!=='project_assignments')for(const name of ['device_document_links','project_quality_exclusions','device_template_bindings','project_signal_rule_bindings'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id ORDER BY device_id`);counts[name]=data[name].length;}
       if(scope.action==='project_delete')for(const name of ['job_notifications','device_audit_events','project_quality_policies','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id`);counts[name]=data[name].length;}
@@ -90,6 +93,7 @@ export class DatabaseMaintenance {
         if(data.signals.length){const ids=data.signals.map(row=>row.id);await this.write('DELETE FROM device_signal_overrides WHERE signalId IN(:ids)',{ids},transaction);await this.write('DELETE FROM signals WHERE id IN(:ids)',{ids},transaction);}
       }else{
         const replacements={id:scope.projectId};
+        if(data.io_assignments)await this.write('DELETE FROM io_assignments WHERE project_id=:id',replacements,transaction);
         if(scope.action==='project_assignments'){
           // Preserve explicit manual exclusions when a later auto-assign is requested.
           await this.write('INSERT OR IGNORE INTO device_signal_overrides(deviceReferenceId,signalId) SELECT deviceReferenceId,signalId FROM device_signals WHERE project_id=:id',replacements,transaction);
@@ -97,6 +101,7 @@ export class DatabaseMaintenance {
         }else await this.devices(scope.projectId,transaction);
         await this.totals(data.assignments.map(row=>Number(row.signalId)),transaction);
         if(scope.action==='project_delete'){
+          if(data.io_assignments)for(const name of ['io_modules','io_stations','io_controllers','io_cabinets','io_module_definitions','io_audit_events'])await this.write(`DELETE FROM ${name} WHERE project_id=:id`,replacements,transaction);
           if(data.device_templates)await this.write('DELETE FROM device_templates WHERE project_id=:id',replacements,transaction);
           await this.write('DELETE FROM import_sessions WHERE project_id=:id',replacements,transaction);
           await this.write('DELETE FROM background_jobs WHERE project_id=:id',replacements,transaction);

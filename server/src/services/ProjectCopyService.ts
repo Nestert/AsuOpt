@@ -1,3 +1,4 @@
+import { copyIoPlacement } from './IoPlacementCopy';
 import fs from 'fs/promises';
 import { constants } from 'fs';
 import path from 'path';
@@ -91,11 +92,14 @@ export class ProjectCopyService {
         for (const exclusion of exclusions) await this.database.query('INSERT INTO device_signal_overrides(deviceReferenceId,signalId) VALUES(:deviceId,:signalId)', { replacements: { deviceId: deviceIds.get(exclusion.deviceReferenceId), signalId: exclusion.signalId }, transaction });
         const tables = await this.select<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table'", {}, transaction);
         const names = new Set(tables.map((table) => table.name));
+        const instanceIds=new Map<string,string>();
         if(names.has('signal_instances'))for(const row of await this.select<Record<string,unknown>>('SELECT * FROM signal_instances WHERE project_id=:projectId ORDER BY id',{projectId:sourceProjectId},transaction)) {
           const deviceId=deviceIds.get(Number(row.device_id));
           if(deviceId===undefined)throw new ApiError(409,'PROJECT_COPY_INVALID_SIGNAL','Экземпляр сигнала не принадлежит исходному проекту');
-          await this.insert('signal_instances',{...row,id:randomUUID(),project_id:targetId,device_id:deviceId,review:'unchecked',reviewed_by:null,reviewed_at:null,created_by:userId,created_at:timestamp,updated_at:timestamp},transaction);
+          const instanceId=randomUUID();instanceIds.set(String(row.id),instanceId);
+          await this.insert('signal_instances',{...row,id:instanceId,project_id:targetId,device_id:deviceId,review:'unchecked',reviewed_by:null,reviewed_at:null,created_by:userId,created_at:timestamp,updated_at:timestamp},transaction);
         }
+        if(names.has('io_assignments'))await copyIoPlacement(this.database,sourceProjectId,targetId,instanceIds,userId,timestamp,transaction);
         for (const table of ['device_type_signals','signal_generation_profiles']) if (names.has(table)) {
           const rows = await this.select<Row>(`SELECT * FROM ${table} WHERE project_id=:projectId`, { projectId: sourceProjectId }, transaction);
           for (const row of rows) await this.insert(table, this.clone(row, { project_id: targetId }), transaction);

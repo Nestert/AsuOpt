@@ -26,10 +26,11 @@ test('cancels a pending download on project change and keeps archived exports re
 });
 test('offers all five formats and sends selected signal columns',async({page,state})=>{
   await page.goto('/projects/1/exchange?tab=export');
+  const select=async(name:string,label:string)=>{const combo=page.getByRole('combobox',{name}),popup=page.locator('.ant-select-dropdown:visible');await combo.focus();await combo.press('ArrowDown');await expect(popup).toBeVisible();for(let step=0;step<4;step++){if(await popup.locator('.ant-select-item-option-active').getAttribute('title')===label)break;await combo.press('ArrowDown');}await expect(popup.locator('.ant-select-item-option-active')).toHaveAttribute('title',label);await combo.press('Enter');await expect(popup).toHaveCount(0);};
   const formats=[['Устройства и параметры','XLSX','devices'],['Назначения сигналов','XLSX','signals'],['Назначения сигналов','PDF','signals'],['Опросные листы','PDF','questionnaire'],['Опросные листы','DOCX','questionnaire']];
   for(const [kind,format,key] of formats){
-    await page.getByRole('combobox',{name:'Содержимое экспорта'}).focus();await page.getByRole('combobox',{name:'Содержимое экспорта'}).press('ArrowDown');await page.locator('.ant-select-dropdown:visible').getByTitle(kind,{exact:true}).click();
-    await page.getByRole('combobox',{name:'Формат экспорта'}).focus();await page.getByRole('combobox',{name:'Формат экспорта'}).press('ArrowDown');await page.locator('.ant-select-dropdown:visible').getByTitle(format,{exact:true}).click();
+    await select('Содержимое экспорта',kind);
+    await select('Формат экспорта',format);
     const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:`Скачать ${format}`}).click();expect((await downloaded).suggestedFilename()).toBe(`${key}-P1.${format.toLowerCase()}`);
     await expect(page.getByText(/Файл подготовлен:/)).toBeVisible();
   }

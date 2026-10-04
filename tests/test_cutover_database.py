@@ -49,7 +49,7 @@ class DatabaseCutoverTests(unittest.TestCase):
         with closing(sqlite3.connect(self.candidate, isolation_level=None)) as db:
             db.execute('ALTER TABLE device_references ADD COLUMN systemCode TEXT')
             db.execute('CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY)')
-            db.executemany('INSERT INTO schema_migrations VALUES(?)', [(i,) for i in range(6, 18)])
+            db.executemany('INSERT INTO schema_migrations VALUES(?)', [(i,) for i in range(6, 19)])
         self.original_hash = backup.sha256(self.target)
 
     def tearDown(self):
@@ -108,7 +108,7 @@ class DatabaseCutoverTests(unittest.TestCase):
         journal.unlink()
         with closing(sqlite3.connect(self.candidate, isolation_level=None)) as db:
             db.execute('DELETE FROM schema_migrations WHERE version=12')
-        with self.assertRaisesRegex(ValueError, 'complete 006-017'):
+        with self.assertRaisesRegex(ValueError, 'complete 006-018'):
             self.install()
         self.assertEqual(backup.sha256(self.target), self.original_hash)
 
