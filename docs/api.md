@@ -295,7 +295,7 @@ PUT /:instanceId принимает expectedUpdatedAt и непустой sparse
 
 ## Размещение I/O (018, серверная часть F10)
 
-Маршруты `/api/v2/projects/:projectId/io` авторизуются родительским маршрутом. projectId/автор не принимаются из тела. UI ручных назначений/оборудования/экспорта реализован; интерфейс автопредложения в работе. DTO и тела: `server/src/contracts/ioPlacement.ts`, `server/src/contracts/ioProposal.ts`. Списки имеют q/limit/offset и `{items,total,limit,offset}`; по умолчанию 25, максимум 100. Слоты станции ограничены 500 и возвращаются целиком с total/limit/offset.
+Маршруты `/api/v2/projects/:projectId/io` авторизуются родительским маршрутом. projectId/автор не принимаются из тела. UI ручных назначений/оборудования/экспорта реализован; интерфейс автоподбора реализован, общая приёмка F10 продолжается. DTO и тела: `server/src/contracts/ioPlacement.ts`, `server/src/contracts/ioProposal.ts`. Списки имеют q/limit/offset и `{items,total,limit,offset}`; по умолчанию 25, максимум 100. Слоты станции ограничены 500 и возвращаются целиком с total/limit/offset.
 
 - `GET/POST /cabinets`, `GET/PUT /cabinets/:id` — шкафы, имя/location/description, optimistic expectedUpdatedAt + sparse changes.
 - `GET/POST /controllers`, `GET/PUT /controllers/:id` — контроллеры; список допускает cabinetId. `PUT /controllers/:id/reserve` — expectedUpdatedAt, requiredReserve с AI/AO/DI/DO либо NULL «не задан».

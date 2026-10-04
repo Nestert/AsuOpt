@@ -9,22 +9,24 @@ import EngineeringFilters from '../devices/EngineeringFilters';
 import { saveDownload } from '../documents/api';
 import { ioPlacementApi as api } from './api';
 import { ioPage } from './editorHelpers';
+import { exportScopeSpec, readScopeUrl, scopePatch } from './scopedUrlState';
 import type { IoGuard } from './useIoGuard';
 
-export function ioExportState(url: URLSearchParams) {
+export function ioExportState(raw: URLSearchParams, project = 0) {
+  const restored = readScopeUrl(raw, project, exportScopeSpec), url = restored.url;
   const mode = url.get('ioExportMode') ?? 'all';
   let rawFilter: unknown = {};
   try { rawFilter = JSON.parse(url.get('ioExportFilter') ?? '{}'); } catch { rawFilter = null; }
   const filter = exportFilterSchema.safeParse(rawFilter);
   const rawIds = url.get('ioExportIds') ?? '', selected = rawIds ? rawIds.split(',').map(Number) : [];
   const ids = exportScopeSchema.safeParse({ mode: 'selected', deviceIds: selected });
-  const valid = ['all', 'filter', 'selected'].includes(mode) && filter.success && (!rawIds || ids.success);
+  const valid = !restored.issue && ['all', 'filter', 'selected'].includes(mode) && filter.success && (!rawIds || ids.success);
   const scope = mode === 'all' ? { mode } : mode === 'filter' ? { mode, filter: filter.success ? filter.data : {} } : { mode, deviceIds: selected };
-  return { mode: mode as ExportScope['mode'], filter: filter.success ? filter.data : exportFilterSchema.parse({}), selected, valid, input: ioExportSchema.safeParse({ scope }) };
+  return { stored: restored.stored, issue: restored.issue, mode: mode as ExportScope['mode'], filter: filter.success ? filter.data : exportFilterSchema.parse({}), selected, valid, input: ioExportSchema.safeParse({ scope }) };
 }
 
 export function IoExportPanel({ project, url, patch, guard, close }: { project: number; url: URLSearchParams; patch: (changes: Record<string, string | undefined>, resetPage?: boolean) => void; guard: IoGuard; close: () => void }) {
-  const state = ioExportState(url), page = ioPage(url.get('ioExportPage')), search = url.get('ioExportQ') ?? '';
+  const state = ioExportState(url, project), page = ioPage(url.get('ioExportPage')), search = url.get('ioExportQ') ?? '';
   const [engineering, setEngineering] = useState(false), [failure, setFailure] = useState<unknown>(), [done, setDone] = useState<string>();
   const controller = useRef<AbortController | null>(null), end = useRef(guard.end); end.current = guard.end;
   useEffect(() => () => { if (controller.current) { controller.current.abort(); end.current(); } }, []);
@@ -32,7 +34,8 @@ export function IoExportPanel({ project, url, patch, guard, close }: { project: 
     queryFn: ({ signal }) => { if (!state.input.success) throw new Error('Выберите область'); return api.exportPreview(project, state.input.data, signal); }, enabled: state.valid && state.input.success });
   const picker = useQuery({ queryKey: [...projectKey(project), 'io', 'export-devices', search, page],
     queryFn: ({ signal }) => workspaceApi.list(project, { q: search, limit: 25, offset: (page - 1) * 25 }, signal), enabled: state.valid && state.mode === 'selected' });
-  const change = (values: Record<string, string | undefined>) => { setFailure(undefined); setDone(undefined); patch(values, false); };
+  const change = (values: Record<string, string | undefined>) => { try { const changes = scopePatch(url, project, exportScopeSpec, values); setFailure(undefined); setDone(undefined); patch(changes, false); } catch (error) { setFailure(error); } };
+  const reset = () => { setFailure(undefined); setDone(undefined); patch({ ioExportScope: undefined, ioExportMode: undefined, ioExportFilter: undefined, ioExportIds: undefined, ioExportQ: undefined, ioExportPage: undefined }, false); };
   const filter = (values: Partial<ExportFilter>) => change({ ioExportFilter: JSON.stringify({ ...state.filter, ...values }) });
   const cancel = () => { controller.current?.abort(); controller.current = null; guard.end(); };
   const download = async () => {
@@ -45,8 +48,9 @@ export function IoExportPanel({ project, url, patch, guard, close }: { project: 
   const allowed = state.valid && state.input.success && preview.isSuccess && !preview.isFetching && (state.mode === 'all' || preview.data.devices > 0);
   return <Modal open title="Экспорт распределения XLSX" width={900} className="io-editor" footer={null} maskClosable={false} onCancel={() => guard.leave(close)}>
     <div className="io-stack"><Typography.Paragraph>Область задаётся по устройствам. Фильтры таблицы каналов не меняют область файла. XLSX читает актуальные данные сервера при скачивании.</Typography.Paragraph>
-      {!state.valid && <Alert type="error" showIcon message="Некорректные параметры экспорта в URL" action={<Button disabled={guard.busy} onClick={() => change({ ioExportMode: undefined, ioExportFilter: undefined, ioExportIds: undefined, ioExportQ: undefined, ioExportPage: undefined })}>Сбросить область экспорта</Button>} />}
-      <Form layout="vertical" disabled={guard.busy}>
+      {!state.valid && <Alert type="error" showIcon message={state.issue ?? "Некорректные параметры экспорта в URL"} action={<Button disabled={guard.busy} onClick={reset}>Сбросить область экспорта</Button>} />}
+      {state.stored && state.valid && <Alert type="info" message="Большая область сохранена в этой вкладке" description="Перезагрузка сохранит полный выбор. Для переноса в другой браузер задайте область заново." />}
+      <Form layout="vertical" disabled={guard.busy || !state.valid}>
         <Form.Item label="Область распределения"><Radio.Group value={state.mode} onChange={event => change({ ioExportMode: event.target.value })} options={[{ value: 'all', label: 'Весь проект' }, { value: 'filter', label: 'Фильтр устройств' }, { value: 'selected', label: 'Выбранные устройства' }]} /></Form.Item>
         {state.mode === 'filter' && <><div className="io-fields">
           <Form.Item label="Поиск устройств"><Input.Search aria-label="Поиск устройств для распределения" key={state.filter.q} defaultValue={state.filter.q} maxLength={255} allowClear onSearch={q => filter({ q: q || undefined })} /></Form.Item>

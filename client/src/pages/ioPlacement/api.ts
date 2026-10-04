@@ -1,6 +1,7 @@
 import { apiClient } from '../../services/api';
 import type { Page } from '../../../../server/src/contracts/devices';
 import type { CabinetDto,ControllerDto,StationDto,ModuleDto,DefinitionDto,DefinitionVersionDto,SlotDto,ChannelDto,ChannelAssignmentDto,IoSummary,IoAuditDto,IoListInput,ChannelListInput,CabinetCreate,CabinetPatch,ControllerCreate,ControllerPatch,ControllerReserveInput,StationCreate,StationPatch,SlotCreate,SlotPatch,PlacementDelete,ModuleDefinition,ModuleDefinitionPublish,ModuleInstallInput,ModuleInstallApply,ModuleInstallPreview,ChannelAssignmentInput,ChannelAssignmentApply,ChannelAssignmentPreview,ChannelUnassign,ChannelPin,IoExportInput,IoExportPreview } from '../../../../server/src/contracts/ioPlacement';
+import type { IoProposalInput, IoProposalApply, IoProposalPreview, IoProposalResult } from '../../../../server/src/contracts/ioProposal';
 const path=(project:number)=>`/v2/projects/${project}/io`;
 const resource={cabinet:'cabinets',controller:'controllers',station:'stations',module:'modules',definition:'module-definitions'} as const;
 type EntityMap={cabinet:CabinetDto;controller:ControllerDto;station:StationDto;module:ModuleDto;definition:DefinitionDto};
@@ -37,5 +38,7 @@ export const ioPlacementApi={
   summary:async(project:number,signal?:AbortSignal)=>(await apiClient.get<IoSummary>(path(project)+'/summary',{signal})).data,
   audit:async(project:number,params:IoListInput&{entityKind?:string;entityId?:string},signal?:AbortSignal)=>(await apiClient.get<Page<IoAuditDto>>(path(project)+'/audit',{params,signal})).data,
   download:async(project:number,body:IoExportInput,signal?:AbortSignal)=>{try{const response=await apiClient.post<Blob>(path(project)+'/export',body,{responseType:'blob',signal});const disposition=String(response.headers['content-disposition']??'');return{blob:response.data,filename:/filename="([A-Za-z0-9_.-]+)"/.exec(disposition)?.[1]??`io-${project}.xlsx`};}catch(error){const response=(error as {response?:{data:unknown}}).response;if(response?.data instanceof Blob){try{response.data=JSON.parse(await response.data.text());}catch{}}throw error;}},
+  proposalPreview:async(project:number,body:IoProposalInput,signal?:AbortSignal)=>(await apiClient.post<IoProposalPreview>(path(project)+'/proposals/preview',body,{signal})).data,
+  proposalApply:async(project:number,body:IoProposalApply)=>(await apiClient.post<IoProposalResult>(path(project)+'/proposals/apply',body)).data,
   exportPreview:async(project:number,body:IoExportInput,signal?:AbortSignal)=>(await apiClient.post<IoExportPreview>(path(project)+'/export/preview',body,{signal})).data,
 };

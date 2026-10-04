@@ -26,7 +26,7 @@ test('cancels a pending download on project change and keeps archived exports re
 });
 test('offers all five formats and sends selected signal columns',async({page,state})=>{
   await page.goto('/projects/1/exchange?tab=export');
-  const select=async(name:string,label:string)=>{const combo=page.getByRole('combobox',{name}),popup=page.locator('.ant-select-dropdown:visible');await combo.focus();await combo.press('ArrowDown');await expect(popup).toBeVisible();for(let step=0;step<4;step++){if(await popup.locator('.ant-select-item-option-active').getAttribute('title')===label)break;await combo.press('ArrowDown');}await expect(popup.locator('.ant-select-item-option-active')).toHaveAttribute('title',label);await combo.press('Enter');await expect(popup).toHaveCount(0);};
+  const select=async(name:string,label:string)=>{const combo=page.getByRole('combobox',{name}),popup=page.locator('.ant-select-dropdown:visible');await combo.focus();await combo.press('ArrowDown');await expect(popup).toBeVisible();await popup.getByTitle(label,{exact:true}).click();await expect(popup).toHaveCount(0);};
   const formats=[['Устройства и параметры','XLSX','devices'],['Назначения сигналов','XLSX','signals'],['Назначения сигналов','PDF','signals'],['Опросные листы','PDF','questionnaire'],['Опросные листы','DOCX','questionnaire']];
   for(const [kind,format,key] of formats){
     await select('Содержимое экспорта',kind);
