@@ -95,6 +95,7 @@ export class ProjectCopyService {
           const rows = await this.select<Row>(`SELECT * FROM ${table} WHERE project_id=:projectId`, { projectId: sourceProjectId }, transaction);
           for (const row of rows) await this.insert(table, this.clone(row, { project_id: targetId }), transaction);
         }
+        if(names.has('import_profiles'))for(const profile of await this.select<Row>('SELECT * FROM import_profiles WHERE project_id=:projectId ORDER BY id',{projectId:sourceProjectId},transaction))await this.insert('import_profiles',this.clone(profile,{project_id:targetId,created_by:userId,created_at:timestamp,updated_at:timestamp}),transaction);
         let versionsCopied = 0;
         const documentIds=new Map<number,number>(), versionIds=new Map<number,number>(),documentLinkIds=new Map<number,number>();
         const documents = names.has('documents') ? await this.select<Row>('SELECT * FROM documents WHERE project_id=:projectId ORDER BY id', { projectId: sourceProjectId }, transaction) : [];

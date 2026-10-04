@@ -25,6 +25,7 @@ export const importPreviewSchema = z.object({
     .refine(value => value['device.posDesignation'] !== undefined,'Сопоставьте позиционное обозначение'),
   defaultDeviceType: z.string().trim().min(1).max(255).optional(),
   clearEmpty: z.boolean().default(false),
+  reconcile: z.boolean().optional(),
 }).strict();
 export const importApplySchema = z.object({
   previewToken:z.string().regex(/^[a-f0-9]{64}$/),
@@ -43,7 +44,7 @@ export interface ImportRowResult {
   errors:Array<{field:string;message:string}>;reason:string|null;
 }
 export interface ImportCounts {total:number;create:number;update:number;skip:number;error:number}
-export interface ImportSessionDto {id:string;projectId:number;filename:string;format:'csv'|'xlsx';sha256:string;createdAt:string;jobId:string|null}
+export interface ImportSessionDto {id:string;projectId:number;filename:string;format:'csv'|'xlsx';sha256:string;createdAt:string;jobId:string|null;sourceAvailable?:boolean;retiredAt?:string|null}
 export interface ImportAnalysis {session:ImportSessionDto;sheets:string[];table:Omit<ImportTable,'rows'>&{rows:ImportSourceRow[]};totalRows:number}
 export interface ImportPreview {previewToken:string;counts:ImportCounts;items:ImportRowResult[];total:number;limit:number;offset:number;warnings:string[]}
 export interface ImportSessionInfo {session:ImportSessionDto;config:ImportPreviewInput|null;previewToken:string|null}

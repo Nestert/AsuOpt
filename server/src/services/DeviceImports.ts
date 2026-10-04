@@ -4,17 +4,18 @@ import { QueryTypes, Sequelize, Transaction } from 'sequelize';
 import { ApiError } from '../errors/ApiError';
 import { createDeviceSchema, updateDeviceSchema } from '../contracts/devices';
 import { ImportAnalysis, ImportApplyInput, ImportCounts, ImportParseInput, ImportPreview, ImportPreviewInput, ImportRowResult, ImportSessionDto, ImportSourceRow, ImportTable, ImportSessionInfo, ImportReport, ImportResult } from '../contracts/imports';
+import type { ImportMissingPosition, ImportReconciliation } from '../contracts/importHistory';
 import { backgroundQueue, Job, JobHandler } from './BackgroundQueue';
 import { ImportDeviceAction, ProjectDeviceWriter } from './ProjectDeviceWriter';
 import { parseImportFile } from './ImportFileParser';
 
 type Raw=Record<string,unknown>;
-type Session={id:string;project_id:number;filename:string;format:'csv'|'xlsx';sha256:string;source:Buffer;created_by:number;created_at:string;preview_token:string|null;preview:string|null;job_id:string|null};
+type Session={id:string;project_id:number;filename:string;format:'csv'|'xlsx';sha256:string;source:Buffer;created_by:number;created_at:string;preview_token:string|null;preview:string|null;job_id:string|null;retired_at?:string|null};
 type Snapshot={device:Raw;kip:Raw|null;zra:Raw|null};
 type PlannedRow={result:ImportRowResult;action:ImportDeviceAction|null};
-type Plan={config:ImportPreviewInput;table:ImportTable;rows:PlannedRow[];snapshots:Snapshot[];counts:ImportCounts;token:string};
+type Plan={config:ImportPreviewInput;table:ImportTable;rows:PlannedRow[];snapshots:Snapshot[];counts:ImportCounts;token:string;missing?:ImportMissingPosition[]};
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
-const dto=(row:Session):ImportSessionDto=>({id:row.id,projectId:row.project_id,filename:row.filename,format:row.format,sha256:row.sha256,createdAt:row.created_at,jobId:row.job_id});
+const dto=(row:Session):ImportSessionDto=>({id:row.id,projectId:row.project_id,filename:row.filename,format:row.format,sha256:row.sha256,createdAt:row.created_at,jobId:row.job_id,sourceAvailable:!row.retired_at,retiredAt:row.retired_at??null});
 
 export class DeviceImports {
   readonly queue;
@@ -36,6 +37,7 @@ export class DeviceImports {
     const [row]=await this.select<Session>('SELECT * FROM import_sessions WHERE id=:id AND project_id=:projectId',{id,projectId},transaction);
     if(!row)throw new ApiError(404,'IMPORT_NOT_FOUND','Импорт не найден в выбранном проекте');return row;
   }
+  private sourceAvailable(session:Session) {if(session.retired_at)throw new ApiError(410,'IMPORT_SOURCE_RETIRED','Исходник и предпросмотр удалены по политике хранения. Загрузите новый файл');}
   private async editable(session:Session,transaction:Transaction) {
     if(!session.job_id)return;
     const [job]=await this.select<Job>('SELECT * FROM background_jobs WHERE id=:id',{id:session.job_id},transaction);
@@ -57,7 +59,7 @@ export class DeviceImports {
     return{session:dto(session),sheets:parsed.sheets,table:{...parsed.table,rows:parsed.table.rows.slice(0,10)},totalRows:parsed.table.rows.length};
   }
   async analyze(projectId:number,id:string,options:ImportParseInput):Promise<ImportAnalysis> {
-    const session=await this.session(projectId,id),parsed=await parseImportFile(session.source,session.format,options);
+    const session=await this.session(projectId,id);this.sourceAvailable(session);const parsed=await parseImportFile(session.source,session.format,options);
     return{session:dto(session),sheets:parsed.sheets,table:{...parsed.table,rows:parsed.table.rows.slice(0,10)},totalRows:parsed.table.rows.length};
   }
   async info(projectId:number,id:string):Promise<ImportSessionInfo> {
@@ -123,14 +125,20 @@ export class DeviceImports {
     const frequencies=new Map<string,number>();for(const value of designations)if(value)frequencies.set(value,(frequencies.get(value)??0)+1);
     const rows=table.rows.map((row,index)=>this.row(row,config,byDesignation.get(designations[index]),(frequencies.get(designations[index])??0)>1));
     const counts:ImportCounts={total:rows.length,create:0,update:0,skip:0,error:0};for(const row of rows)counts[row.result.status]++;
-    const token=hash(JSON.stringify({projectId,source:session.sha256,config,table,snapshots}));
-    return{config,table,rows,snapshots,counts,token};
+    let missing:ImportMissingPosition[]|undefined;
+    if(config.reconcile) {
+      const present=new Set(designations.filter(Boolean));
+      const positions=await this.select<{id:number;posDesignation:string;deviceType:string}>('SELECT id,posDesignation,deviceType FROM device_references WHERE project_id=:projectId AND dataCategory=:category ORDER BY posDesignation,id',{projectId,category:config.category},transaction);
+      missing=positions.filter(row=>!present.has(row.posDesignation)).map(row=>({deviceId:row.id,designation:row.posDesignation,deviceType:row.deviceType}));
+    }
+    const token=hash(JSON.stringify({projectId,source:session.sha256,config,table,snapshots,...(missing?{missing}:{})}));
+    return{config,table,rows,snapshots,counts,token,...(missing?{missing}:{})};
   }
   private page(plan:Plan,limit:number,offset:number):ImportPreview {return{previewToken:plan.token,counts:plan.counts,items:plan.rows.slice(offset,offset+limit).map(row=>row.result),total:plan.rows.length,limit,offset,warnings:plan.table.warnings};}
   async preview(projectId:number,id:string,config:ImportPreviewInput,limit=25,offset=0):Promise<ImportPreview> {
-    const source=await this.session(projectId,id),parsed=await parseImportFile(source.source,source.format,config.parse);
+    const source=await this.session(projectId,id);this.sourceAvailable(source);const parsed=await parseImportFile(source.source,source.format,config.parse);
     return this.database.transaction({type:Transaction.TYPES.IMMEDIATE},async transaction=>{
-      await this.project(projectId,true,transaction);const session=await this.session(projectId,id,transaction);await this.editable(session,transaction);
+      await this.project(projectId,true,transaction);const session=await this.session(projectId,id,transaction);await this.editable(session,transaction);this.sourceAvailable(session);
       const plan=await this.plan(projectId,session,config,parsed.table,transaction);
       await this.query('UPDATE import_sessions SET preview_token=:token,preview=:preview WHERE id=:id',{id,token:plan.token,preview:JSON.stringify(plan)},transaction);
       return this.page(plan,limit,offset);
@@ -139,13 +147,22 @@ export class DeviceImports {
   async getPreview(projectId:number,id:string,limit=25,offset=0):Promise<ImportPreview> {
     const session=await this.session(projectId,id);if(!session.preview)throw new ApiError(409,'IMPORT_PREVIEW_REQUIRED','Сначала проверьте файл и сопоставление');return this.page(JSON.parse(session.preview)as Plan,limit,offset);
   }
+  async reconciliation(projectId:number,id:string,limit=25,offset=0):Promise<ImportReconciliation> {
+    const session=await this.session(projectId,id);this.sourceAvailable(session);
+    if(!session.preview)throw new ApiError(409,'IMPORT_PREVIEW_REQUIRED','Сначала проверьте файл');
+    const plan=JSON.parse(session.preview)as Plan;
+    if(!plan.config.reconcile)throw new ApiError(409,'IMPORT_RECONCILIATION_REQUIRED','Включите сверку перечня и проверьте файл');
+    const missing=plan.missing??[];
+    return{added:plan.counts.create,changed:plan.counts.update,unchanged:plan.counts.skip,errors:plan.counts.error,category:plan.config.category,items:missing.slice(offset,offset+limit),total:missing.length,limit,offset};
+  }
   async apply(projectId:number,id:string,input:ImportApplyInput):Promise<{jobId:string;sessionId:string}> {
     const result=await this.database.transaction({type:Transaction.TYPES.IMMEDIATE},async transaction=>{
-      await this.project(projectId,true,transaction);const session=await this.session(projectId,id,transaction);
-      if(!session.preview||session.preview_token!==input.previewToken)throw new ApiError(409,'IMPORT_PREVIEW_STALE','Предпросмотр изменился. Проверьте файл повторно');
+      await this.project(projectId,false,transaction);const session=await this.session(projectId,id,transaction);
       const key=`import:${input.requestKey}`,payload={sessionId:id,previewToken:input.previewToken,excludeErrorRows:input.excludeErrorRows};
       const [existing]=await this.select<Job>("SELECT * FROM background_jobs WHERE project_id=:projectId AND kind='device_import' AND idempotency_key=:key",{projectId,key},transaction);
       if(existing){if(existing.payload!==JSON.stringify(payload))throw new ApiError(409,'JOB_KEY_CONFLICT','Ключ задания уже используется с другими данными');return{jobId:existing.id,sessionId:id};}
+      await this.project(projectId,true,transaction);this.sourceAvailable(session);
+      if(!session.preview||session.preview_token!==input.previewToken)throw new ApiError(409,'IMPORT_PREVIEW_STALE','Предпросмотр изменился. Проверьте файл повторно');
       await this.editable(session,transaction);
       const saved=JSON.parse(session.preview)as Plan;
       if(saved.counts.error&&!input.excludeErrorRows)throw new ApiError(409,'IMPORT_ROWS_INVALID','Есть строки с ошибками. Исправьте файл или явно исключите эти строки');

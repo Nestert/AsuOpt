@@ -27,3 +27,5 @@ Python worker с PyMuPDF извлекает текст PDF по страница
 Node.js 24 закреплён в `.nvmrc`, package engines и CI. При запуске сервер открывает существующую базу, проверяет миграции 006–014 и не выполняет sync/миграции. `/api/health/live` проверяет процесс; `/api/health/ready` — схему, запись SQLite, файлы, очередь, Python, Chromium и шрифт. SIGTERM прекращает ready, ждёт запросы/задание и закрывает SQLite.
 
 Пакет содержит отдельные client/server, compiled worker, шрифт, OpenAPI JSON и manifest SHA-256. Runtime-данные, секреты и node_modules исключены. Подробнее: [API](api.md), [база](database.md), [резервное копирование](backup-and-migrations.md), [выпуск](deployment.md), [разработка](development_workflow.md).
+
+`ImportHistory` обслуживает проектные профили, лёгкий список сессий без BLOB, разрешение именованных колонок, XLSX результата и явное хранение/очистку. Запись устройств и сверка остаются в `DeviceImports`/каноническом writer. Профиль возвращает конфигурацию для нового предпросмотра, а не запускает импорт. Receipt проверяется до архивного/retired guard для безопасного повторного получения результата; новые записи защищены обоими guard.

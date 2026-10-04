@@ -4,6 +4,7 @@ import { migrations } from '../migrations/runner';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 export interface ReadinessCheck { name:string; ready:boolean; code:string; details?:Record<string,unknown> }
 const required:Record<string,string[]>={
+  import_profiles:['id','project_id','name','format','config_json','columns_json','created_by','created_at','updated_at'],
   device_templates:['id','project_id','name','archived','updated_at'],device_template_versions:['id','project_id','template_id','version_number','content_json'],
   device_template_bindings:['project_id','device_id','version_id','applied_json','document_links_json'],
   device_template_signal_refs:['version_id','signal_id'],device_template_document_refs:['project_id','version_id','document_id','document_version_id'],
@@ -21,7 +22,7 @@ const required:Record<string,string[]>={
   documents:['id','project_id','name','description','created_by','created_at','updated_at','search_text'],document_versions:['id','document_id','version_number','filename','storage_path','mime_type','file_size','change_comment','uploaded_by','created_at','sha256'],
   document_comparisons:['id','document_id','status','base_version_id','target_version_id','report_text','report_json','warnings','started_at','finished_at','created_at'],
   storage_operations:['id','kind','state','relative_path','result_project_id','payload','created_at','updated_at'],background_jobs:['id','project_id','kind','state','stage','payload','attempts','subject_id','idempotency_key','completed','total','result','error','created_at','updated_at'],
-  import_sessions:['id','project_id','filename','format','sha256','source','created_by','created_at','preview','preview_token','job_id'],maintenance_operations:['id','action','project_id','actor_id','fingerprint','result','created_at'],
+  import_sessions:['id','project_id','filename','format','sha256','source','created_by','created_at','preview','preview_token','job_id','retired_at'],maintenance_operations:['id','action','project_id','actor_id','fingerprint','result','created_at'],
 };
 export async function canonicalSchemaCheck(database:Sequelize):Promise<ReadinessCheck>{
   const check=(ready:boolean,code:string,details?:Record<string,unknown>):ReadinessCheck=>({name:'schema',ready,code,details});
