@@ -30,6 +30,7 @@ export function useIoGuard() {
     if (dirty) modal.confirm({ title: 'Отменить изменения размещения?', content: 'Несохранённые поля будут потеряны.', okText: 'Отменить изменения', cancelText: 'Продолжить редактирование', onOk: perform });
     else perform();
   };
-  return { dirty, busy, setDirty, begin, end, leave };
+  const complete = (action?: () => void) => { pending.current = false; setBusy(false); setDirty(false); allowed.current = true; action?.(); queueMicrotask(() => { allowed.current = false; }); };
+  return { dirty, busy, setDirty, begin, end, leave, complete };
 }
 export type IoGuard = ReturnType<typeof useIoGuard>;
