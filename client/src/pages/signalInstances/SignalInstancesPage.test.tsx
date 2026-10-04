@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import SignalInstancesPage from './SignalInstancesPage';
 import { signalInstancesApi } from './api';
 import type { SignalInstanceDto } from '../../../../server/src/contracts/signalInstances';
+jest.mock('../ioPlacement/api',()=>({ioPlacementApi:{forInstance:jest.fn().mockResolvedValue(null)}}));
 jest.mock('../../contexts/ProjectContext',()=>({useProject:()=>({currentProjectId:2,currentProject:{status:'active'}})}));
 jest.mock('./api',()=>({signalInstancesApi:{list:jest.fn(),get:jest.fn(),summary:jest.fn(),update:jest.fn(),review:jest.fn(),undetail:jest.fn(),preview:jest.fn(),detail:jest.fn()}}));
 const api=signalInstancesApi as jest.Mocked<typeof signalInstancesApi>,id='55555555-5555-4555-8555-555555555555';

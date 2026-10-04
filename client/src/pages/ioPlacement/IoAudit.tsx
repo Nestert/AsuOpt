@@ -1,0 +1,23 @@
+import { useQuery } from '@tanstack/react-query';
+import { Table, Typography } from 'antd';
+import { projectKey } from '../../workspace/api';
+import { QueryError } from '../../workspace/QueryState';
+import { ioPlacementApi as api } from './api';
+import type { IoAuditDto } from '../../../../server/src/contracts/ioPlacement';
+const actions: Record<string, string> = { create: 'Создание', edit: 'Изменение', delete: 'Удаление', install: 'Установка', assign: 'Назначение', move: 'Перенос', unassign: 'Освобождение', pin: 'Закрепление', reserve: 'Резерв', publish: 'Версия каталога', archive: 'Архивирование', slotsCreate: 'Создание слотов' };
+const fields: Record<string, string> = { id: 'ID', projectId: 'Проект', name: 'Имя', location: 'Расположение', description: 'Описание', cabinetId: 'Шкаф (ID)', controllerId: 'ПЛК (ID)', stationId: 'Станция (ID)', model: 'Модель', createdBy: 'Автор (ID)', createdAt: 'Создано', updatedAt: 'Изменено', requiredReserve: 'Требуемый резерв', label: 'Метка', ordinal: 'Порядок', acceptedFamilies: 'Допустимые семейства', moduleId: 'Модуль (ID)', definitionVersionId: 'Версия определения (ID)', configuration: 'Характеристики модуля', slotIds: 'Слоты (ID)', slotLabels: 'Метки слотов', channels: 'Каналы', occupiedChannels: 'Занятые каналы', manufacturer: 'Производитель', article: 'Артикул', family: 'Семейство', occupiedSlots: 'Занимаемые слоты', source: 'Источник характеристик', modes: 'Режимы', key: 'Режим', ioType: 'Тип I/O', interfaces: 'Интерфейсы', kind: 'Политика', values: 'Допустимые значения', path: 'Путь размещения', cabinet: 'Шкаф', controller: 'ПЛК', station: 'Станция', module: 'Модуль', instanceId: 'Экземпляр (ID)', channelId: 'Канал (ID)', channelLabel: 'Метка канала', modeKey: 'Режим', address: 'Адрес', pinned: 'Закреплено', engineeringName: 'Инженерное имя', designation: 'Устройство', definition: 'Определение', version: 'Версия', content: 'Состав версии', definitionId: 'Определение (ID)', archived: 'Архив', latestVersionId: 'Последняя версия (ID)', versionCount: 'Количество версий', installations: 'Установки', controllers: 'Контроллеры', stations: 'Станции', slots: 'Слоты', modules: 'Модули' };
+const policies: Record<string, string> = { unknown: 'Неизвестно', unrestricted: 'Явно не ограничено', one_of: 'Перечень допустимых значений' };
+function values(snapshot: unknown, prefix = ''): Array<{ field: string; value: string }> {
+  if (snapshot === null || snapshot === undefined) return [{ field: prefix || 'Запись', value: 'Отсутствует' }];
+  if (typeof snapshot !== 'object') return [{ field: prefix, value: typeof snapshot === 'boolean' ? snapshot ? 'Да' : 'Нет' : policies[String(snapshot)] ?? String(snapshot) }];
+  const entries = Array.isArray(snapshot) ? snapshot.map((value, index) => [String(index + 1), value] as const) : Object.entries(snapshot);
+  if (!entries.length) return [{ field: prefix, value: 'Пусто' }];
+  return entries.flatMap(([key, value]) => values(value, [prefix, fields[key] ?? key].filter(Boolean).join(' / ')));
+}
+export function IoAudit({ project, page, changePage }: { project: number; page: number; changePage: (page: number) => void }) {
+  const query = useQuery({ queryKey: [...projectKey(project), 'io', 'audit', page], queryFn: ({ signal }) => api.audit(project, { q: '', limit: 25, offset: (page - 1) * 25 }, signal) });
+  if (query.isError) return <QueryError error={query.error} retry={query.refetch} />;
+  return <Table<IoAuditDto> rowKey="id" loading={query.isPending || query.isFetching} dataSource={query.data?.items ?? []} scroll={{ x: 700 }} pagination={{ current: page, pageSize: 25, total: query.data?.total ?? 0, showSizeChanger: false, onChange: changePage }} locale={{ emptyText: 'Изменений размещения пока нет' }} columns={[
+    { title: 'Дата', render: (_, row) => new Date(row.createdAt).toLocaleString('ru-RU') }, { title: 'Действие', render: (_, row) => actions[row.action] ?? row.action }, { title: 'Объект', render: (_, row) => ({ cabinet: 'Шкаф', controller: 'ПЛК', station: 'Станция', slot: 'Слот', module: 'Модуль', definition: 'Каталог', assignment: 'Подключение' }[row.entityKind] ?? row.entityKind) }, { title: 'Автор (ID)', dataIndex: 'actorId' },
+  ]} expandable={{ expandedRowRender: row => <div className="io-fields">{(['before', 'after'] as const).map(side => <div key={side}><Typography.Title level={5}>{side === 'before' ? 'До' : 'После'}</Typography.Title><Table size="small" pagination={false} rowKey="field" dataSource={values(row[side])} columns={[{ title: 'Поле', dataIndex: 'field' }, { title: 'Значение', dataIndex: 'value', render: value => <span className="io-audit-value">{value}</span> }]} /></div>)}</div> }} />;
+}
