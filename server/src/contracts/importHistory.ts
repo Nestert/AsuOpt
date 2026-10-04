@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { JobState } from './jobs';
 import { importPageSchema, type ImportPreviewInput, type ImportSessionDto } from './imports';
 
 export const importHistoryQuerySchema = importPageSchema.extend({
@@ -20,7 +21,7 @@ export interface ImportProfile {
 }
 export interface ImportHistoryItem extends ImportSessionDto {
   author:string|null; authorId:number; sourceAvailable:boolean; sourceBytes:number; retiredAt:string|null;
-  hasPreview:boolean; status:'draft'|'queued'|'running'|'completed'|'failed';
+  hasPreview:boolean; status:'draft'|JobState;
   error:string|null;
 }
 export interface ImportMissingPosition {deviceId:number;designation:string;deviceType:string}

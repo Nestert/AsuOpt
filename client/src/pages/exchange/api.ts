@@ -12,7 +12,7 @@ export const importsApi={
   preview:async(project:number,id:string,config:ImportPreviewInput,signal?:AbortSignal)=>(await apiClient.post<ImportPreview>(`${prefix(project,id)}/preview`,config,{signal})).data,
   page:async(project:number,id:string,offset:number,signal?:AbortSignal)=>(await apiClient.get<ImportPreview>(`${prefix(project,id)}/preview`,{params:{limit:25,offset},signal})).data,
   apply:async(project:number,id:string,input:ImportApplyInput,signal?:AbortSignal)=>(await apiClient.post<{jobId:string;sessionId:string}>(`${prefix(project,id)}/apply`,input,{signal})).data,
-  report:async(project:number,id:string,offset:number,signal?:AbortSignal)=>(await apiClient.get<ImportReport>(`${prefix(project,id)}/report`,{params:{limit:25,offset},signal})).data,
+  report:async(project:number,id:string,offset:number,signal?:AbortSignal,jobId?:string)=>(await apiClient.get<ImportReport>(`${prefix(project,id)}${jobId?`/jobs/${jobId}`:''}/report`,{params:{limit:25,offset},signal})).data,
   download:async(project:number,id:string,jobId:string,signal?:AbortSignal)=>{
     try{return(await apiClient.get<Blob>(`${prefix(project,id)}/jobs/${jobId}/report/download`,{responseType:'blob',signal})).data;}
     catch(error){const response=(error as {response?:{data:unknown}}).response;if(response?.data instanceof Blob){try{response.data=JSON.parse(await response.data.text());}catch{}}throw error;}

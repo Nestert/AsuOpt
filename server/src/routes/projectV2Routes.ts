@@ -4,6 +4,7 @@ import { ProjectMetadataService } from '../services/ProjectMetadataService';
 import { documentComparisons } from '../services/DocumentComparisons';
 import { createExportV2Router } from './exportV2Routes';
 import { createImportV2Router } from './importV2Routes';
+import { createJobCenterRouter } from './jobCenterRoutes';
 import { createDocumentV2Router } from './documentV2Routes';
 import { createProjectSchema, updateProjectSchema, projectListSchema, projectParamsSchema } from '../contracts/projects';
 import { CanonicalSignalCatalog } from '../services/CanonicalSignalCatalog';
@@ -70,14 +71,12 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   router.use(createDocumentV2Router(database, storageRoot));
   const comparisonParams = z.object({ projectId: numericId, documentId: numericId, comparisonId: numericId });
   router.post('/:projectId/documents/:documentId/comparisons', async (req,res,next) => {
-    try { const ids=validated(comparisonParams.omit({comparisonId:true}),req.params); const input=validated(z.object({baseVersionId:numericId,targetVersionId:numericId,requestKey:z.string().uuid().optional()}).strict(),req.body); res.status(202).json(await comparisons.enqueue(ids.projectId,ids.documentId,input.baseVersionId,input.targetVersionId,input.requestKey)); } catch(error) { next(error); }
+    try { const ids=validated(comparisonParams.omit({comparisonId:true}),req.params); const input=validated(z.object({baseVersionId:numericId,targetVersionId:numericId,requestKey:z.string().uuid().optional()}).strict(),req.body); res.status(202).json(await comparisons.enqueue(ids.projectId,ids.documentId,input.baseVersionId,input.targetVersionId,input.requestKey,undefined,req.user!.id)); } catch(error) { next(error); }
   });
   router.get('/:projectId/documents/:documentId/comparisons/:comparisonId',async (req,res,next)=>{
     try { const ids=validated(comparisonParams,req.params); res.json(await comparisons.get(ids.projectId,ids.documentId,ids.comparisonId)); } catch(error) { next(error); }
   });
-  router.get('/:projectId/jobs/:jobId',async (req,res,next)=>{
-    try { const ids=validated(z.object({projectId:numericId,jobId:z.string().uuid()}),req.params); const job=await comparisons.queue.get(ids.projectId,ids.jobId); res.json({id:job.id,projectId:job.project_id,status:job.state,stage:job.stage,completed:job.completed,total:job.total,attempts:job.attempts,result:job.result?JSON.parse(job.result):null,error:job.error}); } catch(error) { next(error); }
-  });
+  router.use(createJobCenterRouter(database));
   router.get('/', async (req, res, next) => { try { res.json(await projects.list(validated(projectListSchema, req.query))); } catch (error) { next(error); } });
   router.post('/', async (req, res, next) => { try { res.status(201).json(await projects.create(validated(createProjectSchema, req.body), req.user!.id)); } catch (error) { next(error); } });
   router.get('/:projectId', async (req, res, next) => { try { const { projectId } = validated(projectParamsSchema, req.params); res.json(await projects.detail(projectId)); } catch (error) { next(error); } });

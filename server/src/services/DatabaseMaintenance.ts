@@ -8,7 +8,7 @@ import { storedFile } from '../storage/files';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 type Row=Record<string,unknown>;
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const tables=['projects','device_references','devices','device_identity_map','kips','zras','device_signals','device_signal_overrides','signals','signal_categories','device_type_signals','signal_generation_profiles','documents','document_versions','document_comparisons','background_jobs','import_sessions','storage_operations','maintenance_operations','device_document_links','device_audit_events','project_quality_policies','project_quality_exclusions','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_bindings','device_template_signal_refs','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs','project_signal_rule_bindings','users'];
+const tables=['projects','device_references','devices','device_identity_map','kips','zras','device_signals','device_signal_overrides','signals','signal_categories','device_type_signals','signal_generation_profiles','documents','document_versions','document_comparisons','background_jobs','job_notifications','import_sessions','storage_operations','maintenance_operations','device_document_links','device_audit_events','project_quality_policies','project_quality_exclusions','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_bindings','device_template_signal_refs','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs','project_signal_rule_bindings','users'];
 export class DatabaseMaintenance {
   constructor(private readonly database:Sequelize,private readonly storageRoot=defaultStorageRoot){}
   private select<T extends object=Row>(sql:string,replacements:Row={},transaction?:Transaction){return this.database.query<T>(sql,{replacements,transaction,type:QueryTypes.SELECT});}
@@ -20,7 +20,7 @@ export class DatabaseMaintenance {
     const [files]=await this.select<{count:number}>("SELECT COUNT(*) AS count FROM storage_operations WHERE kind IN ('project_delete','document_delete') AND state='committed'",{},transaction);
     const jobs=await this.select<{state:string;count:number}>('SELECT state,COUNT(*) AS count FROM background_jobs GROUP BY state',{},transaction);
     const check=await this.select<Record<string,string>>('PRAGMA quick_check',{},transaction);
-    return{tables:rows,integrity:check.map(row=>Object.values(row)[0]),foreignKeyViolations:(await this.select('PRAGMA foreign_key_check',{},transaction)).length,pendingFileDeletions:files.count,runningJobs:jobs.find(row=>row.state==='running')?.count??0,queuedJobs:jobs.find(row=>row.state==='queued')?.count??0,failedJobs:jobs.find(row=>row.state==='failed')?.count??0};
+    return{tables:rows,integrity:check.map(row=>Object.values(row)[0]),foreignKeyViolations:(await this.select('PRAGMA foreign_key_check',{},transaction)).length,pendingFileDeletions:files.count,runningJobs:jobs.filter(row=>['running','cancel_requested'].includes(row.state)).reduce((total,row)=>total+row.count,0),queuedJobs:jobs.find(row=>row.state==='queued')?.count??0,failedJobs:jobs.find(row=>row.state==='failed')?.count??0};
   });}
   private async snapshot(scope:MaintenanceScope,transaction:Transaction){
     await this.ready(transaction);const data:Record<string,Row[]>={},counts:Record<string,number>={};let project:MaintenancePreview['project']=null;
@@ -48,7 +48,7 @@ export class DatabaseMaintenance {
       }
       const foundationTables=new Set((await this.select<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'",{},transaction)).map(row=>row.name));
       if(scope.action!=='project_assignments')for(const name of ['device_document_links','project_quality_exclusions','device_template_bindings','project_signal_rule_bindings'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id ORDER BY device_id`);counts[name]=data[name].length;}
-      if(scope.action==='project_delete')for(const name of ['device_audit_events','project_quality_policies','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id`);counts[name]=data[name].length;}
+      if(scope.action==='project_delete')for(const name of ['job_notifications','device_audit_events','project_quality_policies','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id`);counts[name]=data[name].length;}
       // Clearing rows must not race a pending or in-memory import for this project.
       await read('jobs','SELECT * FROM background_jobs WHERE project_id=:id ORDER BY id');
       await read('imports','SELECT id,preview_token,preview,job_id,sha256,created_at FROM import_sessions WHERE project_id=:id ORDER BY id');
@@ -62,7 +62,7 @@ export class DatabaseMaintenance {
         counts.projects=1;counts.legacyDevices=data.legacy.length;counts.documents=data.documents.length;counts.versions=data.versions.length;counts.comparisons=data.comparisons.length;counts.jobs=data.jobs.length;counts.imports=data.imports.length;
         counts.files=new Set(data.versions.map(row=>row.storage_path)).size;
         for(const version of data.versions){try{await storedFile(this.storageRoot,String(version.storage_path));}catch(error){if(!(error instanceof ApiError&&error.code==='DOCUMENT_FILE_MISSING'))throw error;}}
-      }else if(data.jobs.some(job=>job.kind==='device_import'&&['queued','running'].includes(String(job.state))))throw new ApiError(409,'PROJECT_IMPORT_PENDING','Дождитесь завершения импорта перед очисткой проекта');
+      }else if(data.jobs.some(job=>job.kind==='device_import'&&['queued','running','cancel_requested'].includes(String(job.state))))throw new ApiError(409,'PROJECT_IMPORT_PENDING','Дождитесь завершения импорта перед очисткой проекта');
     }
     const confirmation=project?.code??'СПРАВОЧНИК',previewToken=digest({scope,data});
     return{preview:{scope,project,counts,confirmation,previewToken},data};

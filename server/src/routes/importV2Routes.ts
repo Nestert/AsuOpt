@@ -36,16 +36,17 @@ export function createImportV2Router(database:Sequelize):Router {
   router.post(`${prefix}/:sessionId/analyze`,run(async(req,res)=>{const {projectId,sessionId}=ids(req);res.json(await service.analyze(projectId,sessionId!,validated(importParseSchema,req.body)));}));
   router.post(`${prefix}/:sessionId/preview`,run(async(req,res)=>{const {projectId,sessionId}=ids(req),page=validated(importPageSchema,req.query);res.json(await service.preview(projectId,sessionId!,validated(importPreviewSchema,req.body),page.limit,page.offset));}));
   router.get(`${prefix}/:sessionId/preview`,run(async(req,res)=>{const {projectId,sessionId}=ids(req),page=validated(importPageSchema,req.query);res.json(await service.getPreview(projectId,sessionId!,page.limit,page.offset));}));
-  router.post(`${prefix}/:sessionId/apply`,run(async(req,res)=>{const {projectId,sessionId}=ids(req);res.status(202).json(await service.apply(projectId,sessionId!,validated(importApplySchema,req.body)));}));
+  router.post(`${prefix}/:sessionId/apply`,run(async(req,res)=>{const {projectId,sessionId}=ids(req);res.status(202).json(await service.apply(projectId,sessionId!,validated(importApplySchema,req.body),req.user!.id));}));
   router.get(`${prefix}/:sessionId/report`,run(async(req,res)=>{const {projectId,sessionId}=ids(req),page=validated(importPageSchema,req.query);res.json(await service.report(projectId,sessionId!,false,undefined,page.limit,page.offset));}));
   router.get(`${prefix}/:sessionId/report/download`,run(async(req,res)=>{
     const {projectId,sessionId}=ids(req),report=await service.report(projectId,sessionId!,true);
-    if(!['completed','failed'].includes(report.job.status))throw new ApiError(409,'IMPORT_REPORT_PENDING','Задание ещё выполняется');
+    if(!['completed','failed','cancelled'].includes(report.job.status))throw new ApiError(409,'IMPORT_REPORT_PENDING','Задание ещё выполняется');
     res.setHeader('Cache-Control','private, no-store');res.attachment(`import-${sessionId}.json`).type('application/json').send(JSON.stringify(report,null,2));
   }));
+  router.get(`${prefix}/:sessionId/jobs/:jobId/report`,run(async(req,res)=>{const {projectId,sessionId}=ids(req),jobId=validated(z.string().uuid(),req.params.jobId),page=validated(importPageSchema,req.query);res.json(await service.report(projectId,sessionId!,false,jobId,page.limit,page.offset));}));
   router.get(`${prefix}/:sessionId/jobs/:jobId/report/download`,run(async(req,res)=>{
     const {projectId,sessionId}=ids(req),jobId=validated(z.string().uuid(),req.params.jobId),report=await service.report(projectId,sessionId!,true,jobId);
-    if(!['completed','failed'].includes(report.job.status))throw new ApiError(409,'IMPORT_REPORT_PENDING','Задание ещё выполняется');
+    if(!['completed','failed','cancelled'].includes(report.job.status))throw new ApiError(409,'IMPORT_REPORT_PENDING','Задание ещё выполняется');
     res.setHeader('Cache-Control','private, no-store');res.attachment(`import-${jobId}.json`).type('application/json').send(JSON.stringify(report,null,2));
   }));
   return router;

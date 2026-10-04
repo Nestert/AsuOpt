@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { JobState } from './jobs';
 import { deviceShape, kipShape, zraShape, deviceLabels, kipLabels, zraLabels } from './devices';
 
 export const importFields = [
@@ -51,9 +52,9 @@ export interface ImportSessionInfo {session:ImportSessionDto;config:ImportPrevie
 export interface ImportAppliedRow extends ImportRowResult {applied:boolean}
 export interface ImportResult {
   sessionId:string;filename:string;previewToken:string;counts:ImportCounts|null;appliedCounts:{created:number;updated:number};excludedErrorRows:boolean;
-  rows:ImportAppliedRow[];finishedAt:string;rolledBack?:boolean;error?:string;totalRows:number;limit:number;offset:number;
+  rows:ImportAppliedRow[];finishedAt:string;rolledBack?:boolean;cancelled?:boolean;error?:string;totalRows:number;limit:number;offset:number;
 }
 export interface ImportReport {
-  session:ImportSessionDto;job:{id:string;status:'queued'|'running'|'completed'|'failed';stage:string;completed:number;total:number;attempts:number;error:string|null};
+  session:ImportSessionDto;job:{id:string;status:JobState;stage:string;completed:number;total:number;attempts:number;error:string|null};
   result:ImportResult|null;preview:ImportPreview|null;
 }

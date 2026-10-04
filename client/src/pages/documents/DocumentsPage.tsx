@@ -3,7 +3,7 @@ import { Alert, App, Button, Card, Checkbox, Form, Input, Modal, Popconfirm, Pro
 import type { ColumnsType } from 'antd/es/table';
 import type { UploadFile } from 'antd/es/upload/interface';
 import { CloseOutlined, DownloadOutlined, EditOutlined, HistoryOutlined, PlusOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons';
-import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createDocumentSchema, documentVersionSchema, updateDocumentSchema } from '../../../../server/src/contracts/documents';
 import { useProject } from '../../contexts/ProjectContext';
@@ -21,7 +21,7 @@ const positive=(value:string|null|undefined,maximum=Number.MAX_SAFE_INTEGER)=>{c
 const date=(value:string|null)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('ru-RU'):'—';
 const size=(bytes:number|null)=>bytes===null?'—':bytes<1024?`${bytes} Б`:bytes<1048576?`${(bytes/1024).toFixed(1)} КБ`:`${(bytes/1048576).toFixed(1)} МБ`;
 const active=(status:string|null|undefined)=>status==='PENDING'||status==='RUNNING';
-const statuses:Record<string,{label:string;color?:string}>={PENDING:{label:'В очереди'},RUNNING:{label:'Выполняется',color:'processing'},DONE:{label:'Готово',color:'success'},PARTIAL:{label:'Частичное сравнение',color:'warning'},UNAVAILABLE:{label:'Сравнение недоступно'},FAILED:{label:'Ошибка',color:'error'}};
+const statuses:Record<string,{label:string;color?:string}>={CANCELLED:{label:'Отменено'},PENDING:{label:'В очереди'},RUNNING:{label:'Выполняется',color:'processing'},DONE:{label:'Готово',color:'success'},PARTIAL:{label:'Частичное сравнение',color:'warning'},UNAVAILABLE:{label:'Сравнение недоступно'},FAILED:{label:'Ошибка',color:'error'}};
 const statusTag=(status:string|null)=><Tag color={status?statuses[status]?.color:undefined}>{status?statuses[status]?.label??status:'Без сравнения'}</Tag>;
 const documentKey=(projectId:number)=>['project',projectId,'documents'] as const;
 export default function DocumentsPage() {
@@ -128,7 +128,7 @@ export default function DocumentsPage() {
     </Modal>
     {viewer&&<PdfViewer projectId={projectId} target={viewer} onClose={()=>setViewer(undefined)}/>}
     <Modal title={reportTitle} open={comparisonId!==undefined&&documentId!==undefined} onCancel={()=>change({comparison:undefined})} width={1000} footer={report.data&&['DONE','PARTIAL','UNAVAILABLE'].includes(report.data.status)?<Button icon={<DownloadOutlined aria-hidden />} loading={downloading==='report'} disabled={downloading!==undefined} onClick={()=>{void downloadReport();}}>Скачать .txt</Button>:null}>
-      {report.isError?<QueryError error={report.error} retry={report.refetch}/>:report.isPending?<Loading/>:<><ComparisonReport key={report.data.id} report={report.data}/>{active(report.data.status)&&report.data.job&&<Typography.Paragraph aria-live="polite">{jobText(report.data)} · {report.data.job.completed} из {report.data.job.total||'—'}</Typography.Paragraph>}</>}
+      {report.isError?<QueryError error={report.error} retry={report.refetch}/>:report.isPending?<Loading/>:<><ComparisonReport key={report.data.id} report={report.data}/>{report.data.job&&<Link to={`/projects/${projectId}/jobs/${report.data.job.id}`}>Открыть задание</Link>}{active(report.data.status)&&report.data.job&&<Typography.Paragraph aria-live="polite">{jobText(report.data)} · {report.data.job.completed} из {report.data.job.total||'—'}</Typography.Paragraph>}</>}
     </Modal>
   </div>;
 }

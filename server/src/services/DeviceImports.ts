@@ -41,7 +41,7 @@ export class DeviceImports {
   private async editable(session:Session,transaction:Transaction) {
     if(!session.job_id)return;
     const [job]=await this.select<Job>('SELECT * FROM background_jobs WHERE id=:id',{id:session.job_id},transaction);
-    if(job&&job.state!=='failed')throw new ApiError(409,'IMPORT_ALREADY_SUBMITTED','Импорт уже отправлен на применение. Используйте его отчёт');
+    if(job&&!['failed','cancelled'].includes(job.state))throw new ApiError(409,'IMPORT_ALREADY_SUBMITTED','Импорт уже отправлен на применение. Используйте его отчёт');
   }
   async upload(projectId:number,filename:string,source:Buffer,userId:number,options:ImportParseInput):Promise<ImportAnalysis> {
     await this.project(projectId,true);
@@ -155,8 +155,7 @@ export class DeviceImports {
     const missing=plan.missing??[];
     return{added:plan.counts.create,changed:plan.counts.update,unchanged:plan.counts.skip,errors:plan.counts.error,category:plan.config.category,items:missing.slice(offset,offset+limit),total:missing.length,limit,offset};
   }
-  async apply(projectId:number,id:string,input:ImportApplyInput):Promise<{jobId:string;sessionId:string}> {
-    const result=await this.database.transaction({type:Transaction.TYPES.IMMEDIATE},async transaction=>{
+  private async schedule(projectId:number,id:string,input:ImportApplyInput,transaction:Transaction,actorId?:number):Promise<{jobId:string;sessionId:string}> {
       await this.project(projectId,false,transaction);const session=await this.session(projectId,id,transaction);
       const key=`import:${input.requestKey}`,payload={sessionId:id,previewToken:input.previewToken,excludeErrorRows:input.excludeErrorRows};
       const [existing]=await this.select<Job>("SELECT * FROM background_jobs WHERE project_id=:projectId AND kind='device_import' AND idempotency_key=:key",{projectId,key},transaction);
@@ -168,10 +167,12 @@ export class DeviceImports {
       if(saved.counts.error&&!input.excludeErrorRows)throw new ApiError(409,'IMPORT_ROWS_INVALID','Есть строки с ошибками. Исправьте файл или явно исключите эти строки');
       const current=await this.plan(projectId,session,saved.config,saved.table,transaction);
       if(current.token!==input.previewToken)throw new ApiError(409,'IMPORT_PREVIEW_STALE','Устройства изменились после проверки. Создайте новый предпросмотр');
-      const job=await this.queue.enqueue(projectId,'device_import',key,payload,null,transaction);
+      const job=await this.queue.enqueue(projectId,'device_import',key,payload,null,transaction,{actorId:actorId??session.created_by});
       await this.query('UPDATE import_sessions SET job_id=:jobId WHERE id=:id',{id,jobId:job.id},transaction);
       return{jobId:job.id,sessionId:id};
-    });
+  }
+  async apply(projectId:number,id:string,input:ImportApplyInput,actorId?:number):Promise<{jobId:string;sessionId:string}> {
+    const result=await this.database.transaction({type:Transaction.TYPES.IMMEDIATE},transaction=>this.schedule(projectId,id,input,transaction,actorId));
     this.queue.wake();return result;
   }
   async report(projectId:number,id:string,full=false,jobId?:string,limit=25,offset=0):Promise<ImportReport> {
@@ -185,14 +186,17 @@ export class DeviceImports {
     return{session:dto(session),job:{id:job.id,status:job.state,stage:job.stage,completed:job.completed,total:job.total,attempts:job.attempts,error:job.error},result:result?{...result,totalRows:result.rows.length,rows:full?result.rows:result.rows.slice(offset,offset+limit),limit:full?result.rows.length:limit,offset:full?0:offset}:null,preview:plan?this.page(plan,full?plan.rows.length:limit,full?0:offset):null};
   }
   private handler():JobHandler {
-    return{
-      failed:async(job,message,transaction)=>{
+    const unsuccessful=async(job:Job,message:string|undefined,transaction:Transaction,cancelled=false)=>{
         const payload=JSON.parse(job.payload)as {sessionId:string;previewToken:string;excludeErrorRows:boolean};
         const session=await this.session(job.project_id,payload.sessionId,transaction);
         const plan=session.preview?JSON.parse(session.preview)as Plan:null;
-        const result={sessionId:session.id,filename:session.filename,previewToken:payload.previewToken,counts:plan?.counts??null,appliedCounts:{created:0,updated:0},excludedErrorRows:payload.excludeErrorRows,rows:plan?.rows.map(row=>({...row.result,applied:false}))??[],rolledBack:true,error:message,finishedAt:new Date().toISOString()};
+        const result={sessionId:session.id,filename:session.filename,previewToken:payload.previewToken,counts:plan?.counts??null,appliedCounts:{created:0,updated:0},excludedErrorRows:payload.excludeErrorRows,rows:plan?.rows.map(row=>({...row.result,applied:false}))??[],rolledBack:true,...(message?{error:message}:{}),...(cancelled?{cancelled:true}:{}),finishedAt:new Date().toISOString()};
         await this.query('UPDATE background_jobs SET result=:result WHERE id=:id',{id:job.id,result:JSON.stringify(result)},transaction);
-      },
+      };
+    return{
+      failed:unsuccessful,
+      cancelled:(job,transaction)=>unsuccessful(job,undefined,transaction,true),
+      retry:async(job,_requestKey,actorId,transaction)=>{const payload=JSON.parse(job.payload)as {sessionId:string;previewToken:string;excludeErrorRows:boolean};const scheduled=await this.schedule(job.project_id,payload.sessionId,{...payload,requestKey:randomUUID()},transaction,actorId);return this.queue.get(job.project_id,scheduled.jobId,transaction);},
       run:async(job,progress)=>{
       const payload=JSON.parse(job.payload)as {sessionId:string;previewToken:string;excludeErrorRows:boolean};
       const session=await this.session(job.project_id,payload.sessionId);
@@ -209,7 +213,7 @@ export class DeviceImports {
         if(current.token!==payload.previewToken)throw new Error('Устройства изменились после проверки. Создайте новый предпросмотр');
         if(plan.counts.error&&!payload.excludeErrorRows)throw new Error('Строки с ошибками не исключены');
         const actions=plan.rows.filter(row=>row.action!==null);
-        const ids=await this.writer.applyImport(job.project_id,actions.map(row=>row.action!),transaction,{actorId:latest.created_by,source:'import',operationId:job.id});
+        const ids=await this.writer.applyImport(job.project_id,actions.map(row=>row.action!),transaction,{actorId:job.created_by,source:'import',operationId:job.id});
         const byRow=new Map(result.rows.map(row=>[row.rowNumber,row]));
         actions.forEach((row,index)=>{const target=byRow.get(row.result.rowNumber)!;target.deviceId=ids[index];target.applied=true;result.appliedCounts[row.action!.kind==='create'?'created':'updated']++;});
         result.finishedAt=new Date().toISOString();

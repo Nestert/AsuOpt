@@ -178,7 +178,7 @@ export class DocumentStorage {
         const [version]=await this.select<{id:number}>('SELECT last_insert_rowid() AS id',{},transaction);
         await this.write('UPDATE documents SET updated_at=:updated WHERE id=:docId',{docId,updated},transaction);
         let comparisonId:number|null=null;
-        if (previousVersion && (input as DocumentVersionInput).compareWithPrevious) comparisonId=(await this.comparisons.enqueue(projectId,docId,previousVersion.id,version.id,undefined,transaction)).id;
+        if (previousVersion && (input as DocumentVersionInput).compareWithPrevious) comparisonId=(await this.comparisons.enqueue(projectId,docId,previousVersion.id,version.id,undefined,transaction,userId)).id;
         await this.write("UPDATE storage_operations SET state='committed',result_project_id=:projectId,payload=:payload,updated_at=:stamp WHERE id=:id",{id,projectId,stamp:updated,payload:JSON.stringify({fingerprint,documentId:docId,versionId:version.id,comparisonId})},transaction);
         return {docId,versionId:version.id,comparisonId};
       });

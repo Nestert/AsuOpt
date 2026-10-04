@@ -68,6 +68,7 @@ export const test = base.extend<{ state: State }>({
           const documents=documentResponse(projectId,part,url,method,body);
           const imported=importResponse(projectId,part,url,method,body);
           if(part==='exports/preview') { const count=body.scope.mode==='selected'?body.scope.deviceIds.length:body.scope.mode==='filter'&&body.scope.filter.q==='absent'?0:projectId===1?10000:2;result={project:{id:projectId,code:`P${projectId}`,name:projects.find(p=>p.id===projectId)?.name},scope:body.scope,devices:count,assignments:count,signalCounts:{AI:count,AO:0,DI:0,DO:0}}; }
+          else if(part==='job-notifications') result={items:[],total:0,limit:Number(url.searchParams.get('limit')??25),offset:0,unread:0};
           else if(part==='exports') { await route.fulfill({status:200,headers:{'content-disposition':`attachment; filename="${body.kind}-P${projectId}.${body.format}"`},contentType:body.format==='pdf'?'application/pdf':'application/octet-stream',body:'fixture export bytes'});return; }
           else if(imported){if(imported.contentType){await route.fulfill({status:imported.status,contentType:imported.contentType,body:String(imported.result)});return;}result=imported.result;status=imported.status;}
           else if(documents){if(documents.contentType){await route.fulfill({status:documents.status,contentType:documents.contentType,body:String(documents.result)});return;}result=documents.result;status=documents.status;}

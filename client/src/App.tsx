@@ -16,13 +16,15 @@ const SettingsPage = lazy(() => import('./pages/projects/ProjectsPage').then((mo
 const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
 const ExchangePage = lazy(() => import('./pages/exchange/ExchangePage'));
 const TypicalPage = lazy(() => import('./pages/typical/TypicalPage'));
+const JobsPage = lazy(() => import('./pages/jobs/JobsPage'));
+import { JobNotificationBell } from './pages/jobs/JobNotifications';
 const QualityPage = lazy(() => import('./pages/quality/QualityPage'));
 const QualityOverview = lazy(() => import('./pages/quality/QualityOverview'));
 import { workspaceApi } from './workspace/api';
 import { Loading, NoData, QueryError } from './workspace/QueryState';
 const DevicesPage = lazy(() => import('./pages/devices/DevicesPage'));
 import './App.css';
-const titles: Record<string, string> = { overview: 'Обзор', devices: 'Устройства', signals: 'Сигналы', documents: 'Документы', quality: 'Качество проекта', typical: 'Типовые решения', exchange: 'Импорт и экспорт', settings: 'Настройки', admin: 'Обслуживание базы' };
+const titles: Record<string, string> = { overview: 'Обзор', devices: 'Устройства', signals: 'Сигналы', documents: 'Документы', quality: 'Качество проекта', typical: 'Типовые решения', exchange: 'Импорт и экспорт', jobs: 'Центр заданий', settings: 'Настройки', admin: 'Обслуживание базы' };
 function ProjectEntry() {
   const query = useQuery({ queryKey: ['projects'], queryFn: ({ signal }) => workspaceApi.projects(signal) });
   if (query.isPending) return <Loading />;
@@ -39,7 +41,7 @@ function WorkspaceShell() {
   const location = useLocation(); const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const section = location.pathname.split('/')[3] || 'devices';
-  const entries = [{ key: 'overview', icon: <DashboardOutlined /> }, { key: 'devices', icon: <TableOutlined /> }, { key: 'signals', icon: <ThunderboltOutlined /> }, { key: 'documents', icon: <FileTextOutlined /> }, { key: 'quality', icon: <SettingOutlined /> }, { key: 'typical', icon: <DatabaseOutlined /> }, { key: 'exchange', icon: <ImportOutlined /> }, { key: 'settings', icon: <SettingOutlined /> }, ...(user?.role === 'admin' ? [{ key: 'admin', icon: <DatabaseOutlined /> }] : [])];
+  const entries = [{ key: 'overview', icon: <DashboardOutlined /> }, { key: 'devices', icon: <TableOutlined /> }, { key: 'signals', icon: <ThunderboltOutlined /> }, { key: 'documents', icon: <FileTextOutlined /> }, { key: 'quality', icon: <SettingOutlined /> }, { key: 'typical', icon: <DatabaseOutlined /> }, { key: 'exchange', icon: <ImportOutlined /> }, { key: 'jobs', icon: <ImportOutlined /> }, { key: 'settings', icon: <SettingOutlined /> }, ...(user?.role === 'admin' ? [{ key: 'admin', icon: <DatabaseOutlined /> }] : [])];
   return <Layout className="workspace-shell">
     <Layout.Sider theme="light" width={206} collapsedWidth={64} collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} className="workspace-nav">
       <div className="brand" title="АСУ-Оптимизация"><span className="brand-mark">АО</span>{!collapsed && <span>АСУ-Оптимизация<small>Рабочее место инженера</small></span>}</div>
@@ -48,7 +50,7 @@ function WorkspaceShell() {
     </Layout.Sider>
     <Layout className="workspace-main">
       <Layout.Header className="workspace-header"><div className="project-control"><span className="eyebrow">Проект</span><Select aria-label="Текущий проект" value={currentProjectId ?? undefined} loading={loading} showSearch optionFilterProp="label" options={projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} onChange={setCurrentProjectId} /></div>
-        <Space>{currentProject?.status === 'archived' && <Tag>Архив · чтение</Tag>}<Dropdown trigger={['click']} menu={{ items: [{ key: 'info', disabled: true, label: user?.email }, { key: 'logout', label: 'Выйти', icon: <LogoutOutlined />, onClick: () => { void navigate('/logout'); } }] }}><Button type="text" icon={<UserOutlined />}>{user?.username}</Button></Dropdown></Space>
+        <Space>{currentProjectId && <JobNotificationBell key={currentProjectId} project={currentProjectId} />}{currentProject?.status === 'archived' && <Tag>Архив · чтение</Tag>}<Dropdown trigger={['click']} menu={{ items: [{ key: 'info', disabled: true, label: user?.email }, { key: 'logout', label: 'Выйти', icon: <LogoutOutlined />, onClick: () => { void navigate('/logout'); } }] }}><Button type="text" icon={<UserOutlined />}>{user?.username}</Button></Dropdown></Space>
       </Layout.Header>
       <Layout.Content className="workspace-content">
         {loading ? <Loading /> : query.isError ? <QueryError error={query.error} retry={query.refetch} /> : !currentProject ? <NoData description="Проект не найден. Выберите другой проект" /> : <Outlet key={currentProject.id} />}
@@ -67,7 +69,7 @@ function LogoutPage() {
   return <Loading />;
 }
 function ProjectRoot() { return <ProjectProvider><WorkspaceShell /></ProjectProvider>; }
-const routes = [{ path: '/logout', element: <LogoutPage /> }, { path: '/', element: <ProjectEntry /> }, { path: '/projects', element: <ProjectsPage /> }, { path: '/projects/:projectId', element: <ProjectRoot />, children: [{ index: true, element: <Navigate to="devices" replace /> }, { path: 'devices/:deviceId?', element: <DevicesPage /> }, { path: 'overview', element: <Overview /> }, { path: 'quality', element: <QualityPage /> }, { path: 'typical/:templateId?', element: <TypicalPage /> }, { path: 'signals', element: <SignalsPage /> }, { path: 'documents/:documentId?', element: <DocumentsPage /> }, { path: 'exchange', element: <ExchangePage /> }, { path: 'exchange/import/:sessionId', element: <ExchangePage /> }, { path: 'settings', element: <SettingsPage /> }, { path: 'admin', element: <AdminPage /> }] }, { path: '*', element: <Navigate to="/" replace /> }];
+const routes = [{ path: '/logout', element: <LogoutPage /> }, { path: '/', element: <ProjectEntry /> }, { path: '/projects', element: <ProjectsPage /> }, { path: '/projects/:projectId', element: <ProjectRoot />, children: [{ index: true, element: <Navigate to="devices" replace /> }, { path: 'devices/:deviceId?', element: <DevicesPage /> }, { path: 'overview', element: <Overview /> }, { path: 'quality', element: <QualityPage /> }, { path: 'typical/:templateId?', element: <TypicalPage /> }, { path: 'signals', element: <SignalsPage /> }, { path: 'documents/:documentId?', element: <DocumentsPage /> }, { path: 'exchange', element: <ExchangePage /> }, { path: 'exchange/import/:sessionId', element: <ExchangePage /> }, { path: 'jobs/:jobId?', element: <JobsPage /> }, { path: 'settings', element: <SettingsPage /> }, { path: 'admin', element: <AdminPage /> }] }, { path: '*', element: <Navigate to="/" replace /> }];
 let browserRouter: ReturnType<typeof createBrowserRouter> | undefined;
 function getBrowserRouter() { browserRouter ??= createBrowserRouter(routes); return browserRouter; }
 function AuthorizedWorkspace() {

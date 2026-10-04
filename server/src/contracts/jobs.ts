@@ -43,3 +43,7 @@ export interface JobNotificationPage extends JobPage<JobNotificationDto> {unread
 export const jobStateLabels:Record<JobState,string>={queued:'В очереди',running:'Выполняется',cancel_requested:'Отмена запрошена',completed:'Завершено',failed:'Ошибка',cancelled:'Отменено'};
 export const jobStageLabels:Record<string,string>={queued:'В очереди',starting:'Запуск',recovered:'Восстановление',validating:'Проверка набора',applying:'Применение одной транзакцией',extracting_base:'Извлечение исходного PDF',extracting_target:'Извлечение новой версии PDF',comparing:'Сравнение',completed:'Завершено',failed:'Ошибка',cancel_requested:'Ожидание отмены до фиксации',cancelled:'Отменено до фиксации'};
 export const jobActive=(state:JobState)=>['queued','running','cancel_requested'].includes(state);
+
+export function jobResultPath(projectId:number,target:JobResultTarget):string {
+  return target.kind==='device_import'?`/projects/${projectId}/exchange/import/${target.sessionId}?stage=4&job=${target.jobId}`:`/projects/${projectId}/documents/${target.documentId}?comparison=${target.comparisonId}`;
+}

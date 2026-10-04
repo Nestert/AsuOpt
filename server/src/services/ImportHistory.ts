@@ -76,14 +76,14 @@ export class ImportHistory {
       if(!session)throw new ApiError(404,'IMPORT_NOT_FOUND','Импорт не найден в проекте');
       if(session.created_by!==user.id&&user.role!=='admin')throw new ApiError(403,'IMPORT_SOURCE_FORBIDDEN','Очистить исходник может автор или администратор');
       if(session.retired_at)return{retiredAt:session.retired_at};
-      if((await this.select("SELECT id FROM background_jobs WHERE project_id=:projectId AND kind='device_import' AND state IN ('queued','running') AND json_extract(payload,'$.sessionId')=:id",{projectId,id},transaction)).length)throw new ApiError(409,'IMPORT_SOURCE_BUSY','Сначала дождитесь завершения задания');
+      if((await this.select("SELECT id FROM background_jobs WHERE project_id=:projectId AND kind='device_import' AND state IN ('queued','running','cancel_requested') AND json_extract(payload,'$.sessionId')=:id",{projectId,id},transaction)).length)throw new ApiError(409,'IMPORT_SOURCE_BUSY','Сначала дождитесь завершения задания');
       const stamp=new Date().toISOString();await this.write("UPDATE import_sessions SET source=X'',preview=NULL,preview_token=NULL,retired_at=:stamp WHERE id=:id AND project_id=:projectId",{id,projectId,stamp},transaction);
       return{retiredAt:stamp};
     });
   }
   async xlsx(projectId:number,id:string,jobId:string){
     const report=await deviceImports(this.database).report(projectId,id,true,jobId);
-    if(!['completed','failed'].includes(report.job.status))throw new ApiError(409,'IMPORT_REPORT_PENDING','Задание ещё выполняется');
+    if(!['completed','failed','cancelled'].includes(report.job.status))throw new ApiError(409,'IMPORT_REPORT_PENDING','Задание ещё выполняется');
     const workbook=new ExcelJS.Workbook(),summary=workbook.addWorksheet('Результат'),rows=workbook.addWorksheet('Строки');
     summary.addRows([['Файл',report.session.filename],['SHA-256',report.session.sha256],['Создано',report.session.createdAt],['Задание',report.job.id],['Статус',report.job.status],['Ошибка',report.job.error??''],['Создано устройств',report.result?.appliedCounts.created??0],['Обновлено устройств',report.result?.appliedCounts.updated??0],['Завершено',report.result?.finishedAt??''],['Политика хранения',importRetention.description]]);
     rows.columns=[{header:'Физическая строка',key:'row',width:20},{header:'Обозначение',key:'designation',width:30},{header:'План',key:'status',width:20},{header:'Применено',key:'applied',width:15},{header:'Устройство',key:'device',width:18},{header:'Ошибки',key:'errors',width:60},{header:'Причина/изменения',key:'changes',width:90}];

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Alert, Card, Select, Space, Tag, Typography } from 'antd';
 import { comparisonReportSchema } from '../../../../server/src/contracts/documents';
 import './documents.css';
-interface Report { status: string; reportJson?: unknown; reportText?: string|null; warnings?: unknown }
-const statuses:Record<string,{label:string;color:string}>={DONE:{label:'Полное сравнение текста',color:'success'},PARTIAL:{label:'Частичное сравнение',color:'warning'},UNAVAILABLE:{label:'Сравнение недоступно',color:'default'},FAILED:{label:'Ошибка сравнения',color:'error'},PENDING:{label:'В очереди',color:'default'},RUNNING:{label:'Выполняется',color:'processing'}};
+interface Report { status: string; reportJson?: unknown; reportText?: string|null; warnings?: unknown; job?: {id:string;status:string}|null }
+const statuses:Record<string,{label:string;color:string}>={CANCELLED:{label:'Отменено',color:'default'},DONE:{label:'Полное сравнение текста',color:'success'},PARTIAL:{label:'Частичное сравнение',color:'warning'},UNAVAILABLE:{label:'Сравнение недоступно',color:'default'},FAILED:{label:'Ошибка сравнения',color:'error'},PENDING:{label:'В очереди',color:'default'},RUNNING:{label:'Выполняется',color:'processing'}};
 export default function ComparisonReport({report}:{report:Report}) {
   const [selected,setSelected]=useState(1),parsed=comparisonReportSchema.safeParse(report.reportJson);
   const detail=parsed.success?parsed.data:undefined;
@@ -14,6 +14,8 @@ export default function ComparisonReport({report}:{report:Report}) {
     <Tag color={status.color}>{status.label}</Tag>
     {warnings.length>0&&<Alert type="warning" showIcon message="Предупреждения" description={<ul>{warnings.map((value,index)=><li key={index}>{value}</li>)}</ul>}/>}
     {['PENDING','RUNNING'].includes(report.status)&&<Alert type="info" message="Сравнение выполняется. Результат появится после обработки файлов."/>}
+    {report.status==='CANCELLED'&&<Alert type="info" message="Сравнение отменено. Результат этой попытки не опубликован."/>}
+    {report.job?.status==='cancel_requested'&&<Alert type="warning" message="Отмена запрошена. Текущий этап ещё может выполняться."/>}
     {report.status==='FAILED'&&<Alert type="error" message="Отчёт не удалось сформировать. Проверьте причину ошибки."/>}
     {report.status==='UNAVAILABLE'&&<Alert type="warning" message="Изменения текста нельзя достоверно определить. OCR не выполнялся."/>}
     {terminal&&detail&&<>
