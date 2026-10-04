@@ -4,6 +4,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { QueryTypes, Sequelize, Transaction, UniqueConstraintError } from 'sequelize';
 import { CopyProjectInput, copyProjectSchema, CopyProjectResult } from '../contracts/projects';
+import { templateContentSchema, type TemplateContent } from '../contracts/deviceTemplates';
 import { ApiError } from '../errors/ApiError';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 import { ensureOperationParent, fileHash, operationDirectory, storedFile } from '../storage/files';
@@ -95,7 +96,7 @@ export class ProjectCopyService {
           for (const row of rows) await this.insert(table, this.clone(row, { project_id: targetId }), transaction);
         }
         let versionsCopied = 0;
-        const documentIds=new Map<number,number>(), versionIds=new Map<number,number>();
+        const documentIds=new Map<number,number>(), versionIds=new Map<number,number>(),documentLinkIds=new Map<number,number>();
         const documents = names.has('documents') ? await this.select<Row>('SELECT * FROM documents WHERE project_id=:projectId ORDER BY id', { projectId: sourceProjectId }, transaction) : [];
         for (const document of documents) {
           const newId = await this.insert('documents', this.clone(document, { project_id: targetId }), transaction);
@@ -122,8 +123,33 @@ export class ProjectCopyService {
           for(const link of links) {
             const deviceId=deviceIds.get(Number(link.device_id)), documentId=documentIds.get(Number(link.document_id)), versionId=link.version_id===null?null:versionIds.get(Number(link.version_id));
             if(deviceId===undefined||documentId===undefined||versionId===undefined)throw new ApiError(409,'PROJECT_COPY_INVALID_LINK','Связь документа не принадлежит исходному проекту');
-            await this.insert('device_document_links',this.clone(link,{project_id:targetId,device_id:deviceId,document_id:documentId,version_id:versionId,created_by:userId,created_at:timestamp,updated_at:timestamp}),transaction);
+            documentLinkIds.set(link.id,await this.insert('device_document_links',this.clone(link,{project_id:targetId,device_id:deviceId,document_id:documentId,version_id:versionId,created_by:userId,created_at:timestamp,updated_at:timestamp}),transaction));
           }
+        }
+        if(names.has('device_templates')) {
+          const templateIds=new Map<number,number>(),templateVersionIds=new Map<number,number>();
+          const remapContent=(raw:TemplateContent):TemplateContent=>{
+            const content=templateContentSchema.parse(raw);
+            return {...content,documents:content.documents.map(link=>{
+              const documentId=documentIds.get(link.documentId),versionId=link.versionId===null?null:versionIds.get(link.versionId);
+              if(documentId===undefined||versionId===undefined)throw new ApiError(409,'PROJECT_COPY_INVALID_TEMPLATE','Документ шаблона не принадлежит исходному проекту');
+              return {...link,documentId,versionId};
+            })};
+          };
+          for(const template of await this.select<Row>('SELECT * FROM device_templates WHERE project_id=:projectId ORDER BY id',{projectId:sourceProjectId},transaction))templateIds.set(template.id,await this.insert('device_templates',this.clone(template,{project_id:targetId,created_by:userId,created_at:timestamp,updated_at:timestamp}),transaction));
+          for(const version of await this.select<Row>('SELECT * FROM device_template_versions WHERE project_id=:projectId ORDER BY id',{projectId:sourceProjectId},transaction))templateVersionIds.set(version.id,await this.insert('device_template_versions',this.clone(version,{project_id:targetId,template_id:templateIds.get(Number(version.template_id)),content_json:JSON.stringify(remapContent(JSON.parse(String(version.content_json)))),created_by:userId,created_at:timestamp}),transaction));
+          const templateSignals=await this.select<Record<string,unknown>>('SELECT r.* FROM device_template_signal_refs r JOIN device_template_versions v ON v.id=r.version_id WHERE v.project_id=:projectId',{projectId:sourceProjectId},transaction);
+          for(const signal of templateSignals)await this.insert('device_template_signal_refs',{version_id:templateVersionIds.get(Number(signal.version_id)),signal_id:signal.signal_id},transaction);
+          for(const link of await this.select<Row>('SELECT * FROM device_template_document_refs WHERE project_id=:projectId ORDER BY id',{projectId:sourceProjectId},transaction))await this.insert('device_template_document_refs',this.clone(link,{project_id:targetId,version_id:templateVersionIds.get(Number(link.version_id)),document_id:documentIds.get(Number(link.document_id)),document_version_id:link.document_version_id===null?null:versionIds.get(Number(link.document_version_id))}),transaction);
+          const bindings=await this.select<Record<string,unknown>>('SELECT * FROM device_template_bindings WHERE project_id=:projectId ORDER BY device_id',{projectId:sourceProjectId},transaction);
+          for(const binding of bindings) {
+            const applied=JSON.parse(String(binding.applied_json)),owned=JSON.parse(String(binding.document_links_json)) as Array<{id:number;input:import('../contracts/deviceDocuments').DeviceDocumentInput}>;
+            await this.insert('device_template_bindings',{...binding,project_id:targetId,device_id:deviceIds.get(Number(binding.device_id)),version_id:templateVersionIds.get(Number(binding.version_id)),applied_json:JSON.stringify({...applied,content:remapContent(applied.content)}),document_links_json:JSON.stringify(owned.filter(link=>documentLinkIds.has(link.id)).map(link=>({id:documentLinkIds.get(link.id),input:{...link.input,documentId:documentIds.get(link.input.documentId),versionId:link.input.versionId===null?null:versionIds.get(link.input.versionId)}}))),updated_at:timestamp},transaction);
+          }
+          const [policy]=await this.select<{rules_json:string}>('SELECT rules_json FROM project_signal_rule_policies WHERE project_id=:projectId',{projectId:sourceProjectId},transaction);
+          if(policy)await this.database.query('INSERT INTO project_signal_rule_policies(project_id,rules_json,updated_by,updated_at) VALUES(:projectId,:rules,:userId,:timestamp)',{replacements:{projectId:targetId,rules:policy.rules_json,userId,timestamp},transaction});
+          for(const ref of await this.select<{signal_id:number}>('SELECT signal_id FROM project_signal_rule_refs WHERE project_id=:projectId',{projectId:sourceProjectId},transaction))await this.insert('project_signal_rule_refs',{project_id:targetId,signal_id:ref.signal_id},transaction);
+          for(const binding of await this.select<Record<string,unknown>>('SELECT * FROM project_signal_rule_bindings WHERE project_id=:projectId',{projectId:sourceProjectId},transaction))await this.insert('project_signal_rule_bindings',{...binding,project_id:targetId,device_id:deviceIds.get(Number(binding.device_id)),updated_at:timestamp},transaction);
         }
         if(names.has('project_quality_policies')) {
           const [policy]=await this.select<{rules_json:string}>('SELECT rules_json FROM project_quality_policies WHERE project_id=:projectId',{projectId:sourceProjectId},transaction);

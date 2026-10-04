@@ -8,7 +8,7 @@ import { storedFile } from '../storage/files';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 type Row=Record<string,unknown>;
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const tables=['projects','device_references','devices','device_identity_map','kips','zras','device_signals','device_signal_overrides','signals','signal_categories','device_type_signals','signal_generation_profiles','documents','document_versions','document_comparisons','background_jobs','import_sessions','storage_operations','maintenance_operations','device_document_links','device_audit_events','project_quality_policies','project_quality_exclusions','project_quality_runs','users'];
+const tables=['projects','device_references','devices','device_identity_map','kips','zras','device_signals','device_signal_overrides','signals','signal_categories','device_type_signals','signal_generation_profiles','documents','document_versions','document_comparisons','background_jobs','import_sessions','storage_operations','maintenance_operations','device_document_links','device_audit_events','project_quality_policies','project_quality_exclusions','project_quality_runs','device_templates','device_template_versions','device_template_bindings','device_template_signal_refs','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs','project_signal_rule_bindings','users'];
 export class DatabaseMaintenance {
   constructor(private readonly database:Sequelize,private readonly storageRoot=defaultStorageRoot){}
   private select<T extends object=Row>(sql:string,replacements:Row={},transaction?:Transaction){return this.database.query<T>(sql,{replacements,transaction,type:QueryTypes.SELECT});}
@@ -26,8 +26,11 @@ export class DatabaseMaintenance {
     await this.ready(transaction);const data:Record<string,Row[]>={},counts:Record<string,number>={};let project:MaintenancePreview['project']=null;
     const read=async(name:string,sql:string)=>{data[name]=await this.select(sql,'projectId' in scope?{id:scope.projectId}:{},transaction);};
     if(scope.action==='unused_signals'){
-      await read('signals','SELECT * FROM signals WHERE NOT EXISTS(SELECT 1 FROM device_signals a WHERE a.signalId=signals.id) ORDER BY id');
-      await read('overrides','SELECT * FROM device_signal_overrides WHERE signalId IN (SELECT id FROM signals WHERE NOT EXISTS(SELECT 1 FROM device_signals a WHERE a.signalId=signals.id)) ORDER BY deviceReferenceId,signalId');
+      const templateRefs=(await this.select("SELECT name FROM sqlite_master WHERE type='table' AND name='device_template_signal_refs'",{},transaction)).length>0;
+      const ruleRefs=(await this.select("SELECT name FROM sqlite_master WHERE type='table' AND name='project_signal_rule_refs'",{},transaction)).length>0;
+      const unused="NOT EXISTS(SELECT 1 FROM device_signals a WHERE a.signalId=signals.id)"+(templateRefs?" AND NOT EXISTS(SELECT 1 FROM device_template_signal_refs r WHERE r.signal_id=signals.id)":"")+(ruleRefs?" AND NOT EXISTS(SELECT 1 FROM project_signal_rule_refs r WHERE r.signal_id=signals.id)":"");
+      await read('signals','SELECT * FROM signals WHERE '+unused+' ORDER BY id');
+      data.overrides=data.signals.length?await this.select('SELECT * FROM device_signal_overrides WHERE signalId IN(:ids) ORDER BY deviceReferenceId,signalId',{ids:data.signals.map(row=>row.id)},transaction):[];
       counts.signals=data.signals.length;counts.overrides=data.overrides.length;
     }else{
       await read('projects','SELECT * FROM projects WHERE id=:id');const row=data.projects[0];if(!row)throw new ApiError(404,'PROJECT_NOT_FOUND','Проект не найден');
@@ -44,8 +47,8 @@ export class DatabaseMaintenance {
         counts.devices=data.devices.length;counts.kips=data.kips.length;counts.zras=data.zras.length;
       }
       const foundationTables=new Set((await this.select<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'",{},transaction)).map(row=>row.name));
-      if(scope.action!=='project_assignments')for(const name of ['device_document_links','project_quality_exclusions'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id ORDER BY device_id`);counts[name]=data[name].length;}
-      if(scope.action==='project_delete')for(const name of ['device_audit_events','project_quality_policies','project_quality_runs'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id`);counts[name]=data[name].length;}
+      if(scope.action!=='project_assignments')for(const name of ['device_document_links','project_quality_exclusions','device_template_bindings','project_signal_rule_bindings'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id ORDER BY device_id`);counts[name]=data[name].length;}
+      if(scope.action==='project_delete')for(const name of ['device_audit_events','project_quality_policies','project_quality_runs','device_templates','device_template_versions','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id`);counts[name]=data[name].length;}
       // Clearing rows must not race a pending or in-memory import for this project.
       await read('jobs','SELECT * FROM background_jobs WHERE project_id=:id ORDER BY id');
       await read('imports','SELECT id,preview_token,preview,job_id,sha256,created_at FROM import_sessions WHERE project_id=:id ORDER BY id');
@@ -83,8 +86,7 @@ export class DatabaseMaintenance {
       if(input.confirmation!==preview.confirmation)throw new ApiError(400,'MAINTENANCE_CONFIRMATION','Введите код подтверждения',undefined,{confirmation:['Введите код точно как в предпросмотре']});
       const stamp=new Date().toISOString();
       if(scope.action==='unused_signals'){
-        await this.write('DELETE FROM device_signal_overrides WHERE signalId IN (SELECT id FROM signals WHERE NOT EXISTS(SELECT 1 FROM device_signals a WHERE a.signalId=signals.id))',{},transaction);
-        await this.write('DELETE FROM signals WHERE NOT EXISTS(SELECT 1 FROM device_signals a WHERE a.signalId=signals.id)',{},transaction);
+        if(data.signals.length){const ids=data.signals.map(row=>row.id);await this.write('DELETE FROM device_signal_overrides WHERE signalId IN(:ids)',{ids},transaction);await this.write('DELETE FROM signals WHERE id IN(:ids)',{ids},transaction);}
       }else{
         const replacements={id:scope.projectId};
         if(scope.action==='project_assignments'){
@@ -94,6 +96,7 @@ export class DatabaseMaintenance {
         }else await this.devices(scope.projectId,transaction);
         await this.totals(data.assignments.map(row=>Number(row.signalId)),transaction);
         if(scope.action==='project_delete'){
+          if(data.device_templates)await this.write('DELETE FROM device_templates WHERE project_id=:id',replacements,transaction);
           await this.write('DELETE FROM import_sessions WHERE project_id=:id',replacements,transaction);
           await this.write('DELETE FROM background_jobs WHERE project_id=:id',replacements,transaction);
           for(const name of ['document_comparisons','document_versions'])await this.write(`DELETE FROM ${name} WHERE document_id IN (SELECT id FROM documents WHERE project_id=:id)`,replacements,transaction);

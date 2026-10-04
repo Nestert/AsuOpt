@@ -15,6 +15,9 @@ export function createSignalV2Router(database: Sequelize = sequelize) {
   router.post('/', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
     try { res.status(201).json(await catalog.save(validated(signalDefinitionCreateSchema, req.body))); } catch (error) { next(error); }
   });
+  router.get('/:signalId',async(req:Request,res:Response,next:NextFunction)=>{
+    try{res.json(await catalog.detail(validated(numericId,req.params.signalId)));}catch(error){next(error);}
+  });
   router.put('/:signalId', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
     try { res.json(await catalog.save(validated(signalDefinitionPatchSchema, req.body), validated(numericId, req.params.signalId))); } catch (error) { next(error); }
   });

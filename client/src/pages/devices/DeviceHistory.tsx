@@ -13,9 +13,13 @@ const changes = (event: DeviceAuditEvent) => {
   const rows: Array<{ key: string; field: string; before: unknown; after: unknown }> = [];
   for (const scope of ['device', 'kip', 'zra'] as const) for (const field of new Set([...Object.keys(event.before?.[scope] ?? {}), ...Object.keys(event.after?.[scope] ?? {})])) {
     const before = event.before?.[scope]?.[field], after = event.after?.[scope]?.[field];
-    if (JSON.stringify(before) !== JSON.stringify(after)) rows.push({ key: `${scope}.${field}`, field: fieldLabel(scope, field), before, after });
+    if (JSON.stringify(before??null) !== JSON.stringify(after??null)) rows.push({ key: `${scope}.${field}`, field: fieldLabel(scope, field), before, after });
   }
-  for (const field of ['signals', 'overrides'] as const) if (JSON.stringify(event.before?.[field]) !== JSON.stringify(event.after?.[field])) rows.push({ key: field, field: field === 'signals' ? 'Назначения сигналов (ID, количество, источник)' : 'Исключённые сигналы (ID)', before: event.before?.[field], after: event.after?.[field] });
+  for (const field of ['signals', 'overrides'] as const) if (JSON.stringify(event.before?.[field]??[]) !== JSON.stringify(event.after?.[field]??[])) rows.push({ key: field, field: field === 'signals' ? 'Назначения сигналов (ID, количество, источник)' : 'Исключённые сигналы (ID)', before: event.before?.[field], after: event.after?.[field] });
+  if(JSON.stringify(event.before?.template??null)!==JSON.stringify(event.after?.template??null)){
+    const template=(snapshot:DeviceAuditEvent['before'])=>snapshot?.template?snapshot.template.templateName+' · v'+snapshot.template.versionNumber:null;
+    rows.push({key:'template',field:'Применённая версия шаблона',before:template(event.before),after:template(event.after)});
+  }
   return rows;
 };
 export default function DeviceHistory({ projectId, deviceId, readonly }: { projectId: number; deviceId: number; readonly: boolean }) {

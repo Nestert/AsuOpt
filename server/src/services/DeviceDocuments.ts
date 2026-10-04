@@ -25,7 +25,10 @@ export class DeviceDocuments {
   }
   async add(projectId: number, deviceId: number, raw: DeviceDocumentInput, actorId: number) {
     const input = deviceDocumentSchema.parse(raw);
-    return this.database.transaction({ type: Transaction.TYPES.IMMEDIATE }, async transaction => {
+    return this.database.transaction({ type: Transaction.TYPES.IMMEDIATE }, transaction => this.addInTransaction(projectId,deviceId,input,actorId,transaction)).then(({id})=>({id}));
+  }
+  async addInTransaction(projectId:number,deviceId:number,raw:DeviceDocumentInput,actorId:number|null,transaction:Transaction):Promise<{id:number;created?:boolean}> {
+      const input=deviceDocumentSchema.parse(raw);
       await this.device(projectId, deviceId, transaction, true);
       const filters = { projectId, deviceId, ...input };
       if (!(await this.select('SELECT id FROM documents WHERE project_id=:projectId AND id=:documentId', filters, transaction)).length) throw new ApiError(404, 'DOCUMENT_NOT_FOUND', 'Документ не найден в выбранном проекте');
@@ -33,8 +36,7 @@ export class DeviceDocuments {
       const [existing] = await this.select<{ id: number }>('SELECT id FROM device_document_links WHERE project_id=:projectId AND device_id=:deviceId AND document_id=:documentId AND version_id IS :versionId AND role=:role AND page IS :page', filters, transaction);
       if (existing) return existing;
       await this.database.query('INSERT INTO device_document_links(project_id,device_id,document_id,version_id,role,page,created_by,created_at,updated_at) VALUES(:projectId,:deviceId,:documentId,:versionId,:role,:page,:actorId,:stamp,:stamp)', { replacements: { ...filters, actorId, stamp: new Date().toISOString() }, transaction });
-      const [id] = await this.select<{ id: number }>('SELECT last_insert_rowid() AS id', {}, transaction); return id;
-    });
+      const [id] = await this.select<{ id: number }>('SELECT last_insert_rowid() AS id', {}, transaction); return {...id,created:true};
   }
   async remove(projectId: number, deviceId: number, linkId: number) {
     return this.database.transaction({ type: Transaction.TYPES.IMMEDIATE }, async transaction => {

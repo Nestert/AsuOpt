@@ -13,7 +13,7 @@ export const signalRuleSchema = z.object({
 export const signalRulesSchema = z.array(signalRuleSchema).max(100).refine(rules => new Set(rules.map(rule => rule.id)).size === rules.length, 'ID правил не должны повторяться');
 export const signalRulePolicySchema = z.object({ rules: signalRulesSchema, expectedUpdatedAt: z.string().nullable() }).strict();
 export const signalRulePreviewSchema = z.object({ deviceIds: selectedDeviceIds }).strict();
-export const signalRuleApplySchema = signalRulePreviewSchema.extend({ previewToken: z.string().regex(/^[a-f0-9]{64}$/), requestKey: z.string().uuid() });
+export const signalRuleApplySchema = signalRulePreviewSchema.extend({ previewToken: z.string().regex(/^[a-f0-9]{64}$/), requestKey: z.string().uuid().overwrite(value=>value.toLowerCase()) });
 export type SignalRule = z.infer<typeof signalRuleSchema>;
 export interface SignalRulePolicy { rules: SignalRule[]; updatedAt: string | null }
 export interface SignalRulePreview {
@@ -22,7 +22,7 @@ export interface SignalRulePreview {
     deviceId: number; designation: string; matchedRules: Array<{ id: string; name: string }>;
     signals: Array<{
       signalId: number; name: string; type: string; before: number | null; after: number | null;
-      ruleIds: string[]; disposition: 'create' | 'update' | 'unchanged' | 'manual' | 'excluded' | 'conflict';
+      ruleIds: string[]; disposition: 'create' | 'update' | 'remove' | 'unchanged' | 'manual' | 'excluded' | 'protected' | 'conflict';
       reason: string | null;
     }>;
   }>;

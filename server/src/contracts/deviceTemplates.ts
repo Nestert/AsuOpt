@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dataCategory, devicePatchSchema, deviceShape, kipPatchSchema, numericId, selectedDeviceIds, zraPatchSchema, type DeviceDetail } from './devices';
+import { dataCategory, devicePatchSchema, deviceShape, kipPatchSchema, numericId, selectedDeviceIds, zraPatchSchema } from './devices';
 import { deviceDocumentSchema } from './deviceDocuments';
 
 export const templateSignalSchema = z.object({ signalId: numericId, count: z.number().int().min(1).max(1000000) }).strict();
@@ -25,7 +25,7 @@ export const publishTemplateVersionSchema = z.object({ ...versionFields, expecte
 export const templateArchiveSchema = z.object({ archived: z.boolean(), expectedUpdatedAt: z.string() }).strict();
 export const templateDesignationsSchema = z.array(deviceShape.posDesignation).min(1).max(500).refine(items => new Set(items).size === items.length, 'Обозначения не должны повторяться');
 export const templateCreatePreviewSchema = z.object({ versionId: numericId, designations: templateDesignationsSchema }).strict();
-const applyFields = { previewToken: z.string().regex(/^[a-f0-9]{64}$/), requestKey: z.string().uuid() };
+const applyFields = { previewToken: z.string().regex(/^[a-f0-9]{64}$/), requestKey: z.string().uuid().overwrite(value=>value.toLowerCase()) };
 export const templateCreateApplySchema = templateCreatePreviewSchema.extend(applyFields);
 export const templateUpdatePreviewSchema = z.object({
   versionId: numericId, deviceIds: selectedDeviceIds,
@@ -68,16 +68,23 @@ export interface DeviceTemplate {
 export interface DeviceTemplateVersion {
   id: number; templateId: number; projectId: number; number: number;
   content: TemplateContent; changeComment: string | null; createdBy: number | null; createdAt: string;
+  references: {
+    signals: Array<{ id: number; name: string; type: string }>;
+    documents: Array<{ id: number; name: string; resolvedVersionId: number | null; versionNumber: number | null; input: DeviceDocumentInput }>;
+  };
 }
+type DeviceDocumentInput = import('./deviceDocuments').DeviceDocumentInput;
+export interface TemplateInstance { deviceId: number; designation: string; deviceType: string; versionId: number; versionNumber: number }
 export interface TemplateFieldDifference { scope: 'device' | 'kip' | 'zra'; field: string; before: unknown; after: unknown; preserved: boolean }
 export interface TemplateSignalDifference { signalId: number; name: string; before: number | null; after: number | null; preserved: boolean; reason: string | null }
+export interface TemplateDocumentDifference { documentId: number; documentName: string; versionNumber: number | null; versionId: number | null; role: import('./deviceDocuments').DeviceDocumentInput['role']; page: number | null; action: 'add' | 'remove' | 'keep' }
 export interface TemplateUpdatePreview {
   previewToken: string; total: number; affected: number;
-  items: Array<{ deviceId: number; designation: string; fields: TemplateFieldDifference[]; signals: TemplateSignalDifference[]; categoryCleanupRequired: boolean }>;
+  items: Array<{ deviceId: number; designation: string; previousVersionId: number; previousVersionNumber: number; fields: TemplateFieldDifference[]; signals: TemplateSignalDifference[]; documents: TemplateDocumentDifference[]; categoryCleanupRequired: boolean }>;
 }
 export interface TemplateCreatePreview {
   previewToken: string; total: number; version: DeviceTemplateVersion;
   items: Array<{ designation: string; conflict: boolean }>;
 }
 export interface TemplateApplyResult { operationId: string; deviceIds: number[]; created: number; updated: number }
-export interface DeviceTemplateBinding { templateId: number; versionId: number; versionNumber: number; templateName: string; current: DeviceDetail }
+export interface DeviceTemplateBinding { templateId: number; versionId: number; versionNumber: number; templateName: string }

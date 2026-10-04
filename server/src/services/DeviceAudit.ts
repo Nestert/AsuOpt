@@ -24,7 +24,9 @@ export class DeviceAudit {
     const [kip] = await this.select<Record<string, unknown>>('SELECT * FROM kips WHERE deviceReferenceId=:deviceId', { deviceId }, transaction), [zra] = await this.select<Record<string, unknown>>('SELECT * FROM zras WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
     const signals = await this.select<AuditSnapshot['signals'][number]>('SELECT signalId,count,source FROM device_signals WHERE project_id=:projectId AND deviceReferenceId=:deviceId ORDER BY signalId', { projectId, deviceId }, transaction);
     const overrides = await this.select<{ signalId: number }>('SELECT signalId FROM device_signal_overrides WHERE deviceReferenceId=:deviceId ORDER BY signalId', { deviceId }, transaction);
-    return { device: selectFields(device, deviceShape), kip: kip ? selectFields(kip, kipShape) : null, zra: zra ? selectFields(zra, zraShape) : null, signals, overrides: overrides.map(row => row.signalId), updatedAt: device.updatedAt as string | null };
+    const templatesAvailable=(await this.select("SELECT name FROM sqlite_master WHERE type='table' AND name='device_template_bindings'",{},transaction)).length>0;
+    const [template]=templatesAvailable?await this.select<NonNullable<AuditSnapshot['template']>>('SELECT v.template_id AS templateId,v.id AS versionId,v.version_number AS versionNumber,t.name AS templateName FROM device_template_bindings b JOIN device_template_versions v ON v.id=b.version_id AND v.project_id=b.project_id JOIN device_templates t ON t.id=v.template_id AND t.project_id=v.project_id WHERE b.project_id=:projectId AND b.device_id=:deviceId',{projectId,deviceId},transaction):[];
+    return { device: selectFields(device, deviceShape), kip: kip ? selectFields(kip, kipShape) : null, zra: zra ? selectFields(zra, zraShape) : null, signals, overrides: overrides.map(row => row.signalId), updatedAt: device.updatedAt as string | null,...(templatesAvailable?{template:template??null}:{}) };
   }
   async record(projectId: number, deviceId: number, before: AuditSnapshot | null, action: string, context: AuditContext, transaction: Transaction) {
     if (!await this.available(transaction)) return;

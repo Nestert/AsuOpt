@@ -3,7 +3,7 @@ import { QueryTypes, Sequelize, Transaction, UniqueConstraintError } from 'seque
 import { ApiError } from '../errors/ApiError';
 import { ProjectDeviceReader } from './ProjectDeviceReader';
 import { quoteIdentifier } from '../migrations/sqliteTable';
-import { AutoAssignInput, BatchInput, CreateDeviceInput, UpdateDeviceInput, updateDeviceSchema } from '../contracts/devices';
+import { AutoAssignInput, BatchInput, CreateDeviceInput, UpdateDeviceInput, createDeviceSchema, updateDeviceSchema } from '../contracts/devices';
 
 import { auditContext, AuditActor, AuditContext, DeviceAudit } from './DeviceAudit';
 
@@ -11,6 +11,12 @@ type Row = Record<string, unknown> & { id: number; project_id: number; dataCateg
 type Patch = Record<string, unknown>;
 type BatchOperation = { operation: 'keep' | 'set' | 'clear'; value?: unknown };
 export type ImportDeviceAction = {kind:'create';input:CreateDeviceInput}|{kind:'update';deviceId:number;input:UpdateDeviceInput};
+export type EngineeringWriteAction = {
+  device: ImportDeviceAction | {kind:'preserve';deviceId:number};
+  automaticSignals: Array<{signalId:number;count:number}>;
+  removeAutomaticSignals?: Array<{signalId:number;expectedCount:number}>;
+  action: 'templateCreate' | 'templateUpdate' | 'signalRules';
+};
 const normalize = (value: unknown): string => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru');
 
 export class ProjectDeviceWriter {
@@ -110,12 +116,12 @@ export class ProjectDeviceWriter {
     const deviceId = await this.write(projectId, transaction => this.createInTransaction(projectId,input,transaction,auditContext(actor)));
     return this.reader.detail(projectId, deviceId);
   }
-  private async createInTransaction(projectId:number,input:CreateDeviceInput,transaction:Transaction,context:AuditContext,action='create') {
+  private async createInTransaction(projectId:number,input:CreateDeviceInput,transaction:Transaction,context:AuditContext,action='create',recordAudit=true) {
       await this.parent(projectId, undefined, input.device.parentDeviceReferenceId, transaction);
       const timestamp = this.timestamp();
       const id = await this.insert('device_references', { ...input.device, project_id: projectId, createdAt: timestamp, updatedAt: timestamp }, transaction);
       await this.parameters(projectId, id, input.device.dataCategory ?? 'unknown', input, timestamp, transaction);
-      await this.audit.record(projectId,id,null,action,context,transaction);
+      if(recordAudit)await this.audit.record(projectId,id,null,action,context,transaction);
       return id;
   }
 
@@ -123,7 +129,7 @@ export class ProjectDeviceWriter {
     await this.write(projectId,transaction=>this.updateInTransaction(projectId,deviceId,input,transaction,auditContext(actor)));
     return this.reader.detail(projectId, deviceId);
   }
-  private async updateInTransaction(projectId:number,deviceId:number,input:UpdateDeviceInput,transaction:Transaction,context:AuditContext,action='update') {
+  private async updateInTransaction(projectId:number,deviceId:number,input:UpdateDeviceInput,transaction:Transaction,context:AuditContext,action='update',recordAudit=true) {
       const row = await this.device(projectId, deviceId, transaction);
       const before = await this.audit.capture(projectId,deviceId,transaction);
       this.ensureVersion(row, input.expectedUpdatedAt);
@@ -143,7 +149,42 @@ export class ProjectDeviceWriter {
       const timestamp = this.timestamp(row);
       await this.patch('device_references', 'id=:deviceId AND project_id=:projectId', { deviceId, projectId }, { ...patch, updatedAt: timestamp }, transaction);
       await this.parameters(projectId, deviceId, category, input, timestamp, transaction);
-      await this.audit.record(projectId,deviceId,before,action,context,transaction);
+      if(recordAudit)await this.audit.record(projectId,deviceId,before,action,context,transaction);
+  }
+
+  /** Caller owns the preview/idempotency transaction. Manual assignments and exclusions remain authoritative. */
+  async applyEngineeringWrites(projectId:number,actions:EngineeringWriteAction[],transaction:Transaction,actor:AuditActor = {},recordAudit=true):Promise<number[]> {
+    await this.ensureWritable(projectId,transaction);
+    const context=auditContext(actor), ids:number[]=[], touched=new Set<number>();
+    for(const item of actions) {
+      const action=item.device;
+      const before=action.kind==='create'?null:await this.audit.capture(projectId,action.deviceId,transaction);
+      const id=action.kind==='create'
+        ?await this.createInTransaction(projectId,createDeviceSchema.parse(action.input),transaction,context,item.action,false)
+        :action.deviceId;
+      if(action.kind==='update')await this.updateInTransaction(projectId,id,updateDeviceSchema.parse(action.input),transaction,context,item.action,false);
+      const device=await this.device(projectId,id,transaction), timestamp=this.timestamp(device);
+      let signalsChanged=false;
+      for(const removal of item.removeAutomaticSignals??[]) {
+        const rows=await this.select<{count:number;source:string}>('SELECT count,source FROM device_signals WHERE project_id=:projectId AND deviceReferenceId=:id AND signalId=:signalId',{projectId,id,signalId:removal.signalId},transaction);
+        if(rows[0]?.source!=='automatic'||rows[0].count!==removal.expectedCount)continue;
+        await this.query('DELETE FROM device_signals WHERE project_id=:projectId AND deviceReferenceId=:id AND signalId=:signalId',{projectId,id,signalId:removal.signalId},transaction);
+        touched.add(removal.signalId);signalsChanged=true;
+      }
+      for(const signal of item.automaticSignals) {
+        if(!Number.isInteger(signal.count)||signal.count<1||signal.count>1000000)throw new ApiError(400,'INVALID_SIGNAL_COUNT','Некорректное количество сигнала');
+        if(!(await this.select('SELECT id FROM signals WHERE id=:signalId',{signalId:signal.signalId},transaction)).length)throw new ApiError(404,'SIGNAL_NOT_FOUND','Сигнал отсутствует в справочнике');
+        const rows=await this.select<{count:number;source:string}>('SELECT count,source FROM device_signals WHERE project_id=:projectId AND deviceReferenceId=:id AND signalId=:signalId',{projectId,id,signalId:signal.signalId},transaction);
+        const excluded=(await this.select('SELECT signalId FROM device_signal_overrides WHERE deviceReferenceId=:id AND signalId=:signalId',{id,signalId:signal.signalId},transaction)).length>0;
+        if(excluded||rows[0]?.source==='manual'||rows[0]?.count===signal.count)continue;
+        await this.query("INSERT INTO device_signals(deviceReferenceId,signalId,count,project_id,source,createdAt,updatedAt) VALUES(:id,:signalId,:count,:projectId,'automatic',:timestamp,:timestamp) ON CONFLICT(deviceReferenceId,signalId) DO UPDATE SET count=excluded.count,source='automatic',updatedAt=excluded.updatedAt",{projectId,id,...signal,timestamp},transaction);
+        touched.add(signal.signalId);signalsChanged=true;
+      }
+      if(signalsChanged)await this.patch('device_references','id=:id AND project_id=:projectId',{id,projectId},{updatedAt:timestamp},transaction);
+      if(recordAudit)await this.audit.record(projectId,id,before,item.action,context,transaction);ids.push(id);
+    }
+    await this.refreshTotals([...touched],transaction);
+    return ids;
   }
 
   /** The import report and queue acknowledgement share the caller's transaction. */

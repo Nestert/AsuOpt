@@ -1,6 +1,6 @@
 import { QueryTypes, Sequelize, Transaction } from 'sequelize';
 import { ApiError } from '../errors/ApiError';
-import { SignalDefinitionPatch } from '../contracts/devices';
+import { SignalDefinitionPatch, type SignalDefinitionDTO } from '../contracts/devices';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 
 export interface SignalListOptions {
@@ -10,6 +10,14 @@ export interface SignalListOptions {
 /** The catalog is global; project counts always come from canonical assignments. */
 export class CanonicalSignalCatalog {
   constructor(private readonly database: Sequelize) {}
+  async detail(id:number):Promise<SignalDefinitionDTO> {
+    return this.database.transaction(async transaction=>{
+      await this.ensureReady(transaction);
+      const [row]=await this.database.query<SignalDefinitionDTO>('SELECT s.*,COALESCE((SELECT SUM(a.count) FROM device_signals a JOIN device_references r ON r.id=a.deviceReferenceId AND r.project_id=a.project_id WHERE a.signalId=s.id),0) AS totalCount FROM signals s WHERE s.id=:id',{replacements:{id},type:QueryTypes.SELECT,transaction});
+      if(!row)throw new ApiError(404,'SIGNAL_NOT_FOUND','Сигнал не найден');
+      return row;
+    });
+  }
   async list(options: SignalListOptions) {
     return this.database.transaction(async (transaction) => {
       await this.ensureReady(transaction);
@@ -81,6 +89,10 @@ export class CanonicalSignalCatalog {
       if (!existing.length) throw new ApiError(404, 'SIGNAL_NOT_FOUND', 'Сигнал не найден');
       const assignments = await this.database.query('SELECT id FROM device_signals WHERE signalId=:id LIMIT 1', { replacements: { id }, transaction, type: QueryTypes.SELECT });
       if (assignments.length) throw new ApiError(409, 'SIGNAL_IN_USE', 'Сигнал назначен устройствам. Сначала снимите назначения');
+      const templatesAvailable=(await this.database.query("SELECT name FROM sqlite_master WHERE type='table' AND name='device_template_signal_refs'",{type:QueryTypes.SELECT,transaction})).length>0;
+      if(templatesAvailable&&(await this.database.query('SELECT version_id FROM device_template_signal_refs WHERE signal_id=:id LIMIT 1',{replacements:{id},type:QueryTypes.SELECT,transaction})).length)throw new ApiError(409,'SIGNAL_IN_TEMPLATE','Определение используется в неизменяемой версии шаблона');
+      const rulesAvailable=(await this.database.query("SELECT name FROM sqlite_master WHERE type='table' AND name='project_signal_rule_refs'",{type:QueryTypes.SELECT,transaction})).length>0;
+      if(rulesAvailable&&(await this.database.query('SELECT project_id FROM project_signal_rule_refs WHERE signal_id=:id LIMIT 1',{replacements:{id},type:QueryTypes.SELECT,transaction})).length)throw new ApiError(409,'SIGNAL_IN_RULE','Определение используется в профиле правил проекта');
       await this.database.query('DELETE FROM device_signal_overrides WHERE signalId=:id', { replacements: { id }, transaction });
       await this.database.query('DELETE FROM signals WHERE id=:id', { replacements: { id }, transaction });
     });

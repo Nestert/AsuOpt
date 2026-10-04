@@ -214,6 +214,8 @@ export class DocumentStorage {
       await this.recover();const id=randomUUID();
       await this.database.transaction({type:Transaction.TYPES.IMMEDIATE},async transaction=>{
         const row=await this.document(projectId,documentId,true,transaction);this.checkVersion(row,expectedUpdatedAt);
+        const templatesAvailable=(await this.select("SELECT name FROM sqlite_master WHERE type='table' AND name='device_template_document_refs'",{},transaction)).length>0;
+        if(templatesAvailable&&(await this.select('SELECT id FROM device_template_document_refs WHERE project_id=:projectId AND document_id=:documentId LIMIT 1',{projectId,documentId},transaction)).length)throw new ApiError(409,'DOCUMENT_IN_TEMPLATE','Документ используется в неизменяемой версии шаблона и не может быть удалён');
         const versions=await this.select<VersionRow>('SELECT * FROM document_versions WHERE document_id=:documentId',{documentId},transaction);
         for (const version of versions) {
           try { await storedFile(this.storageRoot,version.storage_path); }

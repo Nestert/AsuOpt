@@ -20,6 +20,8 @@ import { deviceFacetFieldSchema, deviceFilterSchema, queryFacetSchema, queryBool
 import { createDeviceDocumentRouter } from './deviceDocumentRoutes';
 import { createDeviceAuditRouter } from './deviceAuditRoutes';
 import { createQualityRouter } from './qualityRoutes';
+import { createDeviceTemplateRouter } from './deviceTemplateRoutes';
+import { createSignalRuleRouter } from './signalRuleRoutes';
 
 const idSchema = numericId;
 const listSchema = deviceFilterSchema.extend({
@@ -58,6 +60,8 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   const comparisons = documentComparisons(database, storageRoot);
   router.use(authenticateToken);
   router.use(createQualityRouter(database));
+  router.use(createDeviceTemplateRouter(database));
+  router.use(createSignalRuleRouter(database));
   router.use(createDeviceAuditRouter(database));
   router.use(createDeviceDocumentRouter(database));
   router.use(createProjectRemovalRouter(database, storageRoot));

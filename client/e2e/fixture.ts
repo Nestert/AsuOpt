@@ -56,7 +56,8 @@ export const test = base.extend<{ state: State }>({
       else if (path === '/api/v2/signals' && method === 'GET') result = signalList(url);
       else if (path === '/api/v2/signals' && method === 'POST') { result = { id: 202, ...body, totalCount: 0 }; catalog.push(result as SignalDefinitionDTO); status = 201; }
       else if (/^\/api\/v2\/signals\/\d+$/.test(path)) { const id = Number(path.split('/').pop()); const index = catalog.findIndex((item) => item.id === id);
-        if (method === 'PUT') { catalog[index] = { ...catalog[index], ...body }; result = catalog[index]; }
+        if (method === 'GET') result = catalog[index];
+        else if (method === 'PUT') { catalog[index] = { ...catalog[index], ...body }; result = catalog[index]; }
         else { catalog.splice(index, 1); status = 204; }
       }
       else {
@@ -71,6 +72,7 @@ export const test = base.extend<{ state: State }>({
           else if(imported){if(imported.contentType){await route.fulfill({status:imported.status,contentType:imported.contentType,body:String(imported.result)});return;}result=imported.result;status=imported.status;}
           else if(documents){if(documents.contentType){await route.fulfill({status:documents.status,contentType:documents.contentType,body:String(documents.result)});return;}result=documents.result;status=documents.status;}
           else if (part === 'signals') result = signalList(url, projectId);
+          else if (/^devices\/\d+\/template$/.test(part)) result=null;
           else if (part === 'devices/groups') result = [{ systemCode: null, deviceType: 'Датчик', count: projectId === 1 ? 10000 : 2 }];
           else if (part === 'signals/summary') result = { AI: projectId === 1 ? 10000 : 2, AO: 0, DI: 0, DO: 0 };
           else if (part === 'signals/auto-assign') result = { created: 0, preserved: body.deviceIds.length };
