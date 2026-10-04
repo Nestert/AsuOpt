@@ -1,3 +1,5 @@
+import { IoPlacementProposals } from '../services/IoPlacementProposals';
+import { ioProposalPreviewSchema, ioProposalApplySchema } from '../contracts/ioProposal';
 import { IoPlacementExports } from '../services/IoPlacementExports';
 import { Router,Request,Response,RequestHandler } from 'express';
 import { Sequelize } from 'sequelize';
@@ -12,7 +14,7 @@ const uuid=z.string().uuid().transform(value=>value.toLowerCase());
 const run=(action:(_req:Request,_res:Response)=>Promise<unknown>):RequestHandler=>(req,res,next)=>{action(req,res).catch(next);};
 /** Authentication and actor are supplied by the parent project router. */
 export function createIoPlacementRouter(database:Sequelize){
-  const router=Router(),structure=new IoPlacementStructure(database),channels=new IoPlacementChannels(database),summary=new IoPlacementSummary(database),exports=new IoPlacementExports(database),prefix='/:projectId/io';
+  const router=Router(),structure=new IoPlacementStructure(database),channels=new IoPlacementChannels(database),summary=new IoPlacementSummary(database),exports=new IoPlacementExports(database),proposals=new IoPlacementProposals(database),prefix='/:projectId/io';
   const project=(req:Request)=>validated(numericId,req.params.projectId),id=(req:Request)=>validated(uuid,req.params.id),actor=(req:Request)=>req.user!.id;
   for(const [path,kind,parentField]of [['cabinets','cabinet',null],['controllers','controller','cabinetId'],['stations','station','controllerId'],['modules','module','stationId'],['module-definitions','definition',null]] as const){
     router.get(prefix+'/'+path,run(async(req,res)=>{const input=parentField==='cabinetId'?validated(io.ioListSchema.extend({cabinetId:uuid.optional()}),req.query):parentField==='controllerId'?validated(io.ioListSchema.extend({controllerId:uuid.optional()}),req.query):parentField==='stationId'?validated(io.ioListSchema.extend({stationId:uuid.optional()}),req.query):validated(io.ioListSchema,req.query),parentId=parentField?input[parentField] as string|undefined:undefined;res.json(await structure.list(project(req),kind,io.ioListSchema.parse({q:input.q,limit:input.limit,offset:input.offset}),parentId));}));
@@ -45,6 +47,8 @@ export function createIoPlacementRouter(database:Sequelize){
   router.post(prefix+'/assignments/apply',run(async(req,res)=>res.json(await channels.assign(project(req),validated(io.channelAssignmentApplySchema,req.body),actor(req)))));
   router.post(prefix+'/assignments/:id/unassign',run(async(req,res)=>res.json(await channels.unassign(project(req),id(req),validated(io.channelUnassignSchema,req.body),actor(req)))));
   router.put(prefix+'/assignments/:id/pin',run(async(req,res)=>res.json(await channels.pin(project(req),id(req),validated(io.channelPinSchema,req.body),actor(req)))));
+  router.post(prefix+'/proposals/preview',run(async(req,res)=>res.json(await proposals.preview(project(req),validated(ioProposalPreviewSchema,req.body)))));
+  router.post(prefix+'/proposals/apply',run(async(req,res)=>res.json(await proposals.apply(project(req),validated(ioProposalApplySchema,req.body),actor(req)))));
   router.post(prefix+'/export/preview',run(async(req,res)=>res.json(await exports.preview(project(req),validated(io.ioExportSchema,req.body)))));
   router.post(prefix+'/export',run(async(req,res)=>{const file=await exports.generate(project(req),validated(io.ioExportSchema,req.body));res.setHeader('Cache-Control','private, no-store');res.attachment(file.filename).type(file.mimeType).send(file.buffer);}));
   router.get(prefix+'/summary',run(async(req,res)=>res.json(await summary.summary(project(req)))));
