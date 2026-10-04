@@ -1,0 +1,19 @@
+import { signalDetailApplySchema, signalDetailBalance, signalDetailPreviewSchema, signalInstanceMetadataSchema, signalInstancePatchSchema, signalInstanceReviewSchema, signalInstanceListSchema } from '../src/contracts/signalInstances';
+
+describe('signal instance data boundary and aggregate accounting',()=>{
+  it('counts a fully or partly detailed assignment only once, including a large undetailed legacy count',()=>{
+    expect(signalDetailBalance(3,3)).toEqual({total:3,detailed:3,undetailed:0});expect(signalDetailBalance(3,2)).toEqual({total:3,detailed:2,undetailed:1});expect(signalDetailBalance(1000000,0).total).toBe(1000000);expect(signalDetailBalance(0,0)).toEqual({total:0,detailed:0,undetailed:0});for(const [total,detailed]of [[2,3],[3,-1],[NaN,0],[3,1.5]])expect(()=>signalDetailBalance(total,detailed)).toThrow(RangeError);
+  });
+  it('keeps leading zeros, Cyrillic and legacy ranges without inventing engineering names or nature',()=>{
+    const empty=signalInstanceMetadataSchema.parse({});expect(empty).toMatchObject({name:null,plc:null,nature:'unclassified',rangeMin:null,rangeMax:null});const metadata=signalInstanceMetadataSchema.parse({name:'00001_Давление',purpose:'Кириллица',measureUnit:'кПа',rangeText:'0…10 бар / исходная строка',rangeMin:0,rangeMax:1000});expect(metadata.name).toBe('00001_Давление');expect(metadata.rangeText).toBe('0…10 бар / исходная строка');expect(signalInstanceMetadataSchema.parse({name:'  '}).name).toBeNull();
+  });
+  it('rejects nonfinite and contradictory numeric ranges, and validates the full merged record after a one-sided patch',()=>{
+    expect(signalInstanceMetadataSchema.safeParse({rangeMin:10,rangeMax:5}).success).toBe(false);expect(signalInstanceMetadataSchema.safeParse({rangeMin:Infinity}).success).toBe(false);const previous=signalInstanceMetadataSchema.parse({rangeMin:0,rangeMax:5}),patch=signalInstancePatchSchema.parse({expectedUpdatedAt:'old',changes:{rangeMin:10}});expect(patch.changes).toEqual({rangeMin:10});expect(signalInstanceMetadataSchema.safeParse({...previous,...patch.changes}).success).toBe(false);expect(signalInstancePatchSchema.safeParse({expectedUpdatedAt:'old',changes:{}}).success).toBe(false);
+  });
+  it('requires explicit reviewed application and rejects client supplied identity, count changes and reviewer fields',()=>{
+    const preview={deviceId:101,signalId:1,count:3};expect(signalDetailPreviewSchema.parse(preview).nature).toBe('unclassified');expect(signalDetailPreviewSchema.safeParse({...preview,count:501}).success).toBe(false);expect(signalDetailApplySchema.safeParse(preview).success).toBe(false);const apply=signalDetailApplySchema.parse({...preview,previewToken:'a'.repeat(64),requestKey:'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA'});expect(apply.requestKey).toBe('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');for(const extra of [{actorId:2},{instanceIds:['fake']},{systemCode:'derived'}])expect(signalDetailApplySchema.safeParse({...apply,...extra}).success).toBe(false);for(const changes of [{deviceId:202},{ioType:'DO'},{review:'checked'},{reviewedBy:2},{count:4}])expect(signalInstancePatchSchema.safeParse({expectedUpdatedAt:'old',changes}).success).toBe(false);expect(signalInstanceReviewSchema.safeParse({expectedUpdatedAt:'old',action:'checked',reviewedBy:2}).success).toBe(false);
+  });
+  it('separates physical, logical, network and undetermined rows and keeps project/user scope out of list parameters',()=>{
+    for(const nature of ['physical','logical','network','unclassified'])expect(signalInstanceListSchema.parse({nature}).nature).toBe(nature);expect(signalInstanceListSchema.safeParse({actorId:2}).success).toBe(false);expect(signalInstanceListSchema.safeParse({projectId:2}).success).toBe(false);expect(signalInstanceListSchema.safeParse({limit:101}).success).toBe(false);expect(signalInstanceListSchema.parse({q:'00001'}).q).toBe('00001');
+  });
+});
