@@ -11,4 +11,11 @@ describe('device URL state', () => {
     localStorage.setItem('views', JSON.stringify([{ name: 'КИП', search: 'dataCategory=kip', columns: ['posDesignation'] }, { name: 123 }]));
     expect(readViews('views')).toEqual([{ name: 'КИП', search: 'dataCategory=kip', columns: ['posDesignation'] }]);
   });
+  it('restores engineering criteria, negative flags and facet selection in a direct URL', () => {
+    const url = new URLSearchParams({ conditions: JSON.stringify([{ field: 'kip.article', operator: 'equals', value: '00123' }]), hasSignals: 'false', hasDocuments: 'true', facet: JSON.stringify({ field: 'cabinet', value: null }) });
+    expect(deviceListState(url)).toMatchObject({ conditions: [{ field: 'kip.article', operator: 'equals', value: '00123' }], hasSignals: false, hasDocuments: true, facet: { field: 'cabinet', value: null } });
+  });
+  it('retains invalid criteria for server rejection instead of silently widening the selection', () => {
+    expect(deviceListState(new URLSearchParams('conditions=bad&facet=bad'))).toMatchObject({ conditions: 'bad', facet: 'bad' });
+  });
 });

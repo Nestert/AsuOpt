@@ -28,7 +28,7 @@ export interface DocumentVersionDto {
 }
 export interface DocumentDto {
   id: number; projectId: number; name: string; description: string | null; createdBy: number | null;
-  createdAt: string | null; updatedAt: string | null; versionCount: number; latestVersion: DocumentVersionDto | null;
+  createdAt: string | null; updatedAt: string | null; deviceLinkCount?: number; versionCount: number; latestVersion: DocumentVersionDto | null;
 }
 export interface ComparisonDto {
   id:number; documentId:number; baseVersionId:number; targetVersionId:number; status:string;

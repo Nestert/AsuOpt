@@ -3,7 +3,8 @@ import type { Project } from '../interfaces/Project';
 import type { ProjectDTO, CreateProjectInput, UpdateProjectInput, CopyProjectInput, CopyProjectResult } from '../../../server/src/contracts/projects';
 import type { DeviceDTO, DeviceDetail, Page, DeviceGroup, SignalCounts, SignalDefinition, CreateDeviceInput, UpdateDeviceInput, BatchInput, BatchPreview, AutoAssignInput, SignalDefinitionDTO, SignalDefinitionPatch } from '../../../server/src/contracts/devices';
 export type * from '../../../server/src/contracts/devices';
-export type DeviceFilters = Record<string, string | number | boolean>;
+import type { DeviceFacet, DeviceFacetGroup, EngineeringCondition } from '../../../server/src/contracts/deviceFilters';
+export type DeviceFilters = Record<string, string | number | boolean | EngineeringCondition[] | DeviceFacet>;
 const path = (projectId: number) => `/v2/projects/${projectId}`;
 export const workspaceApi = {
   projects: async (signal?: AbortSignal) => (await apiClient.get<Project[]>('/projects', { signal })).data,
@@ -13,8 +14,9 @@ export const workspaceApi = {
   updateProject: async (id: number, body: UpdateProjectInput) => (await apiClient.put<ProjectDTO>(path(id), body)).data,
   copyProject: async (id: number, body: CopyProjectInput, template = false) => (await apiClient.post<CopyProjectResult>(template ? `/v2/projects/from-template/${id}` : `${path(id)}/copy`, body)).data,
   authConfig: async (signal?: AbortSignal) => (await apiClient.get<{ publicRegistration: boolean }>('/auth/config', { signal })).data,
-  list: async (projectId: number, params: DeviceFilters, signal?: AbortSignal) => (await apiClient.get<Page<DeviceDTO>>(`${path(projectId)}/devices`, { params, signal })).data,
+  list: async (projectId: number, params: DeviceFilters, signal?: AbortSignal) => (await apiClient.get<Page<DeviceDTO>>(`${path(projectId)}/devices`, { params: { ...params, ...(typeof params.facet === 'object' ? { facet: JSON.stringify(params.facet) } : {}), ...(Array.isArray(params.conditions) ? { conditions: JSON.stringify(params.conditions) } : {}) }, signal })).data,
   groups: async (projectId: number, signal?: AbortSignal) => (await apiClient.get<DeviceGroup[]>(`${path(projectId)}/devices/groups`, { signal })).data,
+  facets: async (projectId: number, field: DeviceFacet['field'], signal?: AbortSignal) => (await apiClient.get<DeviceFacetGroup[]>(`${path(projectId)}/devices/facets`, { params: { field }, signal })).data,
   detail: async (projectId: number, deviceId: number, signal?: AbortSignal) => (await apiClient.get<DeviceDetail>(`${path(projectId)}/devices/${deviceId}`, { signal })).data,
   summary: async (projectId: number, signal?: AbortSignal) => (await apiClient.get<SignalCounts>(`${path(projectId)}/signals/summary`, { signal })).data,
   signals: async (signal?: AbortSignal) => (await apiClient.get<SignalDefinition[]>('/signals', { signal })).data,

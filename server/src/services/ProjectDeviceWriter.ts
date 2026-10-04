@@ -3,7 +3,9 @@ import { QueryTypes, Sequelize, Transaction, UniqueConstraintError } from 'seque
 import { ApiError } from '../errors/ApiError';
 import { ProjectDeviceReader } from './ProjectDeviceReader';
 import { quoteIdentifier } from '../migrations/sqliteTable';
-import { AutoAssignInput, BatchInput, CreateDeviceInput, UpdateDeviceInput } from '../contracts/devices';
+import { AutoAssignInput, BatchInput, CreateDeviceInput, UpdateDeviceInput, updateDeviceSchema } from '../contracts/devices';
+
+import { auditContext, AuditActor, AuditContext, DeviceAudit } from './DeviceAudit';
 
 type Row = Record<string, unknown> & { id: number; project_id: number; dataCategory: string; updatedAt: string | null };
 type Patch = Record<string, unknown>;
@@ -13,7 +15,8 @@ const normalize = (value: unknown): string => String(value ?? '').trim().replace
 
 export class ProjectDeviceWriter {
   private readonly reader: ProjectDeviceReader;
-  constructor(private readonly database: Sequelize) { this.reader = new ProjectDeviceReader(database); }
+  private readonly audit: DeviceAudit;
+  constructor(private readonly database: Sequelize) { this.reader = new ProjectDeviceReader(database); this.audit = new DeviceAudit(database); }
 
   private async select<T extends object>(sql: string, replacements: Patch, transaction: Transaction): Promise<T[]> {
     return this.database.query<T>(sql, { replacements, transaction, type: QueryTypes.SELECT });
@@ -103,24 +106,26 @@ export class ProjectDeviceWriter {
     }
   }
 
-  async create(projectId: number, input: CreateDeviceInput) {
-    const deviceId = await this.write(projectId, transaction => this.createInTransaction(projectId,input,transaction));
+  async create(projectId: number, input: CreateDeviceInput, actor: AuditActor = {}) {
+    const deviceId = await this.write(projectId, transaction => this.createInTransaction(projectId,input,transaction,auditContext(actor)));
     return this.reader.detail(projectId, deviceId);
   }
-  private async createInTransaction(projectId:number,input:CreateDeviceInput,transaction:Transaction) {
+  private async createInTransaction(projectId:number,input:CreateDeviceInput,transaction:Transaction,context:AuditContext,action='create') {
       await this.parent(projectId, undefined, input.device.parentDeviceReferenceId, transaction);
       const timestamp = this.timestamp();
       const id = await this.insert('device_references', { ...input.device, project_id: projectId, createdAt: timestamp, updatedAt: timestamp }, transaction);
       await this.parameters(projectId, id, input.device.dataCategory ?? 'unknown', input, timestamp, transaction);
+      await this.audit.record(projectId,id,null,action,context,transaction);
       return id;
   }
 
-  async update(projectId: number, deviceId: number, input: UpdateDeviceInput) {
-    await this.write(projectId,transaction=>this.updateInTransaction(projectId,deviceId,input,transaction));
+  async update(projectId: number, deviceId: number, input: UpdateDeviceInput, actor: AuditActor = {}) {
+    await this.write(projectId,transaction=>this.updateInTransaction(projectId,deviceId,input,transaction,auditContext(actor)));
     return this.reader.detail(projectId, deviceId);
   }
-  private async updateInTransaction(projectId:number,deviceId:number,input:UpdateDeviceInput,transaction:Transaction) {
+  private async updateInTransaction(projectId:number,deviceId:number,input:UpdateDeviceInput,transaction:Transaction,context:AuditContext,action='update') {
       const row = await this.device(projectId, deviceId, transaction);
+      const before = await this.audit.capture(projectId,deviceId,transaction);
       this.ensureVersion(row, input.expectedUpdatedAt);
       const patch = input.device ?? {};
       if (!Object.keys(patch).length && !input.kip && !input.zra) throw new ApiError(400, 'EMPTY_UPDATE', 'Нет полей для обновления');
@@ -138,15 +143,16 @@ export class ProjectDeviceWriter {
       const timestamp = this.timestamp(row);
       await this.patch('device_references', 'id=:deviceId AND project_id=:projectId', { deviceId, projectId }, { ...patch, updatedAt: timestamp }, transaction);
       await this.parameters(projectId, deviceId, category, input, timestamp, transaction);
+      await this.audit.record(projectId,deviceId,before,action,context,transaction);
   }
 
   /** The import report and queue acknowledgement share the caller's transaction. */
-  async applyImport(projectId:number,actions:ImportDeviceAction[],transaction:Transaction):Promise<number[]> {
+  async applyImport(projectId:number,actions:ImportDeviceAction[],transaction:Transaction,actor:AuditActor = {}):Promise<number[]> {
     await this.ensureWritable(projectId,transaction);
-    const ids:number[]=[];
+    const context=auditContext({...actor,source:actor.source??'import'}), ids:number[]=[];
     for(const action of actions) {
-      if(action.kind==='create')ids.push(await this.createInTransaction(projectId,action.input,transaction));
-      else {await this.updateInTransaction(projectId,action.deviceId,action.input,transaction);ids.push(action.deviceId);}
+      if(action.kind==='create')ids.push(await this.createInTransaction(projectId,action.input,transaction,context,'importCreate'));
+      else {await this.updateInTransaction(projectId,action.deviceId,action.input,transaction,context,'importUpdate');ids.push(action.deviceId);}
     }
     return ids;
   }
@@ -158,26 +164,31 @@ export class ProjectDeviceWriter {
       WHERE id IN (:signalIds)`, { signalIds }, transaction);
   }
 
-  async remove(projectId: number, deviceId: number, expectedUpdatedAt: string | null): Promise<void> {
+  async remove(projectId: number, deviceId: number, expectedUpdatedAt: string | null, actor: AuditActor = {}): Promise<void> {
     await this.write(projectId, async (transaction) => {
       const row = await this.device(projectId, deviceId, transaction);
+      const context=auditContext(actor), before=await this.audit.capture(projectId,deviceId,transaction);
       this.ensureVersion(row, expectedUpdatedAt);
       const signals = await this.select<{ signalId: number }>('SELECT signalId FROM device_signals WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
       await this.query('DELETE FROM device_signals WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
       for (const table of ['kips', 'zras']) await this.query(`DELETE FROM ${table} WHERE deviceReferenceId=:deviceId`, { deviceId }, transaction);
       await this.query('DELETE FROM device_identity_map WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
       const children = await this.select<Row>('SELECT * FROM device_references WHERE project_id=:projectId AND parentDeviceReferenceId=:deviceId', { projectId, deviceId }, transaction);
-      for (const child of children) await this.patch('device_references', 'id=:id AND project_id=:projectId', { id: child.id, projectId }, {
-        parentDeviceReferenceId: null, updatedAt: this.timestamp(child),
-      }, transaction);
+      for (const child of children) {
+        const childBefore=await this.audit.capture(projectId,child.id,transaction);
+        await this.patch('device_references', 'id=:id AND project_id=:projectId', { id: child.id, projectId }, { parentDeviceReferenceId: null, updatedAt: this.timestamp(child) }, transaction);
+        await this.audit.record(projectId,child.id,childBefore,'detachParent',context,transaction);
+      }
       await this.query('DELETE FROM device_references WHERE id=:deviceId AND project_id=:projectId', { projectId, deviceId }, transaction);
       await this.refreshTotals(signals.map((signal) => signal.signalId), transaction);
+      await this.audit.record(projectId,deviceId,before,'remove',context,transaction);
     });
   }
 
-  async assignSignal(projectId: number, deviceId: number, signalId: number, count: number) {
+  async assignSignal(projectId: number, deviceId: number, signalId: number, count: number, actor: AuditActor = {}) {
     await this.write(projectId, async (transaction) => {
       const device = await this.device(projectId, deviceId, transaction);
+      const context=auditContext(actor), before=await this.audit.capture(projectId,deviceId,transaction);
       const [signal] = await this.select('SELECT id FROM signals WHERE id=:signalId', { signalId }, transaction);
       if (!signal) throw new ApiError(404, 'SIGNAL_NOT_FOUND', 'Сигнал не найден в общем справочнике');
       const timestamp = this.timestamp(device);
@@ -188,19 +199,22 @@ export class ProjectDeviceWriter {
         { deviceId, signalId, count, projectId, timestamp }, transaction);
       await this.patch('device_references', 'id=:deviceId', { deviceId }, { updatedAt: timestamp }, transaction);
       await this.refreshTotals([signalId], transaction);
+      await this.audit.record(projectId,deviceId,before,'assign',context,transaction);
     });
     return this.reader.detail(projectId, deviceId);
   }
 
-  async unassignSignal(projectId: number, deviceId: number, signalId: number): Promise<void> {
+  async unassignSignal(projectId: number, deviceId: number, signalId: number, actor: AuditActor = {}): Promise<void> {
     await this.write(projectId, async (transaction) => {
       const device = await this.device(projectId, deviceId, transaction);
+      const context=auditContext(actor), before=await this.audit.capture(projectId,deviceId,transaction);
       const rows = await this.select('SELECT id FROM device_signals WHERE deviceReferenceId=:deviceId AND signalId=:signalId AND project_id=:projectId', { deviceId, signalId, projectId }, transaction);
       if (!rows.length) throw new ApiError(404, 'ASSIGNMENT_NOT_FOUND', 'Назначение сигнала не найдено');
       await this.query('INSERT OR IGNORE INTO device_signal_overrides(deviceReferenceId,signalId) VALUES(:deviceId,:signalId)', { deviceId, signalId }, transaction);
       await this.query('DELETE FROM device_signals WHERE deviceReferenceId=:deviceId AND signalId=:signalId AND project_id=:projectId', { deviceId, signalId, projectId }, transaction);
       await this.patch('device_references', 'id=:deviceId', { deviceId }, { updatedAt: this.timestamp(device) }, transaction);
       await this.refreshTotals([signalId], transaction);
+      await this.audit.record(projectId,deviceId,before,'unassign',context,transaction);
     });
   }
 
@@ -244,32 +258,56 @@ export class ProjectDeviceWriter {
     });
   }
 
-  async applyBatch(projectId: number, input: BatchInput, previewToken: string) {
+  async applyBatch(projectId: number, input: BatchInput, previewToken: string, actor: AuditActor = {}) {
     return this.write(projectId, async (transaction) => {
       const snapshot = await this.batchSnapshot(projectId, input, transaction);
       if (previewToken !== snapshot.previewToken) throw new ApiError(409, 'BATCH_PREVIEW_STALE', 'Данные или набор изменений отличаются от предпросмотра. Выполните проверку ещё раз');
+      const context=auditContext(actor);
       let updated = 0;
       for (const item of snapshot.snapshots.filter((item) => item.changed)) {
         const { device } = item.before;
+        const before=await this.audit.capture(projectId,device.id,transaction);
         const timestamp = this.timestamp(device);
         await this.patch('device_references', 'id=:deviceId AND project_id=:projectId', { deviceId: device.id, projectId }, { ...snapshot.devicePatch, updatedAt: timestamp }, transaction);
         const special = device.dataCategory === 'kip' ? { kip: snapshot.kipPatch } : device.dataCategory === 'zra' ? { zra: snapshot.zraPatch } : {};
         await this.parameters(projectId, device.id, device.dataCategory, special, timestamp, transaction);
+        await this.audit.record(projectId,device.id,before,'batch',context,transaction);
         updated += 1;
       }
       return { updated, deviceIds: snapshot.snapshots.filter((item) => item.changed).map((item) => item.before.device.id) };
     });
   }
 
-  async autoAssign(projectId: number, input: AutoAssignInput) {
+  async previewInverse(projectId:number,operationId:string) {
+    return this.write(projectId, transaction => this.audit.inverse(projectId,operationId,transaction));
+  }
+  async applyInverse(projectId:number,operationId:string,previewToken:string,actor:AuditActor = {}) {
+    return this.write(projectId,async transaction => {
+      const preview=await this.audit.inverse(projectId,operationId,transaction);
+      if (preview.previewToken!==previewToken) throw new ApiError(409,'AUDIT_PREVIEW_STALE','Данные изменились после предпросмотра. Проверьте восстановление снова');
+      const context=auditContext({...actor,source:'inverse'});
+      for (const item of preview.items) {
+        const current=await this.device(projectId,item.deviceId,transaction);
+        const patches:Record<'device'|'kip'|'zra',Patch>={device:{},kip:{},zra:{}};
+        for(const field of item.fields) patches[field.scope][field.field]=field.restore;
+        const input={expectedUpdatedAt:current.updatedAt,device:patches.device,...(Object.keys(patches.kip).length?{kip:patches.kip}:{}),...(Object.keys(patches.zra).length?{zra:patches.zra}:{}),clearPreviousParameters:false} as UpdateDeviceInput;
+        await this.updateInTransaction(projectId,item.deviceId,updateDeviceSchema.parse(input),transaction,context,`inverse:${operationId}`);
+      }
+      return {updated:preview.total,operationId:context.operationId};
+    });
+  }
+
+  async autoAssign(projectId: number, input: AutoAssignInput, actor: AuditActor = {}) {
     return this.write(projectId, async (transaction) => {
       const dictionary = await this.select<{ id: number; category: string }>('SELECT id,category FROM signals', {}, transaction);
       const signals = dictionary.filter((signal) => normalize(signal.category) === normalize(input.signalCategory));
       if (!signals.length) throw new ApiError(404, 'SIGNAL_CATEGORY_NOT_FOUND', 'В общем справочнике нет сигналов выбранной категории');
+      const context=auditContext(actor);
       let created = 0;
       let preserved = 0;
       for (const deviceId of input.deviceIds) {
         const device = await this.device(projectId, deviceId, transaction);
+        const before=await this.audit.capture(projectId,deviceId,transaction);
         const [kip] = await this.select<{ connectionScheme?: string }>('SELECT * FROM kips WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
         const [zra] = await this.select<{ category?: string }>('SELECT * FROM zras WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
         if (![device.deviceType, kip?.connectionScheme, zra?.category].some((value) => value && normalize(value) === normalize(input.signalCategory))) {
@@ -286,7 +324,10 @@ export class ProjectDeviceWriter {
           created += 1;
           deviceChanged = true;
         }
-        if (deviceChanged) await this.patch('device_references', 'id=:deviceId', { deviceId }, { updatedAt: timestamp }, transaction);
+        if (deviceChanged) {
+          await this.patch('device_references', 'id=:deviceId', { deviceId }, { updatedAt: timestamp }, transaction);
+          await this.audit.record(projectId,deviceId,before,'autoAssign',context,transaction);
+        }
       }
       await this.refreshTotals(signals.map((signal) => signal.id), transaction);
       return { created, preserved, devices: input.deviceIds.length };

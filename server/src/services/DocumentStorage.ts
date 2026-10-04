@@ -58,7 +58,9 @@ export class DocumentStorage {
   private async dto(row:DocumentRow,transaction:Transaction):Promise<DocumentDto> {
     const [{total}]=await this.select<{total:number}>('SELECT COUNT(*) AS total FROM document_versions WHERE document_id=:id',{id:row.id},transaction);
     const [latest]=await this.select<VersionRow>(`${versionSelect} WHERE v.document_id=:id ORDER BY v.version_number DESC LIMIT 1`,{id:row.id},transaction);
-    return {id:row.id,projectId:row.project_id,name:row.name,description:row.description,createdBy:row.created_by,createdAt:row.created_at,updatedAt:row.updated_at,versionCount:total,latestVersion:latest?versionDto(latest):null};
+    const linksAvailable=(await this.select("SELECT name FROM sqlite_master WHERE type='table' AND name='device_document_links'",{},transaction)).length>0;
+    const [linked]=linksAvailable?await this.select<{total:number}>('SELECT COUNT(*) AS total FROM device_document_links WHERE project_id=:projectId AND document_id=:documentId',{projectId:row.project_id,documentId:row.id},transaction):[];
+    return {...(linked?{deviceLinkCount:linked.total}:{}),id:row.id,projectId:row.project_id,name:row.name,description:row.description,createdBy:row.created_by,createdAt:row.created_at,updatedAt:row.updated_at,versionCount:total,latestVersion:latest?versionDto(latest):null};
   }
   async list(projectId:number,input:DocumentListInput) {
     return this.database.transaction(async transaction=>{
@@ -219,6 +221,7 @@ export class DocumentStorage {
         }
         await this.write("DELETE FROM background_jobs WHERE kind='document_comparison' AND subject_id IN (SELECT id FROM document_comparisons WHERE document_id=:documentId)",{documentId},transaction);
         await this.write('DELETE FROM document_comparisons WHERE document_id=:documentId',{documentId},transaction);
+        if((await this.select("SELECT name FROM sqlite_master WHERE type='table' AND name='device_document_links'",{},transaction)).length)await this.write('DELETE FROM device_document_links WHERE project_id=:projectId AND document_id=:documentId',{projectId,documentId},transaction);
         await this.write('DELETE FROM document_versions WHERE document_id=:documentId',{documentId},transaction);
         await this.write('DELETE FROM documents WHERE id=:documentId',{documentId},transaction);
         await this.write("INSERT INTO storage_operations(id,kind,state,relative_path,result_project_id,payload,created_at,updated_at) VALUES(:id,'document_delete','committed',:relative,:projectId,:payload,:stamp,:stamp)",{id,relative:`document-deleted/${id}`,projectId,payload:JSON.stringify({files:versions.map(version=>version.storage_path)}),stamp:new Date().toISOString()},transaction);

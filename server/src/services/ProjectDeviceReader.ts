@@ -2,7 +2,8 @@ import { QueryTypes, Sequelize, Transaction } from 'sequelize';
 import { ApiError } from '../errors/ApiError';
 import { DeviceDTO, SignalCounts } from '../contracts/devices';
 import { ExportScope, exportScopeSchema } from '../contracts/exports';
-import { deviceSelection } from './deviceSelection';
+import { deviceSelection, facetExpressions } from './deviceSelection';
+import { deviceFacetFieldSchema, DeviceFacet, DeviceFacetGroup, EngineeringCondition } from '../contracts/deviceFilters';
 
 export interface DeviceListOptions {
   limit: number;
@@ -15,6 +16,10 @@ export interface DeviceListOptions {
   systemCode?: string;
   noSystem?: boolean;
   parentDeviceReferenceId?: number;
+  conditions?: EngineeringCondition[];
+  hasSignals?: boolean;
+  hasDocuments?: boolean;
+  facet?: DeviceFacet;
 }
 
 export type { SignalCounts } from '../contracts/devices';
@@ -42,7 +47,7 @@ export class ProjectDeviceReader {
 
   private dto(row: DeviceRow, signalCounts: SignalCounts) {
     const { project_id, ...fields } = row;
-    return { ...fields, projectId: project_id, signalCounts };
+    return { ...fields, projectId: project_id, signalCounts } as unknown as DeviceDTO;
   }
 
   // Shared calculation used by lists, device cards and project summaries.
@@ -81,14 +86,23 @@ export class ProjectDeviceReader {
         replacements, type: QueryTypes.SELECT, transaction,
       });
       const counts = await this.counts(projectId, transaction, rows.map((row) => row.id));
-      return { items: rows.map((row) => this.dto(row, counts.get(row.id) ?? emptyCounts())), total: total.total, limit: options.limit, offset: options.offset };
+      const ids = rows.map(row => row.id);
+      const parameters = new Map<number, { kip: Record<string, unknown> | null; zra: Record<string, unknown> | null }>();
+      if (ids.length) for (const table of ['kips', 'zras'] as const) {
+        const data = await this.database.query<Record<string, unknown>>(`SELECT p.* FROM ${table} p JOIN device_references r ON r.id=p.deviceReferenceId WHERE r.project_id=:projectId AND r.id IN (:ids)`, { replacements: { projectId, ids }, transaction, type: QueryTypes.SELECT });
+        for (const parameter of data) {
+          const id = Number(parameter.deviceReferenceId), entry = parameters.get(id) ?? { kip: null, zra: null };
+          entry[table === 'kips' ? 'kip' : 'zra'] = parameter; parameters.set(id, entry);
+        }
+      }
+      return { items: rows.map((row) => ({ ...this.dto(row, counts.get(row.id) ?? emptyCounts()), parameters: parameters.get(row.id) ?? { kip: null, zra: null } })), total: total.total, limit: options.limit, offset: options.offset };
     });
   }
 
   /** Export reads one SQLite snapshot; no client-supplied device fields are used. */
-  async exportSnapshot(projectId:number,input:ExportScope) {
+  async exportSnapshot(projectId:number,input:ExportScope,externalTransaction?:Transaction) {
     const scope=exportScopeSchema.parse(input);
-    return this.database.transaction(async transaction=>{
+    const read = async (transaction:Transaction)=>{
       await this.ensureReady(projectId,transaction);
       const [project]=await this.database.query<{id:number;name:string;code:string}>('SELECT id,name,code FROM projects WHERE id=:projectId',{replacements:{projectId},transaction,type:QueryTypes.SELECT});
       const filter=scope.mode==='filter'?scope.filter:{sort:'posDesignation' as const,order:'ASC' as const};
@@ -104,7 +118,8 @@ export class ProjectDeviceReader {
       const assignments=await this.database.query<ExportAssignment>(`SELECT a.id,a.deviceReferenceId AS deviceId,a.signalId,a.count,s.type,s.name,s.category,s.connectionType,s.voltage,s.description FROM device_signals a JOIN device_references r ON r.id=a.deviceReferenceId AND r.project_id=a.project_id JOIN signals s ON s.id=a.signalId WHERE ${where} ORDER BY r.${filter.sort} ${filter.order},r.id ASC,s.type,s.name,a.id`,{replacements,transaction,type:QueryTypes.SELECT});
       const kipById=new Map(kips.map(row=>[Number(row.deviceReferenceId),row])),zraById=new Map(zras.map(row=>[Number(row.deviceReferenceId),row]));
       return{project,scope,signalCounts:total,assignments,devices:rows.map(row=>{const {exportParentDesignation,...device}=row;return{device:this.dto(device as DeviceRow,counts.get(row.id)??emptyCounts()) as unknown as DeviceDTO,parentDesignation:exportParentDesignation as string|null,kip:kipById.get(row.id)??null,zra:zraById.get(row.id)??null};})};
-    });
+    };
+    return externalTransaction ? read(externalTransaction) : this.database.transaction(read);
   }
 
   async groups(projectId: number) {
@@ -115,6 +130,15 @@ export class ProjectDeviceReader {
         deviceType, COUNT(*) AS count FROM device_references WHERE project_id=:projectId
         GROUP BY CASE WHEN systemCode IS NULL OR TRIM(systemCode)='' THEN NULL ELSE systemCode END, deviceType
         ORDER BY systemCode, deviceType`, { replacements: { projectId }, transaction, type: QueryTypes.SELECT });
+    });
+  }
+
+  async facets(projectId: number, fieldInput: unknown): Promise<DeviceFacetGroup[]> {
+    const field = deviceFacetFieldSchema.parse(fieldInput);
+    return this.database.transaction(async transaction => {
+      await this.ensureReady(projectId, transaction);
+      const rows = await this.database.query<{ value: string | null; count: number }>(`SELECT ${facetExpressions[field]} AS value,COUNT(*) AS count FROM device_references r WHERE r.project_id=:projectId GROUP BY value ORDER BY value`, { replacements: { projectId }, transaction, type: QueryTypes.SELECT });
+      return rows.map(row => ({ ...row, field }));
     });
   }
 
@@ -134,7 +158,9 @@ export class ProjectDeviceReader {
         replacements, type: QueryTypes.SELECT, transaction,
       });
       const counts = await this.counts(projectId, transaction, [deviceId]);
-      return { device: this.dto(device, counts.get(deviceId) ?? emptyCounts()), kip: kip ?? null, zra: zra ?? null, signals };
+      const linksAvailable=(await this.database.query("SELECT name FROM sqlite_master WHERE type='table' AND name='device_document_links'",{transaction,type:QueryTypes.SELECT})).length>0;
+      const [linked]=linksAvailable?await this.database.query<{total:number}>('SELECT COUNT(*) AS total FROM device_document_links WHERE project_id=:projectId AND device_id=:deviceId',{replacements,transaction,type:QueryTypes.SELECT}):[];
+      return { ...(linked?{documentLinkCount:linked.total}:{}), device: this.dto(device, counts.get(deviceId) ?? emptyCounts()), kip: kip ?? null, zra: zra ?? null, signals };
     });
   }
 

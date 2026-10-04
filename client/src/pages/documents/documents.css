@@ -22,3 +22,5 @@
 .comparison-version-select .ant-select { width: 100%; }
 .documents-page .ant-table-pagination { flex-wrap: wrap; }
 @media (max-width: 800px) { .documents-title { align-items: flex-start; flex-wrap: wrap; } .documents-toolbar { align-items: flex-start; flex-wrap: wrap; } .documents-toolbar .ant-input-search { max-width: none; width: 100%; } }
+
+.pdf-viewer-frame { width: 100%; height: min(72vh, 900px); border: 1px solid #e6eaf0; margin-top: 12px; }

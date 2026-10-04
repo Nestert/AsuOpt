@@ -83,9 +83,10 @@ export type ZraPatch = z.infer<typeof zraPatchSchema>;
 export interface DeviceDTO extends DevicePatch {
   id: number; projectId: number; posDesignation: string; deviceType: string;
   dataCategory: DataCategory; createdAt: string | null; updatedAt: string | null; signalCounts: SignalCounts;
+  parameters?: { kip: KipPatch | null; zra: ZraPatch | null };
 }
 export interface DeviceAssignment { id: number; deviceId: number; signalId: number; name: string; type: string; count: number }
-export interface DeviceDetail { device: DeviceDTO; kip: KipPatch | null; zra: ZraPatch | null; signals: DeviceAssignment[] }
+export interface DeviceDetail { device: DeviceDTO; kip: KipPatch | null; zra: ZraPatch | null; signals: DeviceAssignment[]; documentLinkCount?: number }
 export interface Page<T> { items: T[]; total: number; limit: number; offset: number }
 export interface DeviceGroup { systemCode: string | null; deviceType: string; count: number }
 export interface SignalDefinition { id: number; name: string; type: string; category: string | null }
@@ -94,7 +95,7 @@ export interface BatchPreview {
   total: number; affected: number; previewToken: string;
 }
 export const deviceLabels: Record<keyof typeof deviceShape, string> = {
-  posDesignation: 'Обозначение', deviceType: 'Тип устройства', description: 'Описание', parentSystem: 'Наименование системы', systemCode: 'Код системы', plcType: 'Тип ПЛК', exVersion: 'Взрывозащита', equipmentCode: 'Код оборудования', lineNumber: 'Номер линии', cabinetName: 'Шкаф', parentDeviceReferenceId: 'ID родительского устройства', dataCategory: 'Категория данных',
+  posDesignation: 'Обозначение', deviceType: 'Тип устройства', description: 'Описание', parentSystem: 'Наименование системы', systemCode: 'Код системы', plcType: 'Тип ПЛК', exVersion: 'Взрывозащита', equipmentCode: 'Код оборудования', lineNumber: 'Номер линии', cabinetName: 'Шкаф', parentDeviceReferenceId: 'Родительское устройство', dataCategory: 'Категория данных',
 };
 export const kipLabels: Record<keyof typeof kipShape, string> = {
   section: 'Раздел', unitArea: 'Участок', manufacturer: 'Производитель', article: 'Артикул', measureUnit: 'Единица измерения', scale: 'Шкала', note: 'Примечание', docLink: 'Ссылка на документацию', responsibilityZone: 'Зона ответственности', connectionScheme: 'Схема подключения', power: 'Питание', plc: 'ПЛК', exVersion: 'Взрывозащита', environmentCharacteristics: 'Характеристики среды', signalPurpose: 'Назначение сигнала', controlPoints: 'Контрольные точки', completeness: 'Комплектность', measuringLimits: 'Пределы измерения',

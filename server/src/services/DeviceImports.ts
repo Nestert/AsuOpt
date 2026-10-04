@@ -192,7 +192,7 @@ export class DeviceImports {
         if(current.token!==payload.previewToken)throw new Error('Устройства изменились после проверки. Создайте новый предпросмотр');
         if(plan.counts.error&&!payload.excludeErrorRows)throw new Error('Строки с ошибками не исключены');
         const actions=plan.rows.filter(row=>row.action!==null);
-        const ids=await this.writer.applyImport(job.project_id,actions.map(row=>row.action!),transaction);
+        const ids=await this.writer.applyImport(job.project_id,actions.map(row=>row.action!),transaction,{actorId:latest.created_by,source:'import',operationId:job.id});
         const byRow=new Map(result.rows.map(row=>[row.rowNumber,row]));
         actions.forEach((row,index)=>{const target=byRow.get(row.result.rowNumber)!;target.deviceId=ids[index];target.applied=true;result.appliedCounts[row.action!.kind==='create'?'created':'updated']++;});
         result.finishedAt=new Date().toISOString();

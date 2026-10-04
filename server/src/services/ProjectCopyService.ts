@@ -7,6 +7,7 @@ import { CopyProjectInput, copyProjectSchema, CopyProjectResult } from '../contr
 import { ApiError } from '../errors/ApiError';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 import { ensureOperationParent, fileHash, operationDirectory, storedFile } from '../storage/files';
+import { DeviceAudit } from './DeviceAudit';
 import { ensureProjectCodeAvailable } from './projectCodes';
 
 type Row = Record<string, unknown> & { id: number };
@@ -94,9 +95,11 @@ export class ProjectCopyService {
           for (const row of rows) await this.insert(table, this.clone(row, { project_id: targetId }), transaction);
         }
         let versionsCopied = 0;
+        const documentIds=new Map<number,number>(), versionIds=new Map<number,number>();
         const documents = names.has('documents') ? await this.select<Row>('SELECT * FROM documents WHERE project_id=:projectId ORDER BY id', { projectId: sourceProjectId }, transaction) : [];
         for (const document of documents) {
           const newId = await this.insert('documents', this.clone(document, { project_id: targetId }), transaction);
+          documentIds.set(document.id,newId);
           const versions = await this.select<Row>('SELECT * FROM document_versions WHERE document_id=:documentId ORDER BY version_number,id', { documentId: document.id }, transaction);
           for (const version of versions) {
             const sourceFile = await storedFile(this.storageRoot, String(version.storage_path));
@@ -110,10 +113,26 @@ export class ProjectCopyService {
             if (version.sha256 !== null && version.sha256 !== undefined && version.sha256 !== originalHash) throw new ApiError(409, 'DOCUMENT_FILE_CHANGED', 'Файл версии не совпадает с сохранённой контрольной суммой');
             const stats = await fs.stat(destination);
             if (version.file_size !== null && version.file_size !== undefined && Number(version.file_size) !== stats.size) throw new ApiError(409, 'DOCUMENT_FILE_SIZE_MISMATCH', 'Размер файла документа не совпадает с записью версии');
-            await this.insert('document_versions', this.clone(version, { document_id: newId, storage_path: `uploads/${relativeFile}`, file_size: stats.size }), transaction);
+            versionIds.set(version.id,await this.insert('document_versions', this.clone(version, { document_id: newId, storage_path: `uploads/${relativeFile}`, file_size: stats.size }), transaction));
             versionsCopied++;
           }
         }
+        if (names.has('device_document_links')) {
+          const links=await this.select<Row>('SELECT * FROM device_document_links WHERE project_id=:projectId ORDER BY id',{projectId:sourceProjectId},transaction);
+          for(const link of links) {
+            const deviceId=deviceIds.get(Number(link.device_id)), documentId=documentIds.get(Number(link.document_id)), versionId=link.version_id===null?null:versionIds.get(Number(link.version_id));
+            if(deviceId===undefined||documentId===undefined||versionId===undefined)throw new ApiError(409,'PROJECT_COPY_INVALID_LINK','Связь документа не принадлежит исходному проекту');
+            await this.insert('device_document_links',this.clone(link,{project_id:targetId,device_id:deviceId,document_id:documentId,version_id:versionId,created_by:userId,created_at:timestamp,updated_at:timestamp}),transaction);
+          }
+        }
+        if(names.has('project_quality_policies')) {
+          const [policy]=await this.select<{rules_json:string}>('SELECT rules_json FROM project_quality_policies WHERE project_id=:projectId',{projectId:sourceProjectId},transaction);
+          if(policy)await this.database.query('INSERT INTO project_quality_policies(project_id,rules_json,updated_by,updated_at) VALUES(:projectId,:rules,:userId,:timestamp)',{replacements:{projectId:targetId,rules:policy.rules_json,userId,timestamp},transaction});
+          const qualityExclusions=await this.select<{device_id:number;rule_id:string;reason:string}>('SELECT * FROM project_quality_exclusions WHERE project_id=:projectId',{projectId:sourceProjectId},transaction);
+          for(const exclusion of qualityExclusions)await this.database.query('INSERT INTO project_quality_exclusions(project_id,device_id,rule_id,reason,created_by,created_at) VALUES(:projectId,:deviceId,:ruleId,:reason,:userId,:timestamp)',{replacements:{projectId:targetId,deviceId:deviceIds.get(exclusion.device_id),ruleId:exclusion.rule_id,reason:exclusion.reason,userId,timestamp},transaction});
+        }
+        const audit=new DeviceAudit(this.database);
+        for(const id of deviceIds.values())await audit.record(targetId,id,null,'create',{actorId:userId,operationId,source:'project-copy'},transaction);
         await this.database.query('UPDATE signals SET totalCount=COALESCE((SELECT SUM(a.count) FROM device_signals a WHERE a.signalId=signals.id),0) WHERE id IN (SELECT signalId FROM device_signals WHERE project_id=:projectId)', { replacements: { projectId: targetId }, transaction });
         await this.database.query("UPDATE storage_operations SET state='committed',result_project_id=:projectId,updated_at=:timestamp WHERE id=:id", { replacements: { projectId: targetId, id: operationId, timestamp: new Date().toISOString() }, transaction });
         return { projectId: targetId, operationId, devices: devices.length, documents: documents.length, versions: versionsCopied,

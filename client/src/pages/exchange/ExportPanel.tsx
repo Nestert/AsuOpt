@@ -8,15 +8,17 @@ import { QueryError } from '../../workspace/QueryState';
 import { saveDownload } from '../documents/api';
 import { exportsApi } from './exportsApi';
 import './exchange.css';
+import EngineeringFilters from '../devices/EngineeringFilters';
 
 export function exportFilter(filters:DeviceFilters):ExportFilter {
-  const fields=['q','deviceType','dataCategory','systemCode','noSystem','sort','order'];
+  const fields=['q','deviceType','dataCategory','systemCode','noSystem','conditions','facet','hasSignals','hasDocuments','sort','order'];
   return exportFilterSchema.parse(Object.fromEntries(Object.entries(filters).filter(([key])=>fields.includes(key))));
 }
 interface Props {projectId:number;initialFilter?:ExportFilter;initialSelection?:number[];initialMode?:ExportScope['mode'];readonly?:boolean}
 export default function ExportPanel({projectId,initialFilter,initialSelection=[],initialMode='all',readonly=false}:Props){
   const [kind,setKind]=useState<ProjectExportInput['kind']>('devices'),[format,setFormat]=useState<'xlsx'|'pdf'|'docx'>('xlsx');
   const [mode,setMode]=useState(initialMode),[filter,setFilter]=useState<ExportFilter>(()=>initialFilter??exportFilterSchema.parse({}));
+  const [engineeringOpen,setEngineeringOpen]=useState(false);
   const [selected,setSelected]=useState(initialSelection),[search,setSearch]=useState('');
   const [labels,setLabels]=useState<Record<number,string>>({});
   const [columns,setColumns]=useState<SignalExportColumn[]>([...defaultSignalExportColumns]);
@@ -41,18 +43,21 @@ export default function ExportPanel({projectId,initialFilter,initialSelection=[]
   };
   const options=[...new Map<number,{value:number;label:string}>([...(picker.data?.items??[]).map(row=>[row.id,{value:row.id,label:`${row.posDesignation} · ${row.deviceType}`} ] as const),...selected.filter(id=>!picker.data?.items.some(row=>row.id===id)).map(id=>[id,{value:id,label:labels[id]??`ID ${id}`} ] as const)]).values()];
   return <div className="export-panel">
+    {engineeringOpen&&<EngineeringFilters initial={{conditions:filter.conditions??[],hasSignals:filter.hasSignals,hasDocuments:filter.hasDocuments}} onClose={()=>setEngineeringOpen(false)} onApply={values=>{patch(values);setEngineeringOpen(false);}}/>}
     {readonly&&<Alert type="info" showIcon message="Архивный проект доступен для экспорта"/>}
     <Card title="Файл и область экспорта">
       <Form layout="vertical" disabled={busy}>
         <div className="export-form-grid"><Form.Item label="Содержимое"><Select aria-label="Содержимое экспорта" value={kind} onChange={changeKind} options={[{value:'devices',label:'Устройства и параметры'},{value:'signals',label:'Назначения сигналов'},{value:'questionnaire',label:'Опросные листы'}]}/></Form.Item>
           <Form.Item label="Формат"><Select aria-label="Формат экспорта" value={format} onChange={value=>{setFormat(value);setDone(undefined);}} options={(kind==='devices'?['xlsx']:kind==='signals'?['xlsx','pdf']:['pdf','docx']).map(value=>({value,label:value.toUpperCase()}))}/></Form.Item></div>
         <Form.Item label="Область"><Radio.Group aria-label="Область экспорта" value={mode} onChange={event=>{setMode(event.target.value);setDone(undefined);}} options={[{value:'all',label:'Весь проект'},{value:'filter',label:'Результат фильтра'},{value:'selected',label:'Выбранные позиции'}]}/></Form.Item>
+        {mode==='filter'&&filter.facet&&<Tag closable onClose={()=>patch({facet:undefined})}>Группа {filter.facet.field}: {filter.facet.value??'Не заполнено'}</Tag>}
         {mode==='filter'&&<div className="export-form-grid">
           <Form.Item label="Поиск"><Input aria-label="Поиск для экспорта" maxLength={255} value={filter.q??''} onChange={event=>patch({q:event.target.value||undefined})} allowClear/></Form.Item>
           <Form.Item label="Категория"><Select aria-label="Категория для экспорта" allowClear value={filter.dataCategory} onChange={dataCategory=>patch({dataCategory})} options={[{value:'kip',label:'КИП'},{value:'zra',label:'ЗРА'},{value:'unknown',label:'Не определена'}]}/></Form.Item>
           <Form.Item label="Тип устройства"><Input aria-label="Тип для экспорта" maxLength={255} value={filter.deviceType??''} onChange={event=>patch({deviceType:event.target.value||undefined})} allowClear/></Form.Item>
           <Form.Item label="Код системы"><Input aria-label="Система для экспорта" maxLength={255} disabled={busy||filter.noSystem} value={filter.systemCode??''} onChange={event=>patch({systemCode:event.target.value||undefined})} allowClear/></Form.Item>
           <Form.Item label="Без кода системы"><Checkbox checked={filter.noSystem} onChange={event=>patch({noSystem:event.target.checked,systemCode:undefined})}>Без системы</Checkbox></Form.Item>
+          <Form.Item label="Дополнительные условия"><Button disabled={busy} onClick={()=>setEngineeringOpen(true)}>Инженерные фильтры · {(filter.conditions?.length??0)+Number(filter.hasSignals!==undefined)+Number(filter.hasDocuments!==undefined)}</Button></Form.Item>
         </div>}
         {mode==='selected'&&<Form.Item label={`Выбранные позиции (${selected.length})`} help="Поиск показывает первые 50 совпадений. Выбор сохраняется при новом поиске." validateStatus={!selected.length?'warning':undefined}><Select aria-label="Позиции для экспорта" mode="multiple" showSearch filterOption={false} searchValue={search} onSearch={setSearch} value={selected} onChange={ids=>{setSelected(ids);setDone(undefined);}} maxCount={10000} maxTagCount="responsive" options={options} loading={picker.isFetching} notFoundContent={picker.isPending?<Spin size="small"/>:'Устройства не найдены'}/></Form.Item>}
         {kind==='signals'&&<Form.Item label="Столбцы сигналов" validateStatus={!columns.length?'error':undefined} help={!columns.length?'Выберите хотя бы один столбец':undefined}><Checkbox.Group className="export-columns" value={columns} onChange={value=>{setColumns(signalExportColumns.filter(column=>value.includes(column)));setDone(undefined);}} options={signalExportColumns.map(value=>({value,label:signalExportLabels[value]}))}/></Form.Item>}

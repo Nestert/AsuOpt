@@ -9,7 +9,7 @@ import { workspaceApi } from '../../workspace/api';
 import type { DeviceDetail } from '../../workspace/api';
 jest.mock('../../workspace/api', () => ({
   ...jest.requireActual('../../workspace/api'),
-  workspaceApi: { detail: jest.fn(), create: jest.fn(), update: jest.fn(), signals: jest.fn().mockResolvedValue([]) },
+  workspaceApi: { list: jest.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }), detail: jest.fn(), create: jest.fn(), update: jest.fn(), signals: jest.fn().mockResolvedValue([]) },
 }));
 const api = workspaceApi as jest.Mocked<typeof workspaceApi>;
 const detail: DeviceDetail = { device: { id: 101, projectId: 1, posDesignation: '0001', deviceType: 'Датчик', description: 'Давление', dataCategory: 'kip', createdAt: null, updatedAt: '2026-09-30T10:00:00.000Z', signalCounts: { AI: 1, AO: 0, DI: 0, DO: 0 } }, kip: { manufacturer: 'Завод' }, zra: null, signals: [] };

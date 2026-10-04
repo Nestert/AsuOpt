@@ -157,7 +157,7 @@ describe('transactional project v2 writes (file SQLite)', () => {
   it('repeats the full migration chain without changing data', async () => {
     const before = await select('SELECT * FROM device_signals');
     expect(await runVersionedMigrations(database)).toEqual([]);
-    expect(await select('SELECT version FROM schema_migrations ORDER BY version')).toEqual([{ version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }]);
+    expect(await select('SELECT version FROM schema_migrations ORDER BY version')).toEqual([{ version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }]);
     expect(await select('SELECT * FROM device_signals')).toEqual(before);
     await expect(database.query('UPDATE device_signals SET count=-1 WHERE id=13')).rejects.toThrow();
   });

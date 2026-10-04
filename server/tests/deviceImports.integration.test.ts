@@ -56,6 +56,7 @@ describe('durable transactional device imports',()=>{
     await expect(service.apply(1,file.session.id,{previewToken:preview.previewToken,excludeErrorRows:false,requestKey:randomUUID()})).rejects.toMatchObject({code:'IMPORT_ALREADY_SUBMITTED'});
     await expect(service.apply(1,file.session.id,{previewToken:preview.previewToken,excludeErrorRows:true,requestKey:key})).rejects.toMatchObject({code:'JOB_KEY_CONFLICT'});
     const second=await upload();expect((await service.preview(1,second.session.id,config)).counts).toMatchObject({skip:2,create:0,update:0});
+    expect(await select('SELECT operation_id,actor_id,source,action FROM device_audit_events ORDER BY id')).toEqual([{operation_id:first.jobId,actor_id:1,source:'import',action:'importUpdate'},{operation_id:first.jobId,actor_id:1,source:'import',action:'importCreate'}]);
   });
   it('rejects stale snapshots before scheduling and again when queued work commits',async()=>{
     const file=await upload(),preview=await service.preview(1,file.session.id,config);
@@ -77,6 +78,7 @@ describe('durable transactional device imports',()=>{
     await database.query("CREATE TRIGGER fail_ack BEFORE UPDATE ON background_jobs WHEN NEW.kind='device_import' AND NEW.state='completed' BEGIN SELECT RAISE(ABORT,'ack failure'); END");
     const file=await upload(),preview=await service.preview(1,file.session.id,config),result=await apply(file.session.id,preview.previewToken);expect(result.report.job.status).toBe('failed');
     expect(await select('SELECT description FROM device_references WHERE id=101')).toEqual([{description:'Кириллица'}]);expect(await select("SELECT * FROM device_references WHERE posDesignation='0002'")).toEqual([]);
+    expect(await select('SELECT * FROM device_audit_events')).toEqual([]);
   });
   it('recovers an interrupted job from persisted source/preview and resumes without duplicate application',async()=>{
     const file=await upload(),preview=await service.preview(1,file.session.id,config),job=await service.apply(1,file.session.id,{previewToken:preview.previewToken,excludeErrorRows:false,requestKey:randomUUID()});

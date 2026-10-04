@@ -203,3 +203,37 @@ PDF печатает Chromium через Puppeteer; один экземпляр 
 `GET /api/health/live` — публичный 200 `{status:"alive"}`. `GET /api/health/ready` — публичный `{status,checkedAt,checks:[{name,ready,code,details?}]}`: 200 при готовности всех проверок, 503 иначе, с обычным объектом error/requestId. Ответы имеют Cache-Control no-store. Они не раскрывают секреты, пути хранилища и содержимое таблиц.
 
 Готовность проверяет зарегистрированные ревизии миграций, физическую схему/уникальные индексы/триггеры, SQLite/FK/запись, хранилище и файлы версий, запущенный обработчик с обоими видами заданий, Node.js 24, Python/PyMuPDF и печать PDF. Общий результат кэшируется 5 секунд, файлы/PDF-зависимости — 30; одновременные запросы используют один запуск. Остановка не выдаёт прежний ready. Проверка не создаёт инженерные записи и не ставит задания. Подробности — в `docs/deployment.md`.
+
+
+## Инженерные функции (схема 013)
+
+Префикс всех следующих маршрутов — `/api/v2/projects/:projectId`. Маршруты требуют проверенную сессию; ID документа, версии и устройства проверяются в проекте. Запись архива возвращает `409 PROJECT_ARCHIVED`.
+
+### Фильтры и группы
+
+Список устройств и фильтр экспорта принимают один контракт `deviceFilters.ts`: `conditions` (до 20), `hasSignals`, `hasDocuments`, `facet`. В query условия и facet передаются JSON, флаги — `true|false`. В JSON экспорта — массив/объект и boolean. Условие: `{field,operator:"equals"|"contains"|"empty",value?}`; поле выбирается из allowlist, для `empty` value отсутствует. Пустой параметр КИП/ЗРА выбирает только соответствующую категорию. `hasSignals=true` означает назначение с count>0; наличие документа определяется новой связью, не историческим docLink.
+
+`GET /devices/facets?field=cabinet|line|area|plc` — компактные группы `{field,value,count}`. Для выбранной группы `facet={field,value}`; null включает пустые значения. Кабинет/линия берутся из общих полей, участок — из параметров категории, ПЛК — из параметров с fallback на plcType. Список включает `parameters:{kip,zra}` для колонок; карточка — `documentLinkCount`. Некорректный фильтр отклоняется, а не расширяет область экспорта.
+
+### Качество
+
+- `GET /quality?limit=25&offset=0&severity=error|warning&showExcluded=true|false`: проблемы плюс devices, checkedDevices, devicesWithIssues, enabledRules, errors, warnings, exclusions, checkedAt и fingerprint. `total` относится к выбранным проблемам; счётчики — ко всему проекту.
+- `GET /quality/policy`, `PUT /quality/policy`: `{rules,expectedUpdatedAt}`. Правила `required_field`, `fields_equal`, `signals_required`, `category_known`, `documents_required`; категории, типы, важность и включение задаются явно. Конфликт версии — `QUALITY_POLICY_CHANGED`.
+- `PUT /quality/devices/:deviceId/exclusions`: `{ruleId,reason}`; непустая причина обязательна. `DELETE /quality/devices/:deviceId/exclusions/:ruleId`: снять исключение. Оба ответа 204.
+- `POST /quality/runs` с `{}`: 201 `{id,report}`. Сохранённый отчёт не меняется. `GET /quality/runs` — пагинированная история; `GET /quality/runs/:runId` — `{id,report,stale,currentFingerprint}`.
+- `GET /quality/export`: XLSX со всеми проблемами, причинами исключений и областью/версией проверки. Обозначения сохраняются текстом.
+
+### Журнал и обратное применение
+
+`GET /devices/:deviceId/history?limit=20&offset=0` возвращает пагинированные события, включая историю удалённой позиции. Событие содержит actorId проверенной сессии, source, requestId, operationId, action, before/after и createdAt. Значения до/после ограничены инженерными полями, назначениями и ручными исключениями.
+
+`POST /operations/:operationId/inverse/preview` с `{}` возвращает все поля всей массовой операции и previewToken. `POST /operations/:operationId/inverse/apply` с `{previewToken}` восстанавливает их одной транзакцией через канонический writer. Только операция batch поддерживает обратное применение. Последующие изменения затронутых полей, устаревший предпросмотр или повторное восстановление вызывают конфликт. Другие поля, сигналы и ручные исключения сохраняются. Физическое удаление этим API не восстанавливается.
+
+### Документы устройства
+
+- `GET /devices/:deviceId/documents?limit=20&offset=0`: Page связей с documentName, resolvedVersionId/Number, filename и mimeType.
+- `POST /devices/:deviceId/documents`: `{documentId,versionId:null|ID,role,page:null|positiveInteger}`; 201. null следит за последней версией; конкретный ID закрепляет её. Роли: passport/wiring/questionnaire/drawing/instruction/other. Повтор одинаковой связи возвращает существующую запись.
+- `DELETE /devices/:deviceId/documents/:linkId`: удалить только связь; документ сохраняется.
+- `GET /documents/:documentId/devices?limit=20&offset=0`: Page обратных связей.
+
+PDF загружается через прежний авторизованный маршрут версии; клиент получает Blob и освобождает временный URL при закрытии. Страница передаётся PDF-просмотрщику, при невозможности встроенного просмотра доступно скачивание. Исторический kip.docLink сохраняется. Удаление документа удаляет его связи; копирование проекта переназначает ссылки на новые устройства, документы и версии, копирует политику/исключения качества, создаёт новую историю создания. История исходного проекта, сохранённые проверки и сравнения PDF не копируются.

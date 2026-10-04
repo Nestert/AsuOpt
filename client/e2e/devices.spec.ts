@@ -106,11 +106,11 @@ test('expires the session without showing registration or retained device data',
 test('asks before signing out with an unsaved device form', async ({ page }) => {
   await page.goto('/projects/1/devices/1'); await page.getByRole('button', { name: /Редактировать/ }).click();
   await page.getByRole('textbox', { name: 'Описание', exact: true }).fill('Не сохранено');
-  await page.getByRole('button', { name: /Инженер/ }).click(); await page.getByRole('menuitem', { name: /Выйти/ }).click();
+  await page.locator('.workspace-header').getByRole('button', { name: /Инженер/ }).click(); await page.getByRole('menuitem', { name: /Выйти/ }).click();
   await expect(page.getByText('Есть несохранённые изменения')).toBeVisible();
   await page.getByRole('button', { name: 'Остаться', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Описание', exact: true })).toHaveValue('Не сохранено');
-  await page.getByRole('button', { name: /Инженер/ }).click(); await page.getByRole('menuitem', { name: /Выйти/ }).click();
+  await page.locator('.workspace-header').getByRole('button', { name: /Инженер/ }).click(); await page.getByRole('menuitem', { name: /Выйти/ }).click();
   await page.getByRole('button', { name: 'Перейти без сохранения', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'АСУ ТП', exact: true })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();

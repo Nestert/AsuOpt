@@ -11,6 +11,8 @@ import { workspaceError, type WorkspaceError } from '../../workspace/api';
 import { Loading, QueryError } from '../../workspace/QueryState';
 import { documentsApi, newRequestKey, saveDownload, type ComparisonDto, type DocumentDto, type DocumentVersionDto } from './api';
 import ComparisonReport from './ComparisonReport';
+import PdfViewer, { type PdfViewerTarget } from './PdfViewer';
+import DocumentDevices from './DocumentDevices';
 import './documents.css';
 
 type Editor={kind:'create'}|{kind:'edit'|'version';document:DocumentDto};
@@ -27,6 +29,7 @@ export default function DocumentsPage() {
   const projectId=currentProjectId!,documentId=positive(routeDocumentId),archived=currentProject?.status==='archived';
   const client=useQueryClient(),navigate=useNavigate(),{message}=App.useApp();
   const [url,setUrl]=useSearchParams(),q=url.get('q')??'',page=positive(url.get('page'),1000000)??1,versionPage=positive(url.get('versionPage'),1000000)??1,comparisonId=positive(url.get('comparison'));
+  const [viewer,setViewer]=useState<PdfViewerTarget>(), [devicesOpen,setDevicesOpen]=useState(false);
   const [search,setSearch]=useState(q);useEffect(()=>setSearch(q),[q]);
   const change=(changes:Record<string,string|undefined>,resetPage=false)=>{const next=new URLSearchParams(url);if(resetPage)next.delete('page');for(const [key,value]of Object.entries(changes)) {if(value)next.set(key,value);else next.delete(key);}setUrl(next);};
   const selectDocument=(id?:number)=>{const next=new URLSearchParams(url);next.delete('versionPage');next.delete('comparison');void navigate({pathname:`/projects/${projectId}/documents${id===undefined?'':`/${id}`}`,search:next.toString()});};
@@ -87,6 +90,7 @@ export default function DocumentsPage() {
     {title:'Файл и комментарий',key:'file',width:320,render:(_,version)=><div><Typography.Text>{version.filename}</Typography.Text><Typography.Paragraph type="secondary" className="document-description">{version.changeComment||'Без комментария'} · {size(version.fileSize)}</Typography.Paragraph></div>},
     {title:'Загружен',dataIndex:'createdAt',width:165,render:date},
     {title:'Сравнение',key:'comparison',width:220,render:(_,version)=><Space direction="vertical">{statusTag(version.comparisonStatus)}{version.comparisonId&&<Button size="small" aria-label={`Отчёт сравнения версии ${version.versionNumber}`} onClick={()=>change({comparison:String(version.comparisonId)})}>Отчёт сравнения</Button>}</Space>},
+    {title:'Просмотр',key:'preview',width:120,render:(_,version)=>version.filename.toLowerCase().endsWith('.pdf')&&<Button aria-label={`Просмотр PDF версии ${version.versionNumber}`} onClick={()=>setViewer({documentId:documentId!,versionId:version.id,filename:version.filename})}>PDF</Button>},
     {title:'',key:'download',width:70,render:(_,version)=><Button aria-label={`Скачать версию ${version.versionNumber}`} icon={<DownloadOutlined aria-hidden />} loading={downloading===`${documentId}:${version.id}`} disabled={downloading!==undefined||!detail.data} onClick={()=>{if(detail.data)void download(detail.data,version);}} />},
   ];
   const title=editor?.kind==='edit'?'Изменить документ':editor?.kind==='version'?'Загрузить новую версию':'Загрузить документ';
@@ -101,7 +105,9 @@ export default function DocumentsPage() {
     {routeDocumentId&&!documentId&&<Alert showIcon type="error" message="Некорректная ссылка на документ" action={<Button onClick={()=>selectDocument()}>К списку</Button>} />}
     {documentId!==undefined&&(detail.isError?<QueryError error={detail.error} retry={detail.refetch}/>:detail.isPending?<Loading/>:<Card className="document-history" title={<div><Typography.Text strong>{detail.data.name}</Typography.Text><div className="document-history-subtitle">История версий · {detail.data.versionCount}</div></div>} extra={<Button aria-label="Закрыть историю версий" icon={<CloseOutlined aria-hidden />} onClick={()=>selectDocument()}/>}>
       <Typography.Paragraph className="document-description">{detail.data.description||'Без описания'}</Typography.Paragraph>
-      <Space wrap className="document-history-actions"><Button icon={<UploadOutlined aria-hidden />} disabled={archived} onClick={()=>open({kind:'version',document:detail.data})}>Новая версия</Button><Button icon={<EditOutlined aria-hidden />} disabled={archived} onClick={()=>open({kind:'edit',document:detail.data})}>Изменить документ</Button><Button disabled={archived||detail.data.versionCount<2} onClick={()=>{setBaseId(undefined);setTargetId(undefined);compareKey.current=undefined;setCompareOpen(true);}}>Сравнить версии</Button><Popconfirm title="Удалить документ со всеми версиями?" description="Документ, версии и отчёты будут удалены." okText="Удалить" cancelText="Отмена" onConfirm={()=>remove.mutateAsync(detail.data).catch(()=>undefined)}><Button danger disabled={archived} loading={remove.isPending}>Удалить документ</Button></Popconfirm></Space>
+      <Space wrap className="document-history-actions"><Button icon={<UploadOutlined aria-hidden />} disabled={archived} onClick={()=>open({kind:'version',document:detail.data})}>Новая версия</Button><Button icon={<EditOutlined aria-hidden />} disabled={archived} onClick={()=>open({kind:'edit',document:detail.data})}>Изменить документ</Button><Button disabled={archived||detail.data.versionCount<2} onClick={()=>{setBaseId(undefined);setTargetId(undefined);compareKey.current=undefined;setCompareOpen(true);}}>Сравнить версии</Button><Popconfirm title="Удалить документ со всеми версиями?" description={`Документ, версии, отчёты и связи с устройствами (${detail.data.deviceLinkCount ?? 0}) будут удалены.`} okText="Удалить" cancelText="Отмена" onConfirm={()=>remove.mutateAsync(detail.data).catch(()=>undefined)}><Button danger disabled={archived} loading={remove.isPending}>Удалить документ</Button></Popconfirm></Space>
+      <Button className="spaced" onClick={()=>setDevicesOpen(current=>!current)}>Устройства документа · {detail.data.deviceLinkCount??0}</Button>
+      {devicesOpen&&<DocumentDevices key={`${projectId}:${documentId}`} projectId={projectId} documentId={documentId}/>}
       {versions.isError?<QueryError error={versions.error} retry={versions.refetch}/>:<Table rowKey="id" columns={versionColumns} dataSource={versions.data?.items??[]} loading={versions.isPending} scroll={{x:855}} pagination={{current:versionPage,pageSize:10,total:versions.data?.total??0,showSizeChanger:false,showTotal:total=>`Всего версий: ${total}`}} onChange={pagination=>change({versionPage:String(pagination.current??1)})} locale={{emptyText:'У документа пока нет версий'}} />}
     </Card>)}
     <Modal title={title} open={editor!==undefined} onCancel={cancel} maskClosable={false} closable={!save.isPending} footer={<Space><Button disabled={save.isPending} onClick={cancel}>Отмена</Button><Button type="primary" loading={save.isPending} onClick={()=>form.submit()}>Сохранить</Button></Space>}>
@@ -120,6 +126,7 @@ export default function DocumentsPage() {
     <Modal title={discardMode==='navigate'?'Есть несохранённые изменения':'Отменить изменения?'} open={discardMode!==undefined} maskClosable={false} okText={discardMode==='navigate'?'Перейти без сохранения':'Отменить изменения'} cancelText={discardMode==='navigate'?'Остаться':'Продолжить редактирование'} onCancel={()=>{setDiscardMode(undefined);if(discardMode==='navigate'&&blocker.state==='blocked')blocker.reset();}} onOk={()=>{setDiscardMode(undefined);if(discardMode==='comparison')setCompareOpen(false);else close();if(discardMode==='navigate'){setCompareOpen(false);if(blocker.state==='blocked')blocker.proceed();}}}>
       <Typography.Paragraph>{discardMode==='navigate'?'Потерять изменения документа и перейти?':'Введённые данные и выбранный файл будут потеряны.'}</Typography.Paragraph>
     </Modal>
+    {viewer&&<PdfViewer projectId={projectId} target={viewer} onClose={()=>setViewer(undefined)}/>}
     <Modal title={reportTitle} open={comparisonId!==undefined&&documentId!==undefined} onCancel={()=>change({comparison:undefined})} width={1000} footer={report.data&&['DONE','PARTIAL','UNAVAILABLE'].includes(report.data.status)?<Button icon={<DownloadOutlined aria-hidden />} loading={downloading==='report'} disabled={downloading!==undefined} onClick={()=>{void downloadReport();}}>Скачать .txt</Button>:null}>
       {report.isError?<QueryError error={report.error} retry={report.refetch}/>:report.isPending?<Loading/>:<><ComparisonReport key={report.data.id} report={report.data}/>{active(report.data.status)&&report.data.job&&<Typography.Paragraph aria-live="polite">{jobText(report.data)} · {report.data.job.completed} из {report.data.job.total||'—'}</Typography.Paragraph>}</>}
     </Modal>

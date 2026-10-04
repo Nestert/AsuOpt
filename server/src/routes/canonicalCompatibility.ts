@@ -30,6 +30,7 @@ function projectId(req: Request): number {
 const run = (action: (_req: Request, _res: Response) => Promise<void>): RequestHandler => (req, res, next) => { action(req, res).catch(next); };
 const full = (detail: DeviceDetail) => ({ reference: detail.device, kip: detail.kip, zra: detail.zra, dataType: detail.device.dataCategory });
 const legacyDevice = (device: DeviceDetail['device']) => ({ ...device, deviceDesignation: device.posDesignation, parentId: device.parentDeviceReferenceId });
+const actor = (req: Request) => ({ actorId: req.user!.id, requestId: req.requestId, source: 'legacy-api' });
 const version = (body: unknown) => parse(z.object({ expectedUpdatedAt: z.string().nullable() }), body).expectedUpdatedAt;
 
 /** After migration these URLs use DeviceReference IDs, including /devices. They
@@ -107,7 +108,7 @@ export function createCanonicalCompatibility(database: Sequelize, family: Family
       const input = batch(req);
       if (!req.body.previewToken) throw new ApiError(409, 'BATCH_PREVIEW_REQUIRED', 'Сначала проверьте изменения через /batch/preview');
       const parsed = parse(batchApplySchema, { ...input, previewToken: req.body.previewToken });
-      res.json(await writer.applyBatch(projectId(req), parsed, parsed.previewToken));
+      res.json(await writer.applyBatch(projectId(req), parsed, parsed.previewToken, actor(req)));
     }));
     router.get('/:id', run(async (req, res) => {
       const detail = await reader.detail(projectId(req), parse(numericId, req.params.id)) as DeviceDetail;
@@ -123,7 +124,7 @@ export function createCanonicalCompatibility(database: Sequelize, family: Family
         if (fields.parentId !== undefined) { fields.parentDeviceReferenceId = fields.parentId; delete fields.parentId; }
       }
       const input = parse(createDeviceSchema, { device: { ...fields, dataCategory: body.dataType ?? fields.dataCategory ?? 'unknown' }, ...(body.kip ? { kip: body.kip } : {}), ...(body.zra ? { zra: body.zra } : {}) });
-      const detail = await writer.create(project, input) as DeviceDetail;
+      const detail = await writer.create(project, input, actor(req)) as DeviceDetail;
       res.status(201).json(family === 'references' ? full(detail) : legacyDevice(detail.device));
     }));
     router.put('/:id', run(async (req, res) => {
@@ -133,11 +134,11 @@ export function createCanonicalCompatibility(database: Sequelize, family: Family
         if (device.parentId !== undefined) { device.parentDeviceReferenceId = device.parentId; delete device.parentId; }
       }
       const input = parse(updateDeviceSchema, { expectedUpdatedAt, clearPreviousParameters, device, ...(kip === undefined ? {} : { kip }), ...(zra === undefined ? {} : { zra }) });
-      const detail = await writer.update(projectId(req), parse(numericId, req.params.id), input) as DeviceDetail;
+      const detail = await writer.update(projectId(req), parse(numericId, req.params.id), input, actor(req)) as DeviceDetail;
       res.json(family === 'references' ? { message: 'Устройство обновлено', device: detail.device } : legacyDevice(detail.device));
     }));
     router.delete('/:id', run(async (req, res) => {
-      await writer.remove(projectId(req), parse(numericId, req.params.id), version(req.body)); res.json({ message: 'Устройство удалено' });
+      await writer.remove(projectId(req), parse(numericId, req.params.id), version(req.body), actor(req)); res.json({ message: 'Устройство удалено' });
     }));
   }
   if (family === 'kip' || family === 'zra') {
@@ -157,7 +158,7 @@ export function createCanonicalCompatibility(database: Sequelize, family: Family
       const { project, rows } = await records(req, parse(numericId, req.params.id));
       const { expectedUpdatedAt, ...patch } = parse(object, req.body); delete patch.projectId;
       const parameters = parse(family === 'kip' ? kipPatchSchema : zraPatchSchema, patch);
-      const detail = await writer.update(project, rows[0].deviceReferenceId, parse(updateDeviceSchema, { expectedUpdatedAt, device: {}, [family]: parameters }));
+      const detail = await writer.update(project, rows[0].deviceReferenceId, parse(updateDeviceSchema, { expectedUpdatedAt, device: {}, [family]: parameters }), actor(req));
       res.json({ message: 'Параметры обновлены', [family]: detail[family] });
     }));
   }
@@ -167,11 +168,11 @@ export function createCanonicalCompatibility(database: Sequelize, family: Family
     router.get('/device/:deviceId', run(async (req, res) => { res.json(assignments(await reader.detail(projectId(req), parse(numericId, req.params.deviceId)) as DeviceDetail)); }));
     router.post('/assign', run(async (req, res) => {
       const input = parse(z.object({ deviceId: numericId, signalId: numericId, count: z.number().int().min(0).max(1000000) }), req.body);
-      const detail = await writer.assignSignal(projectId(req), input.deviceId, input.signalId, input.count) as DeviceDetail;
+      const detail = await writer.assignSignal(projectId(req), input.deviceId, input.signalId, input.count, actor(req)) as DeviceDetail;
       res.json(assignments(detail).find((item) => item.signalId === input.signalId));
     }));
     router.delete('/device/:deviceId/signal/:signalId', run(async (req, res) => {
-      await writer.unassignSignal(projectId(req), parse(numericId, req.params.deviceId), parse(numericId, req.params.signalId)); res.json({ message: 'Назначение удалено' });
+      await writer.unassignSignal(projectId(req), parse(numericId, req.params.deviceId), parse(numericId, req.params.signalId), actor(req)); res.json({ message: 'Назначение удалено' });
     }));
     const catalog = new CanonicalSignalCatalog(database);
     const catalogOptions = z.object({

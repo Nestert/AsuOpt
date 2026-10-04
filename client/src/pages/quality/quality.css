@@ -1,0 +1,12 @@
+.quality-page { display: flex; flex-direction: column; gap: 18px; }
+.quality-heading, .quality-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.quality-toolbar { margin-bottom: 16px; }
+.quality-toolbar > .ant-select { width: 250px; }
+.quality-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.quality-metrics .metric { font-size: 28px; }
+.quality-rule { margin: 16px 0; padding: 14px; border: 1px solid #e6eaf0; border-radius: 8px; }
+.quality-rule-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.quality-rule-fields label { display: flex; flex-direction: column; gap: 6px; }
+.quality-rule-fields .ant-select { width: 100%; }
+@media (max-width: 1200px) { .quality-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 800px) { .quality-page { padding: 16px; } .quality-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .quality-rule-fields { grid-template-columns: 1fr; } }

@@ -4,9 +4,13 @@ import { migrations } from '../migrations/runner';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 export interface ReadinessCheck { name:string; ready:boolean; code:string; details?:Record<string,unknown> }
 const required:Record<string,string[]>={
+  device_document_links:['project_id','device_id','document_id','version_id','role','page'],
+  device_audit_events:['operation_id','project_id','device_id','actor_id','source','before_json','after_json'],
+  project_quality_policies:['project_id','rules_json','updated_at'],project_quality_exclusions:['project_id','device_id','rule_id','reason'],
+  project_quality_runs:['id','project_id','fingerprint','report_json','created_at'],
   projects:['id','name','code','status','description','settings','created_by','created_at','updated_at'],users:['id','username','email','password','role','is_active','created_at','updated_at'],
   device_references:['id','project_id','posDesignation','dataCategory','systemCode','parentDeviceReferenceId'],
-  devices:['id','project_id'],device_identity_map:['legacyDeviceId','deviceReferenceId'],kips:['deviceReferenceId'],zras:['deviceReferenceId'],
+  devices:['id','project_id'],device_identity_map:['legacyDeviceId','deviceReferenceId'],kips:['deviceReferenceId','unitArea','plc'],zras:['deviceReferenceId','unitArea','plc'],
   signals:['id','type','name','category','description','totalCount'],device_signals:['deviceReferenceId','signalId','count','project_id'],device_signal_overrides:['deviceReferenceId','signalId'],
   device_type_signals:['project_id'],signal_generation_profiles:['project_id'],
   documents:['id','project_id','name','description','created_by','created_at','updated_at','search_text'],document_versions:['id','document_id','version_number','filename','storage_path','mime_type','file_size','change_comment','uploaded_by','created_at','sha256'],
@@ -26,7 +30,7 @@ export async function canonicalSchemaCheck(database:Sequelize):Promise<Readiness
     const indices:Record<string,Record<string,string[]>>={device_references:{idx_device_references_proj_pos:['project_id','posDesignation'],idx_device_references_id_project:['id','project_id']},device_signals:{idx_device_signals_reference_signal:['deviceReferenceId','signalId']},kips:{idx_kips_device_reference:['deviceReferenceId']},zras:{idx_zras_device_reference:['deviceReferenceId']}};
     for(const [table,names]of Object.entries(indices)){const actual=await database.query<{name:string;unique:number}>(`PRAGMA index_list(${quoteIdentifier(table)})`,{type:QueryTypes.SELECT});for(const [name,fields]of Object.entries(names)){if(!actual.some(index=>index.name===name&&index.unique===1))return check(false,'SCHEMA_INDEX_MISSING',{name});const columns=await database.query<{name:string}>(`PRAGMA index_info(${quoteIdentifier(name)})`,{type:QueryTypes.SELECT});if(JSON.stringify(columns.map(column=>column.name))!==JSON.stringify(fields))return check(false,'SCHEMA_INDEX_MISMATCH',{name});}}
     const triggers=new Set((await database.query<{name:string}>("SELECT name FROM sqlite_master WHERE type='trigger'",{type:QueryTypes.SELECT})).map(row=>row.name));
-    for(const name of ['legacy_device_insert_disabled','canonical_assignment_required_insert','canonical_assignment_required_update'])if(!triggers.has(name))return check(false,'SCHEMA_TRIGGER_MISSING',{name});
+    for(const name of ['legacy_device_insert_disabled','canonical_assignment_required_insert','canonical_assignment_required_update','device_document_version_insert','device_document_version_update'])if(!triggers.has(name))return check(false,'SCHEMA_TRIGGER_MISSING',{name});
     const integrity=await database.query<Record<string,string>>('PRAGMA quick_check',{type:QueryTypes.SELECT});if(integrity.length!==1||Object.values(integrity[0])[0]!=='ok')return check(false,'SQLITE_INTEGRITY_FAILED');
     if((await database.query('PRAGMA foreign_key_check',{type:QueryTypes.SELECT})).length)return check(false,'SQLITE_FOREIGN_KEYS_FAILED');
     const [enabled]=await database.query<{foreign_keys:number}>('PRAGMA foreign_keys',{type:QueryTypes.SELECT});if(enabled.foreign_keys!==1)return check(false,'SQLITE_FOREIGN_KEYS_DISABLED');

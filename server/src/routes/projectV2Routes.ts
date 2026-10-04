@@ -16,9 +16,13 @@ import { authenticateToken } from '../middleware/auth';
 import { ProjectDeviceReader } from '../services/ProjectDeviceReader';
 import { ProjectDeviceWriter } from '../services/ProjectDeviceWriter';
 import { assignSignalSchema, autoAssignSchema, batchApplySchema, batchPreviewSchema, createDeviceSchema, deleteDeviceSchema, numericId, updateDeviceSchema, signalListOptionsSchema } from '../contracts/devices';
+import { deviceFacetFieldSchema, deviceFilterSchema, queryFacetSchema, queryBooleanSchema, queryConditionsSchema, validSystemFilter } from '../contracts/deviceFilters';
+import { createDeviceDocumentRouter } from './deviceDocumentRoutes';
+import { createDeviceAuditRouter } from './deviceAuditRoutes';
+import { createQualityRouter } from './qualityRoutes';
 
 const idSchema = numericId;
-const listSchema = z.object({
+const listSchema = deviceFilterSchema.extend({
   limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),
   sort: z.enum(['posDesignation', 'deviceType', 'description', 'systemCode', 'updatedAt']).default('posDesignation'),
@@ -28,7 +32,8 @@ const listSchema = z.object({
   dataCategory: z.enum(['kip', 'zra', 'unknown']).optional(),
   systemCode: z.string().max(255).optional(),
   noSystem: z.enum(['true', 'false']).optional().transform((value) => value === 'true'),
-}).strict().refine((value) => !(value.noSystem && value.systemCode !== undefined), {
+  facet: queryFacetSchema, conditions: queryConditionsSchema, hasSignals: queryBooleanSchema, hasDocuments: queryBooleanSchema,
+}).strict().refine(validSystemFilter, {
   message: 'Выберите систему или фильтр «Без системы»', path: ['systemCode'],
 });
 
@@ -52,6 +57,9 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   const projects = new ProjectMetadataService(database);
   const comparisons = documentComparisons(database, storageRoot);
   router.use(authenticateToken);
+  router.use(createQualityRouter(database));
+  router.use(createDeviceAuditRouter(database));
+  router.use(createDeviceDocumentRouter(database));
   router.use(createProjectRemovalRouter(database, storageRoot));
   router.use(createExportV2Router(database));
   router.use(createImportV2Router(database));
@@ -72,30 +80,31 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   router.put('/:projectId', async (req, res, next) => { try { const { projectId } = validated(projectParamsSchema, req.params); res.json(await projects.update(projectId, validated(updateProjectSchema, req.body))); } catch (error) { next(error); } });
   router.post('/:projectId/copy', projectCopyHandler(database, storageRoot));
   router.post('/from-template/:projectId', projectCopyHandler(database, storageRoot, false, true));
-  function mutation<T>(params: z.ZodType, body: z.ZodType<T>, action: (_ids: Record<string, number>, _body: T) => Promise<unknown>, status = 200) {
+  function mutation<T>(params: z.ZodType, body: z.ZodType<T>, action: (_ids: Record<string, number>, _body: T, _req: Request) => Promise<unknown>, status = 200) {
     return async (req: Request, res: Response, next: NextFunction) => {
       try {
         const ids = parse(params, req.params, req, res);
         if (!ids) return;
         const input = parse(body, req.body, req, res);
         if (!input) return;
-        const result = await action(ids.value as Record<string, number>, input.value);
+        const result = await action(ids.value as Record<string, number>, input.value, req);
         if (status === 204) res.status(204).end();
         else res.status(status).json(result);
       } catch (error) { next(error); }
     };
   }
+  const actor = (req: Request) => ({ actorId: req.user!.id, requestId: req.requestId, source: 'api' });
   const projectParams = z.object({ projectId: numericId });
   const deviceParams = projectParams.extend({ deviceId: numericId });
   const signalParams = deviceParams.extend({ signalId: numericId });
-  router.post('/:projectId/devices', mutation(projectParams, createDeviceSchema, (ids, body) => writer.create(ids.projectId, body), 201));
-  router.put('/:projectId/devices/:deviceId', mutation(deviceParams, updateDeviceSchema, (ids, body) => writer.update(ids.projectId, ids.deviceId, body)));
-  router.delete('/:projectId/devices/:deviceId', mutation(deviceParams, deleteDeviceSchema, (ids, body) => writer.remove(ids.projectId, ids.deviceId, body.expectedUpdatedAt), 204));
-  router.put('/:projectId/devices/:deviceId/signals/:signalId', mutation(signalParams, assignSignalSchema, (ids, body) => writer.assignSignal(ids.projectId, ids.deviceId, ids.signalId, body.count)));
-  router.delete('/:projectId/devices/:deviceId/signals/:signalId', mutation(signalParams, z.object({}).strict().default({}), (ids) => writer.unassignSignal(ids.projectId, ids.deviceId, ids.signalId), 204));
+  router.post('/:projectId/devices', mutation(projectParams, createDeviceSchema, (ids, body, req) => writer.create(ids.projectId, body, actor(req)), 201));
+  router.put('/:projectId/devices/:deviceId', mutation(deviceParams, updateDeviceSchema, (ids, body, req) => writer.update(ids.projectId, ids.deviceId, body, actor(req))));
+  router.delete('/:projectId/devices/:deviceId', mutation(deviceParams, deleteDeviceSchema, (ids, body, req) => writer.remove(ids.projectId, ids.deviceId, body.expectedUpdatedAt, actor(req)), 204));
+  router.put('/:projectId/devices/:deviceId/signals/:signalId', mutation(signalParams, assignSignalSchema, (ids, body, req) => writer.assignSignal(ids.projectId, ids.deviceId, ids.signalId, body.count, actor(req))));
+  router.delete('/:projectId/devices/:deviceId/signals/:signalId', mutation(signalParams, z.object({}).strict().default({}), (ids, _body, req) => writer.unassignSignal(ids.projectId, ids.deviceId, ids.signalId, actor(req)), 204));
   router.post('/:projectId/devices/batch/preview', mutation(projectParams, batchPreviewSchema, (ids, body) => writer.previewBatch(ids.projectId, body)));
-  router.post('/:projectId/devices/batch/apply', mutation(projectParams, batchApplySchema, (ids, body) => writer.applyBatch(ids.projectId, body, body.previewToken)));
-  router.post('/:projectId/signals/auto-assign', mutation(projectParams, autoAssignSchema, (ids, body) => writer.autoAssign(ids.projectId, body)));
+  router.post('/:projectId/devices/batch/apply', mutation(projectParams, batchApplySchema, (ids, body, req) => writer.applyBatch(ids.projectId, body, body.previewToken, actor(req))));
+  router.post('/:projectId/signals/auto-assign', mutation(projectParams, autoAssignSchema, (ids, body, req) => writer.autoAssign(ids.projectId, body, actor(req))));
   router.get('/:projectId/devices', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const project = parse(idSchema, req.params.projectId, req, res);
@@ -109,6 +118,12 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
     try {
       const project = parse(idSchema, req.params.projectId, req, res);
       if (project) res.json(await reader.groups(project.value));
+    } catch (error) { next(error); }
+  });
+  router.get('/:projectId/devices/facets', async (req, res, next) => {
+    try {
+      const projectId = validated(numericId, req.params.projectId), { field } = validated(z.object({ field: deviceFacetFieldSchema }).strict(), req.query);
+      res.json(await reader.facets(projectId, field));
     } catch (error) { next(error); }
   });
   router.get('/:projectId/devices/:deviceId', async (req: Request, res: Response, next: NextFunction) => {

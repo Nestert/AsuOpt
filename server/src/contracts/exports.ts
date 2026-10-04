@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { dataCategory, numericId } from './devices';
+import { numericId } from './devices';
+import { deviceFilterSchema, validSystemFilter } from './deviceFilters';
 
-export const exportFilterSchema=z.object({
-  q:z.string().trim().max(255).optional(),deviceType:z.string().max(255).optional(),dataCategory:dataCategory.optional(),systemCode:z.string().max(255).optional(),noSystem:z.boolean().default(false),
+export const exportFilterSchema=deviceFilterSchema.extend({
   sort:z.enum(['posDesignation','deviceType','description','systemCode','createdAt','updatedAt']).default('posDesignation'),order:z.enum(['ASC','DESC']).default('ASC'),
-}).strict().refine(value=>!(value.noSystem&&value.systemCode!==undefined),'Выберите систему или «Без системы»');
+}).strict().refine(validSystemFilter,'Выберите систему или «Без системы»');
 export const exportScopeSchema=z.discriminatedUnion('mode',[
   z.object({mode:z.literal('all')}).strict(),
   z.object({mode:z.literal('filter'),filter:exportFilterSchema}).strict(),
