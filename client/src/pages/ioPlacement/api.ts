@@ -37,5 +37,5 @@ export const ioPlacementApi={
   summary:async(project:number,signal?:AbortSignal)=>(await apiClient.get<IoSummary>(path(project)+'/summary',{signal})).data,
   audit:async(project:number,params:IoListInput&{entityKind?:string;entityId?:string},signal?:AbortSignal)=>(await apiClient.get<Page<IoAuditDto>>(path(project)+'/audit',{params,signal})).data,
   download:async(project:number,body:IoExportInput,signal?:AbortSignal)=>{try{const response=await apiClient.post<Blob>(path(project)+'/export',body,{responseType:'blob',signal});const disposition=String(response.headers['content-disposition']??'');return{blob:response.data,filename:/filename="([A-Za-z0-9_.-]+)"/.exec(disposition)?.[1]??`io-${project}.xlsx`};}catch(error){const response=(error as {response?:{data:unknown}}).response;if(response?.data instanceof Blob){try{response.data=JSON.parse(await response.data.text());}catch{}}throw error;}},
-  exportPreview:async(project:number,body:IoExportInput)=>(await apiClient.post<IoExportPreview>(path(project)+'/export/preview',body)).data,
+  exportPreview:async(project:number,body:IoExportInput,signal?:AbortSignal)=>(await apiClient.post<IoExportPreview>(path(project)+'/export/preview',body,{signal})).data,
 };

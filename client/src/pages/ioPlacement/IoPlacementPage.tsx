@@ -13,6 +13,7 @@ import { IoCapacity } from './IoCapacity';
 import { IoAudit } from './IoAudit';
 import { StructurePanel } from './StructurePanel';
 import { DefinitionPanel } from './DefinitionPanel';
+import { IoExportPanel } from './IoExportPanel';
 import { useIoGuard } from './useIoGuard';
 import './ioPlacement.css';
 const types = ['AI', 'AO', 'DI', 'DO'];
@@ -49,7 +50,7 @@ export default function IoPlacementPage() {
   };
   const close = () => guard.leave(() => { void navigate('/projects/' + project + '/io' + (url.size ? '?' + url.toString() : '')); });
   return <div className="page io-page"><div className="page-title"><Typography.Title level={3}>Размещение I/O</Typography.Title><Typography.Text type="secondary">Структура оборудования, физические подключения и проверяемый резерв</Typography.Text></div>
-    <Space wrap><Link to={'/projects/' + project + '/signal-instances'}>Отдельные сигналы</Link><Button aria-label="Скачать распределение XLSX" loading={guard.busy && !!downloadController.current} disabled={guard.busy || guard.dirty} onClick={() => { void download(); }}>Распределение XLSX · весь проект</Button>{downloadController.current && <Button onClick={() => downloadController.current?.abort()}>Отменить скачивание</Button>}</Space>
+    <Space wrap><Link to={'/projects/' + project + '/signal-instances'}>Отдельные сигналы</Link><Button aria-label="Скачать распределение XLSX" loading={guard.busy && !!downloadController.current} disabled={guard.busy || guard.dirty} onClick={() => { void download(); }}>Распределение XLSX · весь проект</Button><Button disabled={guard.busy || guard.dirty} onClick={() => patch({ ioExport: '1' }, false)}>Настроить экспорт распределения</Button>{downloadController.current && <Button onClick={() => downloadController.current?.abort()}>Отменить скачивание</Button>}</Space>
     {readonly && <Alert type="info" showIcon message="Архивный проект доступен только для чтения." />}{downloadError && <Alert type="error" showIcon message={downloadError} />}{done && <Alert type="success" showIcon message={'Файл подготовлен: ' + done} />}
     <Tabs destroyInactiveTabPane activeKey={tab} onChange={tab => patch({ tab, page: undefined })} items={[
       { key: 'channels', label: 'Каналы', children: <div className="io-workspace"><Card><PlacementTree project={project} selected={selected} onSelect={select} /></Card><Card>
@@ -62,6 +63,7 @@ export default function IoPlacementPage() {
         ]} />}
       </Card></div> }, { key: 'structure', label: 'Оборудование', children: <StructurePanel project={project} readonly={readonly} url={url} patch={patch} guard={guard} /> }, { key: 'catalog', label: 'Каталог модулей', children: <DefinitionPanel project={project} readonly={readonly} url={url} patch={patch} guard={guard} /> }, { key: 'capacity', label: 'Потребность и резерв', children: <IoCapacity project={project} /> }, { key: 'audit', label: 'История размещения', children: <IoAudit project={project} page={page} changePage={page => patch({ page: String(page) }, false)} /> },
     ]} />
+    {url.get('ioExport') === '1' && <IoExportPanel key={project} project={project} url={url} patch={patch} guard={guard} close={() => patch({ ioExport: undefined }, false)} />}
     {channelId && <ChannelCard key={channelId} project={project} id={channelId} instanceId={validId(url.get('instanceId'))} readonly={readonly} guard={guard} close={close} />}
   </div>;
 }
