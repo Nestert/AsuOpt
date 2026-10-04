@@ -59,8 +59,10 @@ export class CanonicalSignalCatalog {
     return this.database.transaction({ type: Transaction.TYPES.IMMEDIATE }, async (transaction) => {
       await this.ensureReady(transaction);
       if (id !== undefined) {
-        const existing = await this.database.query('SELECT id FROM signals WHERE id=:id', { replacements: { id }, type: QueryTypes.SELECT, transaction });
+        const existing = await this.database.query<{id:number;type:string}>('SELECT id,type FROM signals WHERE id=:id', { replacements: { id }, type: QueryTypes.SELECT, transaction });
         if (!existing.length) throw new ApiError(404, 'SIGNAL_NOT_FOUND', 'Сигнал не найден');
+        const detailedTable=(await this.database.query("SELECT name FROM sqlite_master WHERE type='table' AND name='signal_instances'",{type:QueryTypes.SELECT,transaction})).length>0;
+        if(input.type!==undefined&&input.type!==existing[0].type&&detailedTable&&(await this.database.query('SELECT id FROM signal_instances WHERE signal_id=:id LIMIT 1',{replacements:{id},type:QueryTypes.SELECT,transaction})).length)throw new ApiError(409,'SIGNAL_TYPE_HAS_INSTANCES','Тип нельзя изменить, пока существуют отдельные экземпляры сигнала');
       }
       const columns = await this.columns(transaction);
       const values: Record<string, unknown> = { ...input };

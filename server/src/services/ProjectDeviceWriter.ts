@@ -226,12 +226,23 @@ export class ProjectDeviceWriter {
     });
   }
 
+  private async detailedSignalCount(projectId:number,deviceId:number,signalId:number,transaction:Transaction):Promise<number>{
+    if(!(await this.select("SELECT name FROM sqlite_master WHERE type='table' AND name='signal_instances'",{},transaction)).length)return 0;
+    const [row]=await this.select<{total:number}>('SELECT COUNT(*) total FROM signal_instances WHERE project_id=:projectId AND device_id=:deviceId AND signal_id=:signalId',{projectId,deviceId,signalId},transaction);return row.total;
+  }
+  /** Instance metadata and canonical assignment changes share the existing writer/audit transaction. */
+  async writeSignalDetails<T>(projectId:number,deviceId:number,transaction:Transaction,actor:AuditActor,action:string,change:(_stamp:string)=>Promise<T>):Promise<T>{
+    await this.ensureWritable(projectId,transaction);const device=await this.device(projectId,deviceId,transaction),before=await this.audit.capture(projectId,deviceId,transaction),stamp=this.timestamp(device);
+    const result=await change(stamp);await this.patch('device_references','id=:deviceId AND project_id=:projectId',{deviceId,projectId},{updatedAt:stamp},transaction);await this.audit.record(projectId,deviceId,before,action,auditContext({...actor,source:actor.source??'signal-detail'}),transaction);return result;
+  }
+
   async assignSignal(projectId: number, deviceId: number, signalId: number, count: number, actor: AuditActor = {}) {
     await this.write(projectId, async (transaction) => {
       const device = await this.device(projectId, deviceId, transaction);
       const context=auditContext(actor), before=await this.audit.capture(projectId,deviceId,transaction);
       const [signal] = await this.select('SELECT id FROM signals WHERE id=:signalId', { signalId }, transaction);
       if (!signal) throw new ApiError(404, 'SIGNAL_NOT_FOUND', 'Сигнал не найден в общем справочнике');
+      const detailed=await this.detailedSignalCount(projectId,deviceId,signalId,transaction);if(count<detailed)throw new ApiError(409,'SIGNAL_DETAIL_COUNT_CONFLICT','Количество меньше числа детализированных экземпляров. Сначала верните лишние экземпляры в количественный учёт',undefined,{count:[`Детализировано: ${detailed}`]});
       const timestamp = this.timestamp(device);
       await this.query('DELETE FROM device_signal_overrides WHERE deviceReferenceId=:deviceId AND signalId=:signalId', { deviceId, signalId }, transaction);
       await this.query(`INSERT INTO device_signals(deviceReferenceId,signalId,count,project_id,source,createdAt,updatedAt)
@@ -251,6 +262,7 @@ export class ProjectDeviceWriter {
       const context=auditContext(actor), before=await this.audit.capture(projectId,deviceId,transaction);
       const rows = await this.select('SELECT id FROM device_signals WHERE deviceReferenceId=:deviceId AND signalId=:signalId AND project_id=:projectId', { deviceId, signalId, projectId }, transaction);
       if (!rows.length) throw new ApiError(404, 'ASSIGNMENT_NOT_FOUND', 'Назначение сигнала не найдено');
+      if(await this.detailedSignalCount(projectId,deviceId,signalId,transaction))throw new ApiError(409,'SIGNAL_INSTANCES_PRESENT','Сначала верните экземпляры в количественный учёт; снятие назначения не должно потерять детализацию');
       await this.query('INSERT OR IGNORE INTO device_signal_overrides(deviceReferenceId,signalId) VALUES(:deviceId,:signalId)', { deviceId, signalId }, transaction);
       await this.query('DELETE FROM device_signals WHERE deviceReferenceId=:deviceId AND signalId=:signalId AND project_id=:projectId', { deviceId, signalId, projectId }, transaction);
       await this.patch('device_references', 'id=:deviceId', { deviceId }, { updatedAt: this.timestamp(device) }, transaction);

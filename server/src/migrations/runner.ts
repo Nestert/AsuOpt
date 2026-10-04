@@ -8,12 +8,13 @@ import { documentStorage } from './010_document_storage';
 import { deviceImports } from './011_device_imports';
 import { maintenanceOperations } from './012_maintenance_operations';
 import { engineeringFoundation } from './013_engineering_foundation';
+import { signalInstances } from './017_signal_instances';
 import { jobCenter } from './016_job_center';
 import { importHistory } from './015_import_history';
 import { typicalDevices } from './014_typical_devices';
 import { VersionedMigration } from './types';
 
-export const migrations: VersionedMigration[] = [canonicalDeviceIdentity, canonicalDeviceWrites, projectStorage, backgroundJobs, documentStorage, deviceImports, maintenanceOperations, engineeringFoundation, typicalDevices, importHistory, jobCenter];
+export const migrations: VersionedMigration[] = [canonicalDeviceIdentity, canonicalDeviceWrites, projectStorage, backgroundJobs, documentStorage, deviceImports, maintenanceOperations, engineeringFoundation, typicalDevices, importHistory, jobCenter, signalInstances];
 
 /** Dedicated offline connection only. Never run against an app-owned connection. */
 export async function runVersionedMigrations(

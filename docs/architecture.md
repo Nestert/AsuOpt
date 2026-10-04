@@ -24,7 +24,7 @@ Python worker с PyMuPDF извлекает текст PDF по страница
 
 ## Запуск и выпуск
 
-Node.js 24 закреплён в `.nvmrc`, package engines и CI. При запуске сервер открывает существующую базу, проверяет миграции 006–016 и не выполняет sync/миграции. `/api/health/live` проверяет процесс; `/api/health/ready` — схему, запись SQLite, файлы, очередь, Python, Chromium и шрифт. SIGTERM прекращает ready, ждёт запросы/задание и закрывает SQLite.
+Node.js 24 закреплён в `.nvmrc`, package engines и CI. При запуске сервер открывает существующую базу, проверяет миграции 006–017 и не выполняет sync/миграции. `/api/health/live` проверяет процесс; `/api/health/ready` — схему, запись SQLite, файлы, очередь, Python, Chromium и шрифт. SIGTERM прекращает ready, ждёт запросы/задание и закрывает SQLite.
 
 Пакет содержит отдельные client/server, compiled worker, шрифт, OpenAPI JSON и manifest SHA-256. Runtime-данные, секреты и node_modules исключены. Подробнее: [API](api.md), [база](database.md), [резервное копирование](backup-and-migrations.md), [выпуск](deployment.md), [разработка](development_workflow.md).
 

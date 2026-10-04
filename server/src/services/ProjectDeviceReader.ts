@@ -1,3 +1,5 @@
+import type { SignalInstanceDto } from '../contracts/signalInstances';
+import { signalInstanceProjection } from './signalInstanceSql';
 import { QueryTypes, Sequelize, Transaction } from 'sequelize';
 import { ApiError } from '../errors/ApiError';
 import { DeviceDTO, SignalCounts } from '../contracts/devices';
@@ -116,8 +118,10 @@ export class ProjectDeviceReader {
       const kips=await this.database.query<Record<string,unknown>>(`SELECT p.* FROM kips p JOIN device_references r ON r.id=p.deviceReferenceId WHERE ${where}`,{replacements,transaction,type:QueryTypes.SELECT});
       const zras=await this.database.query<Record<string,unknown>>(`SELECT p.* FROM zras p JOIN device_references r ON r.id=p.deviceReferenceId WHERE ${where}`,{replacements,transaction,type:QueryTypes.SELECT});
       const assignments=await this.database.query<ExportAssignment>(`SELECT a.id,a.deviceReferenceId AS deviceId,a.signalId,a.count,s.type,s.name,s.category,s.connectionType,s.voltage,s.description FROM device_signals a JOIN device_references r ON r.id=a.deviceReferenceId AND r.project_id=a.project_id JOIN signals s ON s.id=a.signalId WHERE ${where} ORDER BY r.${filter.sort} ${filter.order},r.id ASC,s.type,s.name,a.id`,{replacements,transaction,type:QueryTypes.SELECT});
+      const detailedTable=(await this.database.query("SELECT name FROM sqlite_master WHERE type='table' AND name='signal_instances'",{transaction,type:QueryTypes.SELECT})).length>0;
+      const signalInstances=detailedTable?await this.database.query<SignalInstanceDto>(`SELECT ${signalInstanceProjection} FROM signal_instances i JOIN device_references r ON r.id=i.device_id AND r.project_id=i.project_id JOIN signals s ON s.id=i.signal_id WHERE ${where} ORDER BY r.${filter.sort} ${filter.order},r.id,i.created_at,i.id`,{replacements,transaction,type:QueryTypes.SELECT}):[];
       const kipById=new Map(kips.map(row=>[Number(row.deviceReferenceId),row])),zraById=new Map(zras.map(row=>[Number(row.deviceReferenceId),row]));
-      return{project,scope,signalCounts:total,assignments,devices:rows.map(row=>{const {exportParentDesignation,...device}=row;return{device:this.dto(device as DeviceRow,counts.get(row.id)??emptyCounts()) as unknown as DeviceDTO,parentDesignation:exportParentDesignation as string|null,kip:kipById.get(row.id)??null,zra:zraById.get(row.id)??null};})};
+      return{project,scope,signalCounts:total,assignments,signalInstances,devices:rows.map(row=>{const {exportParentDesignation,...device}=row;return{device:this.dto(device as DeviceRow,counts.get(row.id)??emptyCounts()) as unknown as DeviceDTO,parentDesignation:exportParentDesignation as string|null,kip:kipById.get(row.id)??null,zra:zraById.get(row.id)??null};})};
     };
     return externalTransaction ? read(externalTransaction) : this.database.transaction(read);
   }

@@ -27,7 +27,7 @@ export type SignalUndetailInput=z.infer<typeof signalUndetailSchema>;
 export interface SignalDetailBalance {total:number;detailed:number;undetailed:number}
 /** Instances describe the canonical count, and never add to it. */
 export function signalDetailBalance(total:number,detailed:number):SignalDetailBalance{
-  if(!Number.isSafeInteger(total)||total<0||total>1000000||!Number.isSafeInteger(detailed)||detailed<0||detailed>total)throw new RangeError('Детализация не соответствует каноническому количеству');
+  if(!Number.isSafeInteger(total)||total<0||!Number.isSafeInteger(detailed)||detailed<0||detailed>total)throw new RangeError('Детализация не соответствует каноническому количеству');
   return{total,detailed,undetailed:total-detailed};
 }
 export interface SignalInstanceDto extends SignalInstanceMetadata {

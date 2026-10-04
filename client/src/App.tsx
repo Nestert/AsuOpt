@@ -10,6 +10,7 @@ import { ProjectProvider, useProject } from './contexts/ProjectContext';
 import Login from './components/Login';
 import Register from './components/Register';
 const DocumentsPage = lazy(() => import('./pages/documents/DocumentsPage'));
+const SignalInstancesPage = lazy(() => import('./pages/signalInstances/SignalInstancesPage'));
 const SignalsPage = lazy(() => import('./pages/signals/SignalsPage'));
 const ProjectsPage = lazy(() => import('./pages/projects/ProjectsPage'));
 const SettingsPage = lazy(() => import('./pages/projects/ProjectsPage').then((module) => ({ default: module.SettingsPage })));
@@ -24,7 +25,7 @@ import { workspaceApi } from './workspace/api';
 import { Loading, NoData, QueryError } from './workspace/QueryState';
 const DevicesPage = lazy(() => import('./pages/devices/DevicesPage'));
 import './App.css';
-const titles: Record<string, string> = { overview: 'Обзор', devices: 'Устройства', signals: 'Сигналы', documents: 'Документы', quality: 'Качество проекта', typical: 'Типовые решения', exchange: 'Импорт и экспорт', jobs: 'Центр заданий', settings: 'Настройки', admin: 'Обслуживание базы' };
+const titles: Record<string, string> = { overview: 'Обзор', devices: 'Устройства', signals: 'Сигналы', 'signal-instances': 'Отдельные сигналы', documents: 'Документы', quality: 'Качество проекта', typical: 'Типовые решения', exchange: 'Импорт и экспорт', jobs: 'Центр заданий', settings: 'Настройки', admin: 'Обслуживание базы' };
 function ProjectEntry() {
   const query = useQuery({ queryKey: ['projects'], queryFn: ({ signal }) => workspaceApi.projects(signal) });
   if (query.isPending) return <Loading />;
@@ -41,7 +42,7 @@ function WorkspaceShell() {
   const location = useLocation(); const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const section = location.pathname.split('/')[3] || 'devices';
-  const entries = [{ key: 'overview', icon: <DashboardOutlined /> }, { key: 'devices', icon: <TableOutlined /> }, { key: 'signals', icon: <ThunderboltOutlined /> }, { key: 'documents', icon: <FileTextOutlined /> }, { key: 'quality', icon: <SettingOutlined /> }, { key: 'typical', icon: <DatabaseOutlined /> }, { key: 'exchange', icon: <ImportOutlined /> }, { key: 'jobs', icon: <ImportOutlined /> }, { key: 'settings', icon: <SettingOutlined /> }, ...(user?.role === 'admin' ? [{ key: 'admin', icon: <DatabaseOutlined /> }] : [])];
+  const entries = [{ key: 'overview', icon: <DashboardOutlined /> }, { key: 'devices', icon: <TableOutlined /> }, { key: 'signals', icon: <ThunderboltOutlined /> }, { key: 'signal-instances', icon: <ThunderboltOutlined /> }, { key: 'documents', icon: <FileTextOutlined /> }, { key: 'quality', icon: <SettingOutlined /> }, { key: 'typical', icon: <DatabaseOutlined /> }, { key: 'exchange', icon: <ImportOutlined /> }, { key: 'jobs', icon: <ImportOutlined /> }, { key: 'settings', icon: <SettingOutlined /> }, ...(user?.role === 'admin' ? [{ key: 'admin', icon: <DatabaseOutlined /> }] : [])];
   return <Layout className="workspace-shell">
     <Layout.Sider theme="light" width={206} collapsedWidth={64} collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} className="workspace-nav">
       <div className="brand" title="АСУ-Оптимизация"><span className="brand-mark">АО</span>{!collapsed && <span>АСУ-Оптимизация<small>Рабочее место инженера</small></span>}</div>
@@ -69,7 +70,7 @@ function LogoutPage() {
   return <Loading />;
 }
 function ProjectRoot() { return <ProjectProvider><WorkspaceShell /></ProjectProvider>; }
-const routes = [{ path: '/logout', element: <LogoutPage /> }, { path: '/', element: <ProjectEntry /> }, { path: '/projects', element: <ProjectsPage /> }, { path: '/projects/:projectId', element: <ProjectRoot />, children: [{ index: true, element: <Navigate to="devices" replace /> }, { path: 'devices/:deviceId?', element: <DevicesPage /> }, { path: 'overview', element: <Overview /> }, { path: 'quality', element: <QualityPage /> }, { path: 'typical/:templateId?', element: <TypicalPage /> }, { path: 'signals', element: <SignalsPage /> }, { path: 'documents/:documentId?', element: <DocumentsPage /> }, { path: 'exchange', element: <ExchangePage /> }, { path: 'exchange/import/:sessionId', element: <ExchangePage /> }, { path: 'jobs/:jobId?', element: <JobsPage /> }, { path: 'settings', element: <SettingsPage /> }, { path: 'admin', element: <AdminPage /> }] }, { path: '*', element: <Navigate to="/" replace /> }];
+const routes = [{ path: '/logout', element: <LogoutPage /> }, { path: '/', element: <ProjectEntry /> }, { path: '/projects', element: <ProjectsPage /> }, { path: '/projects/:projectId', element: <ProjectRoot />, children: [{ index: true, element: <Navigate to="devices" replace /> }, { path: 'devices/:deviceId?', element: <DevicesPage /> }, { path: 'overview', element: <Overview /> }, { path: 'quality', element: <QualityPage /> }, { path: 'typical/:templateId?', element: <TypicalPage /> }, { path: 'signals', element: <SignalsPage /> }, { path: 'signal-instances/:instanceId?', element: <SignalInstancesPage /> }, { path: 'documents/:documentId?', element: <DocumentsPage /> }, { path: 'exchange', element: <ExchangePage /> }, { path: 'exchange/import/:sessionId', element: <ExchangePage /> }, { path: 'jobs/:jobId?', element: <JobsPage /> }, { path: 'settings', element: <SettingsPage /> }, { path: 'admin', element: <AdminPage /> }] }, { path: '*', element: <Navigate to="/" replace /> }];
 let browserRouter: ReturnType<typeof createBrowserRouter> | undefined;
 function getBrowserRouter() { browserRouter ??= createBrowserRouter(routes); return browserRouter; }
 function AuthorizedWorkspace() {

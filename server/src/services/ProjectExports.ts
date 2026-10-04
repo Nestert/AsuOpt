@@ -1,3 +1,4 @@
+import { signalNatureLabels, signalReviewLabels } from '../contracts/signalInstances';
 import ExcelJS from 'exceljs';
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, TableCell, WidthType, Footer, PageNumber } from 'docx';
 import { Sequelize } from 'sequelize';
@@ -55,6 +56,11 @@ export class ProjectExports {
         sheet(wb,'Устройства',['ID',...common.map(field=>deviceLabels[field]),'Обозначение родителя',...types],snapshot.devices.map(row=>{const device=row.device as unknown as Record<string,unknown>;return[row.device.id,...common.map(field=>field==='dataCategory'?display(field,device[field]):device[field]??null),row.parentDesignation,...types.map(type=>row.device.signalCounts[type])];}));
         for(const category of ['kip','zra'] as const){const fields=Object.keys(category==='kip'?kipShape:zraShape),labels=category==='kip'?kipLabels:zraLabels;sheet(wb,category==='kip'?'КИП':'ЗРА',['ID','Обозначение',...fields.map(field=>labels[field])],snapshot.devices.filter(row=>row.device.dataCategory===category).map(row=>[row.device.id,row.device.posDesignation,...fields.map(field=>row[category]?.[field]??null)]));}
       }else{const columns=parsed.columns;sheet(wb,'Назначения сигналов',columns.map(column=>signalExportLabels[column]),snapshot.assignments.map(row=>columns.map(column=>signalValue(byDevice.get(row.deviceId)!,row,column))));}
+      if(parsed.kind==='signals'){
+        const detailCounts=new Map<string,number>();for(const instance of snapshot.signalInstances){const key=instance.deviceId+':'+instance.signalId;detailCounts.set(key,(detailCounts.get(key)??0)+1);}
+        sheet(wb,'Экземпляры сигналов',['ID экземпляра','ID устройства','Обозначение','ID определения','Определение','Тип','Инженерное имя','Назначение','Природа','Интерфейс','Единица','Исходный диапазон','Нижняя граница','Верхняя граница','ПЛК','Проверка','Проверил (ID)','Дата проверки'],snapshot.signalInstances.map(row=>[row.id,row.deviceId,row.designation,row.signalId,row.definitionName,row.ioType,row.name,row.purpose,signalNatureLabels[row.nature],row.electricalInterface,row.measureUnit,row.rangeText,row.rangeMin,row.rangeMax,row.plc,signalReviewLabels[row.review],row.reviewedBy,row.reviewedAt]));
+        sheet(wb,'Остаток детализации',['ID устройства','Обозначение','ID определения','Определение','Тип','Каноническое количество','Описано экземпляров','Без детализации'],snapshot.assignments.map(row=>{const detailed=detailCounts.get(row.deviceId+':'+row.signalId)??0;return[row.deviceId,byDevice.get(row.deviceId)!.device.posDesignation,row.signalId,row.name,row.type,row.count,detailed,row.count-detailed];}));
+      }
       sheet(wb,'Сводка',['Тип сигнала','Количество'],summaryRows(snapshot));sheet(wb,'Область экспорта',['Поле','Значение'],[['Проект',snapshot.project.name],['Код проекта',snapshot.project.code],['Устройств',snapshot.devices.length],['Назначений сигналов',snapshot.assignments.length],['Область',snapshot.scope.mode==='all'?'Весь проект':snapshot.scope.mode==='filter'?'Результат фильтра':'Выбранные позиции'],['Настройки области',JSON.stringify(snapshot.scope)],['Сформировано',new Date().toISOString()]]);
       return{buffer:Buffer.from(await wb.xlsx.writeBuffer()),filename:stem+'.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
     }

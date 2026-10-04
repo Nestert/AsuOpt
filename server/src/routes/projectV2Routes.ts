@@ -4,6 +4,7 @@ import { ProjectMetadataService } from '../services/ProjectMetadataService';
 import { documentComparisons } from '../services/DocumentComparisons';
 import { createExportV2Router } from './exportV2Routes';
 import { createImportV2Router } from './importV2Routes';
+import { createSignalInstanceRouter } from './signalInstanceRoutes';
 import { createJobCenterRouter } from './jobCenterRoutes';
 import { createDocumentV2Router } from './documentV2Routes';
 import { createProjectSchema, updateProjectSchema, projectListSchema, projectParamsSchema } from '../contracts/projects';
@@ -77,6 +78,7 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
     try { const ids=validated(comparisonParams,req.params); res.json(await comparisons.get(ids.projectId,ids.documentId,ids.comparisonId)); } catch(error) { next(error); }
   });
   router.use(createJobCenterRouter(database));
+  router.use(createSignalInstanceRouter(database));
   router.get('/', async (req, res, next) => { try { res.json(await projects.list(validated(projectListSchema, req.query))); } catch (error) { next(error); } });
   router.post('/', async (req, res, next) => { try { res.status(201).json(await projects.create(validated(createProjectSchema, req.body), req.user!.id)); } catch (error) { next(error); } });
   router.get('/:projectId', async (req, res, next) => { try { const { projectId } = validated(projectParamsSchema, req.params); res.json(await projects.detail(projectId)); } catch (error) { next(error); } });

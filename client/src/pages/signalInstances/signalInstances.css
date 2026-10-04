@@ -1,0 +1,8 @@
+.signal-balance-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.signal-balance-grid strong { font-size: 22px; }
+.signal-instance-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin-top: 16px; }
+.signal-instance-filters { margin-bottom: 16px; }
+.signal-instance-filters .ant-input-search { width: 280px; }
+.signal-instance-filters .ant-select { min-width: 170px; }
+@media (max-width: 1024px) { .signal-balance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 768px) { .signal-instance-fields { grid-template-columns: 1fr; } .signal-instance-filters .ant-input-search { width: 230px; } }

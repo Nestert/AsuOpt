@@ -3,7 +3,7 @@ import os from 'os';
 import path from 'path';
 import { QueryTypes } from 'sequelize';
 import { engineeringFixture } from './fixtures/engineering';
-import { runVersionedMigrations } from '../src/migrations/runner';
+import { migrations, runVersionedMigrations } from '../src/migrations/runner';
 
 test('016 preserves legacy jobs, import links, custom objects and requester uncertainty during offline rebuild',async()=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'asuopt-job-migration-'));
@@ -15,7 +15,7 @@ test('016 preserves legacy jobs, import links, custom objects and requester unce
     await database.query('CREATE INDEX legacy_stage_index ON background_jobs(stage)');
     await database.query("CREATE TRIGGER legacy_stage_guard BEFORE UPDATE ON background_jobs WHEN NEW.stage='reject' BEGIN SELECT RAISE(ABORT,'legacy guard'); END");
     const original=await select('SELECT * FROM background_jobs'),session=await select('SELECT * FROM import_sessions');
-    expect(await runVersionedMigrations(database)).toEqual([16]);
+    expect(await runVersionedMigrations(database,migrations.filter(migration=>migration.version<=16))).toEqual([16]);
     expect(await select('SELECT * FROM background_jobs')).toEqual(original.map(row=>({...row,created_by:null,parent_job_id:null})));
     expect(await select('SELECT * FROM import_sessions')).toEqual(session);
     expect(await select("SELECT name FROM sqlite_master WHERE name IN ('legacy_stage_index','legacy_stage_guard') ORDER BY name")).toEqual([{name:'legacy_stage_guard'},{name:'legacy_stage_index'}]);
@@ -25,7 +25,7 @@ test('016 preserves legacy jobs, import links, custom objects and requester unce
     await expect(database.query("INSERT INTO job_notifications(project_id,job_id,user_id,created_at) VALUES(2,'old-job',2,'now')")).rejects.toThrow();
     expect(await select('PRAGMA foreign_key_check')).toEqual([]);
     expect(await select('PRAGMA integrity_check')).toEqual([{integrity_check:'ok'}]);
-    expect(await runVersionedMigrations(database)).toEqual([]);
+    expect(await runVersionedMigrations(database,migrations.filter(migration=>migration.version<=16))).toEqual([]);
     await database.query("DELETE FROM import_sessions WHERE id='old-session'");
     await database.query("DELETE FROM background_jobs WHERE id='old-job'");
     expect(await select('SELECT * FROM job_notifications')).toEqual([]);
