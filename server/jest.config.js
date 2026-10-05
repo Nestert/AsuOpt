@@ -8,7 +8,7 @@ module.exports = {
     '^.+\\.js$': ['babel-jest', { plugins: ['@babel/plugin-transform-modules-commonjs'] }],
   },
   // Puppeteer 25 publishes ESM; production Node 24 supports it natively.
-  // Jest 29 needs only these browser dependencies converted for its sandbox.
+  // Jest needs only these browser dependencies converted for its sandbox.
   transformIgnorePatterns: ['/node_modules/(?!(puppeteer|puppeteer-core|@puppeteer/browsers|chromium-bidi)/)'],
   collectCoverageFrom: [
     'src/**/*.ts',

@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ### Server (Node.js/Express/TypeScript)
 ```bash
 cd server
-npm run dev          # Start with nodemon (watches src/)
+npm run dev          # Start with Node 24 watch + ts-node
 npm run build        # Compile TypeScript to dist/
 npm start            # Run compiled dist/server.js
 npm test             # Run Jest tests
