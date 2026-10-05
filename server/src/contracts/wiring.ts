@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { numericId, type Page } from './devices';
 import { exportScopeSchema } from './exports';
+import type { ExportScope } from './exports';
 import type { SignalNature } from './signalInstances';
 
 const uuid = z.string().uuid().overwrite(value => value.toLowerCase());
@@ -121,6 +122,11 @@ export interface WiringInstanceGraph {
   circuits: WiringCircuitGraph[]; paths: WiringSignalPath[];
   status: 'unclassified' | 'not_required' | 'unassigned' | 'no_wiring' | 'incomplete' | 'matches' | 'mismatch';
   explanation: string[]; fingerprint: string;
+}
+export interface WiringExportPreview {
+  project: { id: number; name: string; code: string }; scope: ExportScope; devices: number;
+  cables: number; cores: number; strips: number; points: number; connections: number; circuits: number;
+  incompleteConnections: number; sharedConnections: number; equipmentScope: 'project' | 'related';
 }
 
 export const wiringEntityLabels: Record<WiringEntityKind, string> = { cable: 'Кабель', core: 'Проводник кабеля', strip: 'Клеммник', point: 'Точка подключения', connection: 'Соединение', circuit: 'Цепь' };
