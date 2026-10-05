@@ -3,7 +3,7 @@ import { projectFixture } from './projects';
 import { kipShape, zraShape, signalDefinitionShape } from '../../src/contracts/devices';
 import { migrations, runVersionedMigrations } from '../../src/migrations/runner';
 
-export async function engineeringFixture(file: string, throughVersion = 18) {
+export async function engineeringFixture(file: string, throughVersion = migrations.at(-1)!.version) {
   const database = await projectFixture(file);
   for (const [table, shape] of Object.entries({ kips: kipShape, zras: zraShape, signals: signalDefinitionShape })) {
     const columns = new Set((await database.query<{ name: string }>(`PRAGMA table_info(${table})`, { type: QueryTypes.SELECT })).map(row => row.name));
