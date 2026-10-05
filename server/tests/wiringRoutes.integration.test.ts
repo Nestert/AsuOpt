@@ -9,6 +9,7 @@ import { engineeringFixture } from './fixtures/engineering';
 import { createProjectV2Router } from '../src/routes/projectV2Routes';
 import { attachRequestContext } from '../src/middleware/requestContext';
 import { errorHandler } from '../src/middleware/errorHandler';
+import { SignalInstances } from '../src/services/SignalInstances';
 
 jest.mock('../src/middleware/auth', () => ({ authenticateToken: (req: express.Request, res: express.Response, next: express.NextFunction) => { if (req.headers.authorization === 'Bearer engineer') { req.user = { id: 1, role: 'user', username: 'engineer', email: 'engineer@test' }; next(); } else res.status(401).end(); } }));
 describe('authenticated canonical wiring API', () => {
@@ -55,5 +56,15 @@ describe('authenticated canonical wiring API', () => {
     await database.query("UPDATE projects SET status='archived' WHERE id=1");
     const failed = await request(app).post(prefix + '/cables').set('Authorization', auth).send(cableInput()).expect(409); expect(failed.body.error.code).toBe('PROJECT_ARCHIVED');
     await request(app).get(prefix + '/cables').set('Authorization', auth).expect(200);
+  });
+  test('graph API is authenticated and project scoped; an empty graph remains explicitly empty', async () => {
+    const created = await request(app).post(prefix + '/circuits').set('Authorization', auth).send({ requestKey: randomUUID(), content: { label: '001-Сигнал', kind: 'signal', description: null, instanceIds: [], connectionIds: [] } }).expect(201), url = prefix + '/circuits/' + created.body.id + '/graph';
+    await request(app).get(url).expect(401);
+    expect((await request(app).get(url).set('Authorization', auth).expect(200)).body).toMatchObject({ projectId: 1, circuit: { id: created.body.id }, connections: [], points: [], topology: { components: [], branches: [], missingEnds: [] } });
+    await request(app).get(url + '?projectId=2').set('Authorization', auth).expect(400);
+    await request(app).get('/api/v2/projects/2/wiring/circuits/' + created.body.id + '/graph').set('Authorization', auth).expect(404);
+    const signals = new SignalInstances(database), input = { deviceId: 101, signalId: 11, count: 1, nature: 'unclassified' as const }, preview = await signals.preview(1, input), detailed = await signals.detail(1, { ...input, previewToken: preview.previewToken, requestKey: randomUUID() }, 1);
+    const result = await request(app).get(prefix + '/instances/' + detailed.instanceIds[0] + '/graph').set('Authorization', auth).expect(200); expect(result.body).toMatchObject({ status: 'unclassified', assignedChannelId: null, circuits: [], paths: [], fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    await request(app).get('/api/v2/projects/2/wiring/instances/' + detailed.instanceIds[0] + '/graph').set('Authorization', auth).expect(404);
   });
 });

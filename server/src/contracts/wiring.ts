@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { numericId, type Page } from './devices';
 import { exportScopeSchema } from './exports';
+import type { SignalNature } from './signalInstances';
 
 const uuid = z.string().uuid().overwrite(value => value.toLowerCase());
 const name = z.string().trim().min(1).max(255);
@@ -95,7 +96,7 @@ export interface CableDto extends WiringStamp, CableContent { cores: number; con
 export interface CableCoreDto extends WiringStamp, CableCoreContent { cableId: string; cableLabel: string; connectionId: string | null }
 export interface TerminalStripDto extends WiringStamp, TerminalStripContent { points: number; cabinetName: string | null }
 export type WiringPointDto = WiringStamp & WiringPointContent & { ownerLabel: string | null; connectionEnds: number };
-export type WireConnectionDto = WiringStamp & WireConnectionContent & { from: WiringPointDto | null; to: WiringPointDto | null; cableId: string | null; cableLabel: string | null; coreLabel: string | null; circuits: number };
+export type WireConnectionDto = WiringStamp & WireConnectionContent & { fromPointId: string | null; toPointId: string | null; sharing: ConductorSharing; description: string | null; from: WiringPointDto | null; to: WiringPointDto | null; cableId: string | null; cableLabel: string | null; coreLabel: string | null; circuits: number };
 export interface WiringCircuitDto extends WiringStamp, WiringCircuitContent { incompleteConnections: number }
 export type CablePage = Page<CableDto>;
 export type CableCorePage = Page<CableCoreDto>;
@@ -104,6 +105,23 @@ export type WiringPointPage = Page<WiringPointDto>;
 export type WireConnectionPage = Page<WireConnectionDto>;
 export type WiringCircuitPage = Page<WiringCircuitDto>;
 export interface WiringDeletePreview { entityKind: WiringEntityKind; entityId: string; expectedUpdatedAt: string; previewToken: string; affected: Record<WiringEntityKind, number>; affectedCircuitIds: string[]; allowed: boolean; explanation: string[] }
+
+export interface WiringMissingEnd { connectionId: string; side: 'from' | 'to' }
+export interface WiringComponent { pointIds: string[]; connectionIds: string[]; missingEnds: WiringMissingEnd[]; cyclic: boolean }
+export interface WiringTopology { components: WiringComponent[]; branches: { pointId: string; degree: number }[]; missingEnds: WiringMissingEnd[] }
+export interface WiringCircuitGraph { projectId: number; circuit: WiringCircuitDto; points: WiringPointDto[]; connections: WireConnectionDto[]; topology: WiringTopology }
+export interface WiringSignalPath {
+  circuitId: string; fromPointId: string; toPointId: string; channelId: string;
+  /** One actual shortest undirected path, not an electrical routing calculation. */
+  pointIds: string[]; connectionIds: string[];
+}
+export interface WiringInstanceGraph {
+  projectId: number; instanceId: string; deviceId: number; nature: SignalNature;
+  assignedChannelId: string | null; assignedUpdatedAt: string | null;
+  circuits: WiringCircuitGraph[]; paths: WiringSignalPath[];
+  status: 'unclassified' | 'not_required' | 'unassigned' | 'no_wiring' | 'incomplete' | 'matches' | 'mismatch';
+  explanation: string[]; fingerprint: string;
+}
 
 export const wiringEntityLabels: Record<WiringEntityKind, string> = { cable: 'Кабель', core: 'Проводник кабеля', strip: 'Клеммник', point: 'Точка подключения', connection: 'Соединение', circuit: 'Цепь' };
 export const conductorKindLabels = { core: 'Жила', screen: 'Экран', drain: 'Дренажный проводник' } as const;
