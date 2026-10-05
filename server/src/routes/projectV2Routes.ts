@@ -1,4 +1,5 @@
 import { createIoPlacementRouter } from './ioPlacementRoutes';
+import { createWiringRouter } from './wiringRoutes';
 import { defaultStorageRoot, projectCopyHandler } from './projectCopyHandler';
 import { createProjectRemovalRouter } from './maintenanceRoutes';
 import { ProjectMetadataService } from '../services/ProjectMetadataService';
@@ -81,6 +82,7 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   router.use(createJobCenterRouter(database));
   router.use(createSignalInstanceRouter(database));
   router.use(createIoPlacementRouter(database));
+  router.use(createWiringRouter(database));
   router.get('/', async (req, res, next) => { try { res.json(await projects.list(validated(projectListSchema, req.query))); } catch (error) { next(error); } });
   router.post('/', async (req, res, next) => { try { res.status(201).json(await projects.create(validated(createProjectSchema, req.body), req.user!.id)); } catch (error) { next(error); } });
   router.get('/:projectId', async (req, res, next) => { try { const { projectId } = validated(projectParamsSchema, req.params); res.json(await projects.detail(projectId)); } catch (error) { next(error); } });
