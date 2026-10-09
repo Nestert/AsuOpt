@@ -1,4 +1,5 @@
 import { releaseDeviceChannels } from './IoPlacementGuards';
+import { guardDeviceWiring } from './WiringGuards';
 import { createHash } from 'crypto';
 import { QueryTypes, Sequelize, Transaction, UniqueConstraintError } from 'sequelize';
 import { ApiError } from '../errors/ApiError';
@@ -211,6 +212,7 @@ export class ProjectDeviceWriter {
       const row = await this.device(projectId, deviceId, transaction);
       const context=auditContext(actor), before=await this.audit.capture(projectId,deviceId,transaction);
       this.ensureVersion(row, expectedUpdatedAt);
+      await guardDeviceWiring(this.database,projectId,deviceId,transaction);
       const signals = await this.select<{ signalId: number }>('SELECT signalId FROM device_signals WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);
       await releaseDeviceChannels(this.database,projectId,deviceId,transaction);
       await this.query('DELETE FROM device_signals WHERE deviceReferenceId=:deviceId', { deviceId }, transaction);

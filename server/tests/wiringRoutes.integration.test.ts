@@ -67,4 +67,14 @@ describe('authenticated canonical wiring API', () => {
     const result = await request(app).get(prefix + '/instances/' + detailed.instanceIds[0] + '/graph').set('Authorization', auth).expect(200); expect(result.body).toMatchObject({ status: 'unclassified', assignedChannelId: null, circuits: [], paths: [], fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/) });
     await request(app).get('/api/v2/projects/2/wiring/instances/' + detailed.instanceIds[0] + '/graph').set('Authorization', auth).expect(404);
   });
+  test('canonical device removal reports the wiring dependency as 409 and preserves archive/isolation precedence', async () => {
+    await request(app).post(prefix + '/points').set('Authorization', auth).send({ requestKey: randomUUID(), content: { kind: 'device', deviceId: 101, label: '01', description: null } }).expect(201);
+    const device = await request(app).get('/api/v2/projects/1/devices/101').set('Authorization', auth).expect(200), before = await database.query('SELECT * FROM device_signals ORDER BY id', { type: QueryTypes.SELECT });
+    const failed = await request(app).delete('/api/v2/projects/1/devices/101').set('Authorization', auth).send({ expectedUpdatedAt: device.body.device.updatedAt }).expect(409);
+    expect(failed.body.error).toMatchObject({ code: 'DEVICE_WIRING_IN_USE', requestId: expect.any(String) }); expect(failed.body.error.message).toContain('контакты');
+    await request(app).delete('/api/v2/projects/2/devices/101').set('Authorization', auth).send({ expectedUpdatedAt: device.body.device.updatedAt }).expect(404);
+    await database.query("UPDATE projects SET status='archived' WHERE id=1");
+    const archived = await request(app).delete('/api/v2/projects/1/devices/101').set('Authorization', auth).send({ expectedUpdatedAt: device.body.device.updatedAt }).expect(409); expect(archived.body.error.code).toBe('PROJECT_ARCHIVED');
+    expect(await database.query('SELECT * FROM device_signals ORDER BY id', { type: QueryTypes.SELECT })).toEqual(before);
+  });
 });
