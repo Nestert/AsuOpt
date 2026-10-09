@@ -1,4 +1,5 @@
 import { copyIoPlacement } from './IoPlacementCopy';
+import { copyWiring } from './WiringCopy';
 import fs from 'fs/promises';
 import { constants } from 'fs';
 import path from 'path';
@@ -99,7 +100,7 @@ export class ProjectCopyService {
           const instanceId=randomUUID();instanceIds.set(String(row.id),instanceId);
           await this.insert('signal_instances',{...row,id:instanceId,project_id:targetId,device_id:deviceId,review:'unchecked',reviewed_by:null,reviewed_at:null,created_by:userId,created_at:timestamp,updated_at:timestamp},transaction);
         }
-        if(names.has('io_assignments'))await copyIoPlacement(this.database,sourceProjectId,targetId,instanceIds,userId,timestamp,transaction);
+        const ioIds=names.has('io_assignments')?await copyIoPlacement(this.database,sourceProjectId,targetId,instanceIds,userId,timestamp,transaction):new Map<string,Map<string,string>>();
         for (const table of ['device_type_signals','signal_generation_profiles']) if (names.has(table)) {
           const rows = await this.select<Row>(`SELECT * FROM ${table} WHERE project_id=:projectId`, { projectId: sourceProjectId }, transaction);
           for (const row of rows) await this.insert(table, this.clone(row, { project_id: targetId }), transaction);
@@ -167,6 +168,7 @@ export class ProjectCopyService {
           const qualityExclusions=await this.select<{device_id:number;rule_id:string;reason:string}>('SELECT * FROM project_quality_exclusions WHERE project_id=:projectId',{projectId:sourceProjectId},transaction);
           for(const exclusion of qualityExclusions)await this.database.query('INSERT INTO project_quality_exclusions(project_id,device_id,rule_id,reason,created_by,created_at) VALUES(:projectId,:deviceId,:ruleId,:reason,:userId,:timestamp)',{replacements:{projectId:targetId,deviceId:deviceIds.get(exclusion.device_id),ruleId:exclusion.rule_id,reason:exclusion.reason,userId,timestamp},transaction});
         }
+        if(names.has('wire_cables'))await copyWiring(this.database,sourceProjectId,targetId,{devices:deviceIds,instances:instanceIds,io:ioIds},userId,timestamp,transaction);
         const audit=new DeviceAudit(this.database);
         for(const id of deviceIds.values())await audit.record(targetId,id,null,'create',{actorId:userId,operationId,source:'project-copy'},transaction);
         await this.database.query('UPDATE signals SET totalCount=COALESCE((SELECT SUM(a.count) FROM device_signals a WHERE a.signalId=signals.id),0) WHERE id IN (SELECT signalId FROM device_signals WHERE project_id=:projectId)', { replacements: { projectId: targetId }, transaction });
