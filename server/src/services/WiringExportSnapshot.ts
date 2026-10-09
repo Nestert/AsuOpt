@@ -30,6 +30,10 @@ export class WiringExportSnapshot {
     const points = await records('point', [connections.length ? 'EXISTS(SELECT 1 FROM wire_connections c WHERE c.project_id=t.project_id AND c.id IN (:connectionIds) AND (c.from_point_id=t.id OR c.to_point_id=t.id))' : '0', deviceIds.length ? 't.device_id IN (:deviceIds)' : '0'].join(' OR '));
     values.pointIds = ids(points);
     const strips = await records('strip', points.length ? 'EXISTS(SELECT 1 FROM wire_points p WHERE p.project_id=t.project_id AND p.strip_id=t.id AND p.id IN (:pointIds))' : '0');
+    if (circuits.length) {
+      const [links] = await this.db.select<{ connections: number; instances: number }>('SELECT (SELECT COUNT(*) FROM wire_circuit_connections WHERE project_id=:projectId AND circuit_id IN (:circuitIds)) connections,(SELECT COUNT(*) FROM wire_circuit_instances WHERE project_id=:projectId AND circuit_id IN (:circuitIds)) instances', values, transaction);
+      if (links.connections > 50000 || links.instances > 50000) throw new ApiError(422, 'WIRING_EXPORT_TOO_LARGE', 'Более 50000 связей соединений или экземпляров с цепями. Уточните область экспорта');
+    }
     const memberships = circuits.length ? await this.db.select<{ circuit_id: string; connection_id: string }>('SELECT circuit_id,connection_id FROM wire_circuit_connections WHERE project_id=:projectId AND circuit_id IN (:circuitIds) ORDER BY circuit_id,connection_id', values, transaction) : [];
     const instances = circuits.length ? await this.db.select<{ circuitId: string; id: string; deviceId: number; designation: string; name: string | null; nature: string }>('SELECT m.circuit_id circuitId,i.id,i.device_id deviceId,r.posDesignation designation,i.name,i.nature FROM wire_circuit_instances m JOIN signal_instances i ON i.project_id=m.project_id AND i.id=m.instance_id JOIN device_references r ON r.project_id=i.project_id AND r.id=i.device_id WHERE m.project_id=:projectId AND m.circuit_id IN (:circuitIds) ORDER BY m.circuit_id,i.id', values, transaction) : [];
     return { projectId, selected, all, cables, cores, strips, points, connections, circuits, memberships, instances };
