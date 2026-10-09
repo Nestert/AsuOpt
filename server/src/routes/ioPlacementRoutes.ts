@@ -45,6 +45,7 @@ export function createIoPlacementRouter(database:Sequelize){
   router.get(prefix+'/channels/:id',run(async(req,res)=>res.json(await channels.get(project(req),id(req)))));
   router.post(prefix+'/assignments/preview',run(async(req,res)=>res.json(await channels.preview(project(req),validated(io.channelAssignmentPreviewSchema,req.body)))));
   router.post(prefix+'/assignments/apply',run(async(req,res)=>res.json(await channels.assign(project(req),validated(io.channelAssignmentApplySchema,req.body),actor(req)))));
+  router.post(prefix+'/assignments/:id/unassign/preview',run(async(req,res)=>res.json(await channels.previewUnassign(project(req),id(req),validated(io.channelUnassignPreviewSchema,req.body)))));
   router.post(prefix+'/assignments/:id/unassign',run(async(req,res)=>res.json(await channels.unassign(project(req),id(req),validated(io.channelUnassignSchema,req.body),actor(req)))));
   router.put(prefix+'/assignments/:id/pin',run(async(req,res)=>res.json(await channels.pin(project(req),id(req),validated(io.channelPinSchema,req.body),actor(req)))));
   router.post(prefix+'/proposals/preview',run(async(req,res)=>res.json(await proposals.preview(project(req),validated(ioProposalPreviewSchema,req.body)))));

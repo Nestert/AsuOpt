@@ -19,7 +19,7 @@ jest.mock('../signalInstances/api', () => ({ signalInstancesApi: { list: jest.fn
 const api = ioPlacementApi as jest.Mocked<typeof ioPlacementApi>, signals = signalInstancesApi as jest.Mocked<typeof signalInstancesApi>, uuid = (n: number) => '77777777-7777-4777-8777-' + String(n).padStart(12, '0');
 const controller: ControllerDto = { id: uuid(800), projectId: 2, cabinetId: uuid(801), name: '00001_ПЛК', model: null, description: null, requiredReserve: null, stations: 1, createdBy: 1, createdAt: 'stamp', updatedAt: 'stamp' };
 const instance = (n: number): SignalInstanceDto => ({ id: uuid(n), projectId: 2, deviceId: 101, signalId: 11, designation: String(n).padStart(5, '0'), definitionName: 'AI', ioType: 'AI', name: 'Signal ' + n, purpose: null, nature: 'physical', electricalInterface: '4–20 мА', measureUnit: null, rangeText: null, rangeMin: null, rangeMax: null, plc: 'Unrelated text', review: 'checked', reviewedBy: 1, reviewedAt: 'stamp', createdBy: 1, createdAt: 'stamp', updatedAt: 'stamp' });
-const preview: IoProposalPreview = { projectId: 2, controllerId: controller.id, controllerName: controller.name, proposed: 1, preserved: 1, unplaced: 1, allowed: false, allowPartial: false, previewToken: 'a'.repeat(64), rows: [{ instance: instance(1), previous: null, proposed: null, status: 'unplaced', reason: { code: 'INTERFACE_UNKNOWN', message: 'Интерфейсы неизвестны' } }], reserve: { required: { AI: 1, AO: 0, DI: 0, DO: 0 }, before: { canMeetAll: true, assignedReserve: { AI: 1, AO: 0, DI: 0, DO: 0 } }, after: { canMeetAll: true, assignedReserve: { AI: 1, AO: 0, DI: 0, DO: 0 } }, protectedChannels: [{ channelId: uuid(90), type: 'AI' }] }, assumptions: ['Существующие подключения сохраняются'] };
+const preview: IoProposalPreview = { wiringImpact:null, projectId: 2, controllerId: controller.id, controllerName: controller.name, proposed: 1, preserved: 1, unplaced: 1, allowed: false, allowPartial: false, previewToken: 'a'.repeat(64), rows: [{ instance: instance(1), previous: null, proposed: null, status: 'unplaced', reason: { code: 'INTERFACE_UNKNOWN', message: 'Интерфейсы неизвестны' } }], reserve: { required: { AI: 1, AO: 0, DI: 0, DO: 0 }, before: { canMeetAll: true, assignedReserve: { AI: 1, AO: 0, DI: 0, DO: 0 } }, after: { canMeetAll: true, assignedReserve: { AI: 1, AO: 0, DI: 0, DO: 0 } }, protectedChannels: [{ channelId: uuid(90), type: 'AI' }] }, assumptions: ['Существующие подключения сохраняются'] };
 const result: IoProposalResult = { projectId: 2, controllerId: controller.id, operationId: uuid(900), assignments: [], preserved: 1, unplaced: 1 };
 const search = '?ioProposal=1&ioProposalController=' + controller.id + '&ioProposalIds=' + uuid(1);
 function setup(query = search, readonly = false) {
@@ -81,4 +81,17 @@ it('retains a confirmed request until its URL is cleared even when cache refresh
   const body = api.proposalApply.mock.calls[0][1], location = first.router.state.location.search; expect(readProposalRequest(2, new URLSearchParams(location).get('ioProposalRequest')).body).toEqual(body);
   first.unmount(); await act(async () => finish()); expect(readProposalRequest(2, body.requestKey).body).toEqual(body);
   const reload = setup(location); await reload.user.click(screen.getByRole('button', { name: 'Восстановить результат подбора' })); await screen.findByText('Применено подключений: 0. Сохранено: 1. Без подбора: 1.'); expect(api.proposalApply.mock.calls[1][1]).toEqual(body);
+});
+
+it('requires explicit physical preservation, clears it on recheck and retains it in the recoverable request',async()=>{
+  api.proposalPreview.mockResolvedValue({...preview,allowed:true,wiringImpact:{fingerprint:'b'.repeat(64),requiresConfirmation:true,counts:{circuits:1,connections:2,points:3,cores:0,cables:0,strips:0},circuits:[{id:uuid(70),label:'0001-Цепь',kind:'signal'}],connectionIds:[uuid(71),uuid(72)],pointIds:[uuid(73),uuid(74),uuid(75)]}});
+  api.proposalApply.mockRejectedValueOnce({response:{status:503,data:{error:{message:'Потерян ответ с проводкой'}}}});
+  const {user,router}=setup();await user.click(screen.getByRole('button',{name:'Проверить автоподбор'}));
+  const apply=await screen.findByRole('button',{name:'Применить автоподбор'});expect(apply).toBeDisabled();
+  await user.click(screen.getByRole('checkbox',{name:'Подтверждаю сохранение физических соединений'}));expect(apply).toBeEnabled();
+  await user.click(screen.getByRole('button',{name:'Проверить автоподбор'}));expect(await screen.findByRole('checkbox',{name:'Подтверждаю сохранение физических соединений'})).not.toBeChecked();
+  await user.click(screen.getByRole('checkbox',{name:'Подтверждаю сохранение физических соединений'}));await user.click(screen.getByRole('button',{name:'Применить автоподбор'}));
+  await screen.findByText('Потерян ответ с проводкой');const body=api.proposalApply.mock.calls[0][1];expect(body.wiringConfirmation).toBe('СОХРАНИТЬ ФИЗИЧЕСКУЮ ПРОВОДКУ');
+  expect(readProposalRequest(2,new URLSearchParams(router.state.location.search).get('ioProposalRequest')).body).toEqual(body);
+  await user.click(screen.getByRole('button',{name:'Восстановить результат подбора'}));await screen.findByText('Применено подключений: 0. Сохранено: 1. Без подбора: 1.');expect(api.proposalApply.mock.calls[1][1]).toEqual(body);
 });

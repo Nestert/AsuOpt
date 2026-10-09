@@ -133,3 +133,14 @@ export const wiringEntityLabels: Record<WiringEntityKind, string> = { cable: 'К
 export const conductorKindLabels = { core: 'Жила', screen: 'Экран', drain: 'Дренажный проводник' } as const;
 export const circuitKindLabels = { signal: 'Сигнал', power: 'Питание', screen: 'Экран', other: 'Прочее' } as const;
 export const pointKindLabels = { device: 'Контакт устройства', channel: 'Контакт канала', terminal: 'Клемма', junction: 'Соединительная точка' } as const;
+
+export const wiringPreservationConfirmation = 'СОХРАНИТЬ ФИЗИЧЕСКУЮ ПРОВОДКУ' as const;
+export const wiringConfirmationSchema = z.literal(wiringPreservationConfirmation);
+export interface WiringChannelImpactDto {
+  fingerprint: string;
+  requiresConfirmation: boolean;
+  counts: { circuits: number; connections: number; points: number; cores: number; cables: number; strips: number };
+  circuits: Array<{ id: string; label: string; kind: WiringCircuitDto['kind'] }>;
+  connectionIds: string[];
+  pointIds: string[];
+}

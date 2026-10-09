@@ -1,6 +1,6 @@
 import { apiClient } from '../../services/api';
 import type { Page } from '../../../../server/src/contracts/devices';
-import type { CabinetDto,ControllerDto,StationDto,ModuleDto,DefinitionDto,DefinitionVersionDto,SlotDto,ChannelDto,ChannelAssignmentDto,IoSummary,IoAuditDto,IoListInput,ChannelListInput,CabinetCreate,CabinetPatch,ControllerCreate,ControllerPatch,ControllerReserveInput,StationCreate,StationPatch,SlotCreate,SlotPatch,PlacementDelete,ModuleDefinition,ModuleDefinitionPublish,ModuleInstallInput,ModuleInstallApply,ModuleInstallPreview,ChannelAssignmentInput,ChannelAssignmentApply,ChannelAssignmentPreview,ChannelUnassign,ChannelPin,IoExportInput,IoExportPreview } from '../../../../server/src/contracts/ioPlacement';
+import type { CabinetDto,ControllerDto,StationDto,ModuleDto,DefinitionDto,DefinitionVersionDto,SlotDto,ChannelDto,ChannelAssignmentDto,IoSummary,IoAuditDto,IoListInput,ChannelListInput,CabinetCreate,CabinetPatch,ControllerCreate,ControllerPatch,ControllerReserveInput,StationCreate,StationPatch,SlotCreate,SlotPatch,PlacementDelete,ModuleDefinition,ModuleDefinitionPublish,ModuleInstallInput,ModuleInstallApply,ModuleInstallPreview,ChannelAssignmentInput,ChannelAssignmentApply,ChannelAssignmentPreview,ChannelUnassign,ChannelUnassignPreview,ChannelPin,IoExportInput,IoExportPreview } from '../../../../server/src/contracts/ioPlacement';
 import type { IoProposalInput, IoProposalApply, IoProposalPreview, IoProposalResult } from '../../../../server/src/contracts/ioProposal';
 const path=(project:number)=>`/v2/projects/${project}/io`;
 const resource={cabinet:'cabinets',controller:'controllers',station:'stations',module:'modules',definition:'module-definitions'} as const;
@@ -33,6 +33,7 @@ export const ioPlacementApi={
   forInstance:async(project:number,id:string,signal?:AbortSignal)=>(await apiClient.get<ChannelAssignmentDto|null>(path(project)+'/instances/'+id+'/assignment',{signal})).data,
   assignmentPreview:async(project:number,body:ChannelAssignmentInput)=>(await apiClient.post<ChannelAssignmentPreview>(path(project)+'/assignments/preview',body)).data,
   assign:async(project:number,body:ChannelAssignmentApply)=>(await apiClient.post<ChannelAssignmentDto>(path(project)+'/assignments/apply',body)).data,
+  unassignPreview:async(project:number,id:string,body:{expectedUpdatedAt:string})=>(await apiClient.post<ChannelUnassignPreview>(path(project)+'/assignments/'+id+'/unassign/preview',body)).data,
   unassign:async(project:number,id:string,body:ChannelUnassign)=>(await apiClient.post<{removedId:string;instanceId:string;channelId:string}>(path(project)+'/assignments/'+id+'/unassign',body)).data,
   pin:async(project:number,id:string,body:ChannelPin)=>(await apiClient.put<ChannelAssignmentDto>(path(project)+'/assignments/'+id+'/pin',body)).data,
   summary:async(project:number,signal?:AbortSignal)=>(await apiClient.get<IoSummary>(path(project)+'/summary',{signal})).data,

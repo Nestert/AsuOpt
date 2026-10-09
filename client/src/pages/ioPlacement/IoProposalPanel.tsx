@@ -1,3 +1,5 @@
+import { WiringImpactNotice } from './WiringImpactNotice';
+import { wiringPreservationConfirmation } from '../../../../server/src/contracts/wiring';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import { Link } from 'react-router-dom';
@@ -22,6 +24,7 @@ export function IoProposalPanel({ project, readonly, url, patch, guard, close }:
   const controllerId = saved.body?.controllerId ?? (state.valid ? state.controllerId : undefined), selected = saved.body?.instanceIds ?? state.instanceIds, allowPartial = saved.body?.allowPartial ?? state.allowPartial;
   const page = ioPage(url.get('ioProposalPage')), parsedPicker = signalInstanceListSchema.safeParse({ q: url.get('ioProposalQ') ?? '', nature: url.get('ioProposalNature') ?? 'physical', ioType: url.get('ioProposalType') ?? undefined, limit: 25, offset: (page - 1) * 25 });
   const client = useQueryClient(), [plan, setPlan] = useState<Plan>(), [result, setResult] = useState<IoProposalResult>(), [failure, setFailure] = useState<unknown>();
+  const [wiringConfirmed,setWiringConfirmed]=useState(false);
   const requestInUrl = useRef(url.get('ioProposalRequest')); requestInUrl.current = url.get('ioProposalRequest');
   const completedRequest = useRef<{ key: string; observed: boolean } | undefined>(undefined);
   useEffect(() => { const completed = completedRequest.current; if (!completed) return; if (url.get('ioProposalRequest') === completed.key) completed.observed = true; else if (completed.observed) { forgetProposalRequest(project, completed.key); completedRequest.current = undefined; } }, [project, url]);
@@ -37,14 +40,14 @@ export function IoProposalPanel({ project, readonly, url, patch, guard, close }:
   const reset = () => { if (pending.current) return; setPlan(undefined); setResult(undefined); setFailure(undefined); guard.complete(() => patch({ ioProposalScope: undefined, ioProposalController: undefined, ioProposalIds: undefined, ioProposalPartial: undefined, ioProposalRequest: undefined, ioProposalQ: undefined, ioProposalType: undefined, ioProposalNature: undefined, ioProposalPage: undefined }, false)); };
   const preview = async () => {
     if (pending.current || saved.body || saved.issue || !state.valid || !state.input.success) return;
-    const controller = new AbortController(); abort.current = controller; pending.current = 'preview'; guard.setDirty(false); guard.begin(); setFailure(undefined); setResult(undefined); setPlan(undefined);
+    const controller = new AbortController(); abort.current = controller; pending.current = 'preview'; guard.setDirty(false); guard.begin(); setFailure(undefined); setResult(undefined); setPlan(undefined); setWiringConfirmed(false);
     try { const value = await api.proposalPreview(project, state.input.data, controller.signal); if (!mounted.current || controller.signal.aborted) return; setPlan({ input: state.input.data, preview: value, requestKey: crypto.randomUUID() }); guard.setDirty(true); }
     catch (error) { if (mounted.current && !controller.signal.aborted) setFailure(error); }
     finally { if (mounted.current && abort.current === controller) { abort.current = null; pending.current = undefined; guard.end(); } }
   };
   const apply = async () => {
     if (pending.current || saved.issue) return;
-    const body: IoProposalApply | undefined = saved.body ?? (plan && plan.preview.allowed && !readonly ? { ...plan.input, previewToken: plan.preview.previewToken, requestKey: plan.requestKey } : undefined);
+    const body: IoProposalApply | undefined = saved.body ?? (plan && plan.preview.allowed && !readonly && (!plan.preview.wiringImpact?.requiresConfirmation || wiringConfirmed) ? { ...plan.input, previewToken: plan.preview.previewToken, requestKey: plan.requestKey, ...(plan.preview.wiringImpact?.requiresConfirmation ? { wiringConfirmation:wiringPreservationConfirmation } : {}) } : undefined);
     if (!body) return;
     try { saveProposalRequest(project, body); } catch (error) { setFailure(error); return; }
     // Persist and address the exact request before sending. Reload recovers the
@@ -92,6 +95,7 @@ export function IoProposalPanel({ project, readonly, url, patch, guard, close }:
       {plan && <div className="io-stack io-preview"><Typography.Title level={5}>Предложение: {plan.preview.controllerName}</Typography.Title>
         <Space wrap><Tag>Новых подключений: {plan.preview.proposed}</Tag><Tag>Сохранено подключений: {plan.preview.preserved}</Tag><Tag>Без подбора: {plan.preview.unplaced}</Tag></Space>
         <Alert type={plan.preview.allowed ? 'success' : 'warning'} showIcon message={plan.preview.allowed ? (plan.input.allowPartial && plan.preview.unplaced ? 'Разрешено частичное применение' : 'Предложение можно применить') : 'Применение заблокировано'} description={plan.preview.allowed ? 'Перед записью сервер заново проверит все данные. Канонические количества сигналов сохранятся.' : 'Проверьте причины в таблице и резерв. Частичное применение требует явного разрешения и новой проверки.'} />
+        <WiringImpactNotice impact={plan.preview.wiringImpact} confirmed={wiringConfirmed} disabled={guard.busy||!!saved.body||readonly} onChange={setWiringConfirmed}/>
         <Typography.Title level={5}>Защита резерва</Typography.Title>
         {plan.preview.reserve.required === null ? <Alert type="info" message="Требуемый резерв не задан" /> : <><Typography.Text>Требуется: {types.map(type => `${type} ${plan.preview.reserve.required![type]}`).join(' · ')}</Typography.Text><Typography.Text>До подбора: {plan.preview.reserve.before.canMeetAll ? 'Достаточно совместно' : 'Недостаточно совместно'}. После подбора: {plan.preview.reserve.after.canMeetAll ? 'Достаточно совместно' : 'Недостаточно совместно'}.</Typography.Text></>}
         <Table<IoProposalRow> size="small" rowKey={row => row.instance.id} dataSource={plan.preview.rows} scroll={{ x: 1000 }} pagination={{ pageSize: 25, showSizeChanger: false, disabled: guard.busy }} columns={[
@@ -103,7 +107,7 @@ export function IoProposalPanel({ project, readonly, url, patch, guard, close }:
         {plan.preview.reserve.protectedChannels.length > 0 && <Typography.Text>Защищено каналов резерва: {plan.preview.reserve.protectedChannels.length}. Один канал с несколькими режимами учитывается один раз.</Typography.Text>}
         {plan.preview.assumptions.map((text, index) => <Typography.Paragraph type="secondary" key={index}>{text}</Typography.Paragraph>)}
       </div>}
-      {(plan || saved.body) && <Button aria-label={saved.body ? 'Восстановить результат подбора' : 'Применить автоподбор'} type="primary" loading={pending.current === 'apply'} disabled={guard.busy || (!saved.body && (readonly || !plan?.preview.allowed))} onClick={() => { void apply(); }}>{saved.body ? 'Восстановить результат подбора' : 'Применить автоподбор'}</Button>}
+      {(plan || saved.body) && <Button aria-label={saved.body ? 'Восстановить результат подбора' : 'Применить автоподбор'} type="primary" loading={pending.current === 'apply'} disabled={guard.busy || (!saved.body && (readonly || !plan?.preview.allowed || (plan.preview.wiringImpact?.requiresConfirmation&&!wiringConfirmed)))} onClick={() => { void apply(); }}>{saved.body ? 'Восстановить результат подбора' : 'Применить автоподбор'}</Button>}
       {result && <Alert type="success" showIcon message={`Применено подключений: ${result.assignments.length}. Сохранено: ${result.preserved}. Без подбора: ${result.unplaced}.`} description={<Space direction="vertical">{result.assignments.map(row => <Link key={row.id} to={`/projects/${project}/io/${row.channelId}`}>{row.designation} · {row.engineeringName ?? 'Без имени'} → {row.path.controller} / {row.path.module} / {row.channelLabel}</Link>)}</Space>} />}
     </div>
   </Modal>;

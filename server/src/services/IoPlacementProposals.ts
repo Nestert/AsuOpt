@@ -1,3 +1,4 @@
+import { WiringChannelImpact, requireWiringConfirmation } from './WiringChannelImpact';
 import { randomUUID } from 'crypto';
 import { Sequelize, Transaction } from 'sequelize';
 import { ApiError } from '../errors/ApiError';
@@ -16,7 +17,8 @@ export class IoPlacementProposals {
   private readonly db: IoPlacementDatabase;
   private readonly channels: IoPlacementChannels;
   private readonly writer: ProjectDeviceWriter;
-  constructor(database: Sequelize) { this.db = new IoPlacementDatabase(database); this.channels = new IoPlacementChannels(database); this.writer = new ProjectDeviceWriter(database); }
+  private readonly wiring: WiringChannelImpact;
+  constructor(database: Sequelize) { this.db = new IoPlacementDatabase(database); this.channels = new IoPlacementChannels(database); this.writer = new ProjectDeviceWriter(database); this.wiring = new WiringChannelImpact(database); }
   private async plan(projectId: number, input: IoProposalInput, transaction: Transaction): Promise<IoProposalPreview> {
     const controller = await this.db.row(projectId, 'controller', input.controllerId, transaction), values = { projectId, ids: input.instanceIds };
     const instances = await this.db.select<SignalInstanceDto>(`SELECT ${signalInstanceProjection} FROM signal_instances i JOIN device_references r ON r.id=i.device_id AND r.project_id=i.project_id JOIN signals s ON s.id=i.signal_id WHERE i.project_id=:projectId AND i.id IN (:ids) ORDER BY i.id`, values, transaction);
@@ -30,7 +32,8 @@ export class IoPlacementProposals {
     }
     const required = controller.reserve_json === null ? null : controllerReserveSchema.shape.requiredReserve.parse(JSON.parse(String(controller.reserve_json)));
     const result = matchIoProposal(instances, free, previous, required), proposed = result.rows.filter(row => row.status === 'proposed').length, preserved = result.rows.filter(row => row.status === 'preserved').length, unplaced = result.rows.filter(row => row.status === 'unplaced').length;
-    const data = { projectId, controllerId: input.controllerId, controllerName: String(controller.name), ...result, proposed, preserved, unplaced, allowPartial: input.allowPartial,
+    const changing=result.rows.filter(row=>row.proposed!==null),wiringImpact=await this.wiring.snapshot(projectId,changing.map(row=>row.instance.id),changing.map(row=>row.proposed!.channelId),true,transaction);
+    const data = { wiringImpact, projectId, controllerId: input.controllerId, controllerName: String(controller.name), ...result, proposed, preserved, unplaced, allowPartial: input.allowPartial,
       allowed: result.reserve.before.canMeetAll !== false && proposed > 0 && (unplaced === 0 || input.allowPartial),
       assumptions: ['Выбранный контроллер задан явно; текстовые поля ПЛК не сопоставляются автоматически.', 'Существующие назначения сохранены; предложение использует только свободные каналы.', 'Адреса не генерируются; выбранные режимы имеют подтверждённую совместимость.', required === null ? 'Требуемый резерв не задан инженером.' : 'Резерв защищён по типам I/O; электрические интерфейсы будущих сигналов неизвестны.', 'Свободные слоты и дополнительные модули не создают ёмкость автоматически.'] };
     return { ...data, previewToken: engineeringHash({ input, controller, free, data }) };
@@ -43,6 +46,7 @@ export class IoPlacementProposals {
       const plan = await this.plan(projectId, ioProposalPreviewSchema.parse({ controllerId: input.controllerId, instanceIds: input.instanceIds, allowPartial: input.allowPartial }), transaction);
       if (plan.previewToken !== input.previewToken) throw new ApiError(409, 'IO_PREVIEW_STALE', 'Сигналы, свободные каналы или резерв изменились. Повторите проверку');
       if (!plan.allowed) throw new ApiError(409, 'IO_PROPOSAL_BLOCKED', 'Предложение не может быть применено; проверьте причины, резерв и явное разрешение частичного подбора');
+      requireWiringConfirmation(plan.wiringImpact,input.wiringConfirmation);
       const rows = plan.rows.filter(row => row.proposed !== null), assignments: ChannelAssignmentDto[] = [];
       for (const deviceId of [...new Set(rows.map(row => row.instance.deviceId))].sort((a, b) => a - b)) {
         await this.writer.writeSignalDetails(projectId, deviceId, transaction, { actorId, operationId, source: 'io-proposal' }, 'ioProposal', async writerStamp => {

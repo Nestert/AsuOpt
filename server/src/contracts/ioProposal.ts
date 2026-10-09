@@ -1,3 +1,4 @@
+import { wiringConfirmationSchema, type WiringChannelImpactDto } from './wiring';
 import { z } from 'zod';
 import type { SignalCounts } from './devices';
 import type { SignalInstanceDto } from './signalInstances';
@@ -8,7 +9,7 @@ export const ioProposalPreviewSchema = z.object({
   instanceIds: z.array(uuid).min(1).max(500).refine(ids => new Set(ids).size === ids.length, 'Экземпляры не должны повторяться').transform(ids => [...ids].sort()),
   allowPartial: z.boolean().default(false),
 }).strict();
-export const ioProposalApplySchema = ioProposalPreviewSchema.extend({ previewToken: z.string().regex(/^[a-f0-9]{64}$/), requestKey: uuid }).strict();
+export const ioProposalApplySchema = ioProposalPreviewSchema.extend({ previewToken: z.string().regex(/^[a-f0-9]{64}$/), requestKey: uuid, wiringConfirmation: wiringConfirmationSchema.optional() }).strict();
 export type IoProposalInput = z.infer<typeof ioProposalPreviewSchema>;
 export type IoProposalApply = z.infer<typeof ioProposalApplySchema>;
 export interface IoProposalRow {
@@ -19,6 +20,7 @@ export interface IoProposalRow {
   reason: { code: ChannelCompatibility['code'] | 'ALREADY_ASSIGNED' | 'NO_FREE_CHANNEL' | 'NO_CAPACITY' | 'RESERVE_UNSATISFIED'; message: string };
 }
 export interface IoProposalPreview {
+  wiringImpact: WiringChannelImpactDto | null;
   projectId: number;
   controllerId: string;
   controllerName: string;

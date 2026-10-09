@@ -66,6 +66,6 @@ export default function IoPlacementPage() {
     ]} />
     {url.get('ioExport') === '1' && <IoExportPanel key={project} project={project} url={url} patch={patch} guard={guard} close={() => patch({ ioExport: undefined }, false)} />}
     {url.get('ioProposal') === '1' && url.get('ioExport') !== '1' && !channelId && <IoProposalPanel key={project} project={project} readonly={readonly} url={url} patch={patch} guard={guard} close={() => patch({ ioProposal: undefined }, false)} />}
-    {channelId && <ChannelCard key={channelId} project={project} id={channelId} instanceId={validId(url.get('instanceId'))} readonly={readonly} guard={guard} close={close} />}
+    {channelId && <ChannelCard key={project+':'+channelId} project={project} id={channelId} instanceId={validId(url.get('instanceId'))} readonly={readonly} guard={guard} close={close} />}
   </div>;
 }

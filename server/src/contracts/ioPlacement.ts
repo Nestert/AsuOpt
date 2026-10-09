@@ -1,3 +1,4 @@
+import { wiringConfirmationSchema, type WiringChannelImpactDto } from './wiring';
 import { exportScopeSchema } from './exports';
 import { z } from 'zod';
 import type { SignalInstanceDto } from './signalInstances';
@@ -20,7 +21,7 @@ export const controllerCreateSchema=z.object({cabinetId:uuid,name,model:name.nul
 export const stationCreateSchema=z.object({controllerId:uuid,cabinetId:uuid,name,model:name.nullable(),slots:z.array(z.object({label:z.string().trim().min(1).max(64),acceptedFamilies:z.array(name).max(50).refine(values=>new Set(values).size===values.length,'Семейства не должны повторяться').nullable()}).strict()).min(1).max(500).refine(slots=>new Set(slots.map(slot=>slot.label)).size===slots.length,'Метки слотов не должны повторяться')}).strict();
 export const moduleInstallPreviewSchema=z.object({definitionVersionId:uuid,slotIds:z.array(uuid).min(1).max(16).refine(ids=>new Set(ids).size===ids.length,'Слоты не должны повторяться'),name}).strict();
 export const channelAssignmentPreviewSchema=z.object({instanceId:uuid,channelId:uuid,modeKey:name,address:name.nullable(),pinned:z.boolean()}).strict();
-export const channelAssignmentApplySchema=channelAssignmentPreviewSchema.extend({previewToken:z.string().regex(/^[a-f0-9]{64}$/),requestKey:uuid}).strict();
+export const channelAssignmentApplySchema=channelAssignmentPreviewSchema.extend({previewToken:z.string().regex(/^[a-f0-9]{64}$/),requestKey:uuid,wiringConfirmation:wiringConfirmationSchema.optional()}).strict();
 export const controllerReserveSchema=z.object({expectedUpdatedAt:version,requiredReserve:z.object({AI:z.number().int().min(0).max(1000000),AO:z.number().int().min(0).max(1000000),DI:z.number().int().min(0).max(1000000),DO:z.number().int().min(0).max(1000000)}).strict().nullable()}).strict();
 export type ChannelMode=z.infer<typeof channelModeSchema>;
 export type ModuleDefinition=z.infer<typeof moduleDefinitionSchema>;
@@ -47,7 +48,8 @@ export const slotPatchSchema=z.object({expectedUpdatedAt:version,changes:z.objec
 export const moduleInstallApplySchema=moduleInstallPreviewSchema.extend({previewToken:z.string().regex(/^[a-f0-9]{64}$/),requestKey:uuid}).strict();
 export const modulePatchSchema=z.object({expectedUpdatedAt:version,changes:z.object({name}).strict()}).strict();
 export const placementDeleteSchema=z.object({expectedUpdatedAt:version,confirmation:z.literal('УДАЛИТЬ'),requestKey:uuid}).strict();
-export const channelUnassignSchema=z.object({expectedUpdatedAt:version,confirmation:z.literal('ОСВОБОДИТЬ КАНАЛ'),requestKey:uuid}).strict();
+export const channelUnassignPreviewSchema=z.object({expectedUpdatedAt:version}).strict();
+export const channelUnassignSchema=channelUnassignPreviewSchema.extend({confirmation:z.literal('ОСВОБОДИТЬ КАНАЛ'),requestKey:uuid,previewToken:z.string().regex(/^[a-f0-9]{64}$/).optional(),wiringConfirmation:wiringConfirmationSchema.optional()}).strict();
 export const channelPinSchema=z.object({expectedUpdatedAt:version,pinned:z.boolean()}).strict();
 export const ioListSchema=z.object({q:z.string().trim().max(255).default(''),limit:z.coerce.number().int().min(1).max(100).default(25),offset:z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0)}).strict();
 export const channelListSchema=ioListSchema.extend({cabinetId:uuid.optional(),controllerId:uuid.optional(),stationId:uuid.optional(),moduleId:uuid.optional(),ioType:z.enum(['AI','AO','DI','DO']).optional(),state:z.enum(['all','free','occupied','unknown']).default('all')}).strict();
@@ -81,7 +83,7 @@ export interface PlacementPath {cabinetId:string;cabinet:string;controllerId:str
 export interface ChannelAssignmentDto {path:PlacementPath;channelLabel:string;id:string;projectId:number;instanceId:string;channelId:string;modeKey:string;controllerId:string;address:string|null;pinned:boolean;createdBy:number;createdAt:string;updatedAt:string;engineeringName:string|null;designation:string;ioType:import('./signalInstances').SignalInstanceDto['ioType']}
 export interface ChannelDto {id:string;projectId:number;label:string;ordinal:number;path:PlacementPath;modes:ChannelMode[];assignment:ChannelAssignmentDto|null;unknownInterfaces:boolean}
 export interface ModuleInstallPreview {projectId:number;stationId:string;definitionVersionId:string;configuration:ModuleDefinition;slotIds:string[];slotLabels:string[];name:string;channels:number;previewToken:string}
-export interface ChannelAssignmentPreview {projectId:number;instance:SignalInstanceDto;channel:ChannelDto;mode:ChannelMode;compatibility:ChannelCompatibility;previous:ChannelAssignmentDto|null;occupiedBy:ChannelAssignmentDto|null;addressConflict:ChannelAssignmentDto|null;allowed:boolean;previewToken:string}
+export interface ChannelAssignmentPreview {wiringImpact:WiringChannelImpactDto|null;projectId:number;instance:SignalInstanceDto;channel:ChannelDto;mode:ChannelMode;compatibility:ChannelCompatibility;previous:ChannelAssignmentDto|null;occupiedBy:ChannelAssignmentDto|null;addressConflict:ChannelAssignmentDto|null;allowed:boolean;previewToken:string}
 export interface IoAuditDto {id:string;projectId:number;entityKind:string;entityId:string;action:string;actorId:number;createdAt:string;before:unknown;after:unknown;operationId:string|null}
 export interface IoSummary {canonicalCounts:import('./devices').SignalCounts;detailedCounts:import('./devices').SignalCounts;undetailedCounts:import('./devices').SignalCounts;physicalCounts:import('./devices').SignalCounts;logicalCounts:import('./devices').SignalCounts;networkCounts:import('./devices').SignalCounts;unclassifiedCounts:import('./devices').SignalCounts;unassignedPhysical:import('./devices').SignalCounts;controllers:Array<ControllerCapacity>}
 export interface ControllerCapacity {controllerId:string;name:string;channels:number;occupied:number;free:number;unknownInterfaces:number;freeByType:import('./devices').SignalCounts;sharedFree:number;freeSlots:number;requiredReserve:import('./devices').SignalCounts|null;reserve:{configured:boolean;canMeetAll:boolean|null;assignedReserve:import('./devices').SignalCounts|null};assumptions:string[]}
@@ -92,3 +94,5 @@ export type SlotCreate=z.infer<typeof slotCreateSchema>;
 export const ioExportSchema=z.object({scope:exportScopeSchema}).strict();
 export type IoExportInput=z.infer<typeof ioExportSchema>;
 export interface IoExportPreview {project:{id:number;name:string;code:string};scope:import('./exports').ExportScope;devices:number;connections:number;unassignedPhysical:number;undetailed:number;hardwareScope:'project'|'connected';}
+
+export interface ChannelUnassignPreview { assignment:ChannelAssignmentDto;wiringImpact:WiringChannelImpactDto|null;previewToken:string }
