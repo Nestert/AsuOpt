@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { numericId } from './devices';
-export const maintenanceActions={project_devices:'Удалить устройства проекта',project_assignments:'Снять назначения проекта',project_delete:'Окончательно удалить проект',unused_signals:'Удалить неиспользуемые сигналы'};
+export const maintenanceActions={project_devices:'Удалить устройства проекта',project_assignments:'Снять назначения проекта',project_wiring:'Удалить проводку проекта',project_delete:'Окончательно удалить проект',unused_signals:'Удалить неиспользуемые сигналы'};
 export const maintenanceScopeSchema=z.discriminatedUnion('action',[
   z.object({action:z.literal('project_devices'),projectId:numericId}).strict(),
   z.object({action:z.literal('project_assignments'),projectId:numericId}).strict(),
+  z.object({action:z.literal('project_wiring'),projectId:numericId}).strict(),
   z.object({action:z.literal('project_delete'),projectId:numericId}).strict(),
   z.object({action:z.literal('unused_signals')}).strict(),
 ]);

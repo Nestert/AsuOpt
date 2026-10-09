@@ -37,3 +37,21 @@ it('aborts a dismissed preview, ignores late results, and protects archived and 
 it('denies ordinary users without loading administrative data',async()=>{
   (useAuth as jest.Mock).mockReturnValue({user:{role:'user'}});const {router}=setup();await waitFor(()=>expect(router.state.location.pathname).toBe('/projects/1/devices'));expect(api.overview).not.toHaveBeenCalled();
 });
+it('previews wiring counts in human labels, confirms cleanup, retries the same operation and retains the current project',async()=>{
+  const wiring:MaintenancePreview={...preview,scope:{action:'project_wiring',projectId:1},counts:{wire_cables:1,wire_cores:2,wire_strips:3,wire_points:4,wire_connections:5,wire_circuits:6,wire_circuit_connections:7,wire_circuit_instances:8}};
+  api.preview.mockResolvedValue(wiring);api.apply.mockRejectedValueOnce({response:{data:{error:{message:'Ответ не получен',requestId:'wire-retry'}}}}).mockResolvedValueOnce({...result,scope:wiring.scope,counts:wiring.counts});
+  const {user,router}=setup();await screen.findByText('Проводка проекта');await user.click(screen.getByRole('button',{name:'Удалить проводку проекта'}));
+  const dialog=within(await screen.findByRole('dialog',{name:'Удалить проводку проекта'}));
+  for(const label of ['Кабели','Жилы','Клеммные полосы','Точки подключения','Соединения','Цепи','Соединения в цепях','Экземпляры сигналов в цепях'])expect(await dialog.findByText(label)).toBeVisible();
+  expect(api.preview).toHaveBeenCalledWith({action:'project_wiring',projectId:1},expect.any(AbortSignal));
+  const submit=dialog.getByRole('button',{name:'Выполнить операцию'});expect(submit).toBeDisabled();await user.type(dialog.getByRole('textbox',{name:'Код подтверждения операции'}),'P1');await user.click(submit);await dialog.findByText('Запрос: wire-retry');const first=api.apply.mock.calls[0][0];await user.click(submit);
+  await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());expect(api.apply.mock.calls[1][0]).toEqual(first);expect(router.state.location.pathname).toBe('/projects/1/admin');expect(await screen.findByText('Операция завершена')).toBeVisible();
+});
+it('disables wiring cleanup in an archived project',async()=>{
+  (useProject as jest.Mock).mockReturnValue({currentProjectId:1,currentProject:{id:1,code:'P1',name:'Первый',status:'archived'}});setup();expect(await screen.findByRole('button',{name:'Удалить проводку проекта'})).toBeDisabled();
+});
+it('cancels a pending project preview if the selected project changes before its response arrives',async()=>{
+  let finish!:(_value:MaintenancePreview)=>void,signal:AbortSignal|undefined;api.preview.mockImplementation((_scope,abort)=>{signal=abort;return new Promise(resolve=>finish=resolve);});const {user}=setup();await user.click(await screen.findByRole('button',{name:'Удалить проводку проекта'}));await waitFor(()=>expect(api.preview).toHaveBeenCalled());
+  (useProject as jest.Mock).mockReturnValue({currentProjectId:2,currentProject:{id:2,code:'P2',name:'Второй',status:'active'}});
+  await act(async()=>finish({...preview,scope:{action:'project_wiring',projectId:1}}));await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());expect(signal?.aborted).toBe(true);expect(api.apply).not.toHaveBeenCalled();
+});

@@ -6,10 +6,11 @@ import { documentStorage } from './DocumentStorage';
 import { defaultStorageRoot } from '../storage/config';
 import { storedFile } from '../storage/files';
 import { quoteIdentifier } from '../migrations/sqliteTable';
+import { WiringMaintenance, wiringMaintenanceTables } from './WiringMaintenance';
 type Row=Record<string,unknown>;
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const ioTables=['io_cabinets','io_controllers','io_stations','io_slots','io_module_definitions','io_module_definition_versions','io_modules','io_module_slots','io_channels','io_channel_modes','io_assignments','io_audit_events'];
-const tables=[...ioTables,'projects','device_references','devices','device_identity_map','kips','zras','device_signals','signal_instances','device_signal_overrides','signals','signal_categories','device_type_signals','signal_generation_profiles','documents','document_versions','document_comparisons','background_jobs','job_notifications','import_sessions','storage_operations','maintenance_operations','device_document_links','device_audit_events','project_quality_policies','project_quality_exclusions','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_bindings','device_template_signal_refs','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs','project_signal_rule_bindings','users'];
+const tables=[...wiringMaintenanceTables,'wire_audit_events',...ioTables,'projects','device_references','devices','device_identity_map','kips','zras','device_signals','signal_instances','device_signal_overrides','signals','signal_categories','device_type_signals','signal_generation_profiles','documents','document_versions','document_comparisons','background_jobs','job_notifications','import_sessions','storage_operations','maintenance_operations','device_document_links','device_audit_events','project_quality_policies','project_quality_exclusions','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_bindings','device_template_signal_refs','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs','project_signal_rule_bindings','users'];
 export class DatabaseMaintenance {
   constructor(private readonly database:Sequelize,private readonly storageRoot=defaultStorageRoot){}
   private select<T extends object=Row>(sql:string,replacements:Row={},transaction?:Transaction){return this.database.query<T>(sql,{replacements,transaction,type:QueryTypes.SELECT});}
@@ -38,6 +39,15 @@ export class DatabaseMaintenance {
       project={id:Number(row.id),name:String(row.name),code:String(row.code),status:String(row.status)};
       if(scope.action==='project_delete'&&project.code==='DEFAULT')throw new ApiError(409,'DEFAULT_PROJECT_PROTECTED','Основной проект нельзя окончательно удалить');
       if(scope.action!=='project_delete'&&project.status==='archived')throw new ApiError(409,'PROJECT_ARCHIVED','Сначала восстановите проект из архива');
+      const wiring=new WiringMaintenance(this.database),wiringData=await wiring.snapshot(scope.projectId,transaction,scope.action==='project_delete');
+      if(scope.action==='project_wiring'){
+        await wiring.requireCapability(transaction);
+        if(!wiringData)throw new ApiError(503,'MIGRATION_REQUIRED','Для проводки требуется офлайн-миграция 019');
+        Object.assign(data,wiringData);for(const [name,records]of Object.entries(wiringData))counts[name]=records.length;
+        return{preview:{scope,project,counts,confirmation:project.code,previewToken:digest({scope,data})},data};
+      }
+      if(scope.action==='project_devices'||scope.action==='project_assignments')wiring.guard(scope.action,wiringData);
+      if(scope.action==='project_delete'&&wiringData){Object.assign(data,wiringData);for(const [name,records]of Object.entries(wiringData))counts[name]=records.length;}
       await read('devices','SELECT * FROM device_references WHERE project_id=:id ORDER BY id');
       await read('assignments','SELECT a.* FROM device_signals a JOIN device_references d ON d.id=a.deviceReferenceId WHERE d.project_id=:id ORDER BY a.id');
       await read('overrides','SELECT a.* FROM device_signal_overrides a JOIN device_references d ON d.id=a.deviceReferenceId WHERE d.project_id=:id ORDER BY a.deviceReferenceId,a.signalId');
@@ -91,8 +101,11 @@ export class DatabaseMaintenance {
       const stamp=new Date().toISOString();
       if(scope.action==='unused_signals'){
         if(data.signals.length){const ids=data.signals.map(row=>row.id);await this.write('DELETE FROM device_signal_overrides WHERE signalId IN(:ids)',{ids},transaction);await this.write('DELETE FROM signals WHERE id IN(:ids)',{ids},transaction);}
+      }else if(scope.action==='project_wiring'){
+        await new WiringMaintenance(this.database).clear(scope.projectId,data,actorId,input.requestKey,transaction,true);
       }else{
         const replacements={id:scope.projectId};
+        if(scope.action==='project_delete'&&data.wire_cables)await new WiringMaintenance(this.database).clear(scope.projectId,data,actorId,input.requestKey,transaction,false);
         if(data.io_assignments)await this.write('DELETE FROM io_assignments WHERE project_id=:id',replacements,transaction);
         if(scope.action==='project_assignments'){
           // Preserve explicit manual exclusions when a later auto-assign is requested.
