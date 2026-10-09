@@ -34,5 +34,21 @@ test('confirms wiring cleanup by keyboard, retries a lost response and retains t
   await expect(submit).toBeDisabled();await input.fill('P1');await input.press('Tab');await expect(dialog.getByRole('button',{name:'Обновить предпросмотр'})).toBeFocused();await page.keyboard.press('Tab');await expect(dialog.getByRole('button',{name:'Отмена',exact:true})).toBeFocused();await page.keyboard.press('Tab');await expect(submit).toBeFocused();await page.keyboard.press('Enter');await expect(dialog.getByText('Запрос: wire-retry')).toBeVisible();await submit.click();await expect(dialog).toHaveCount(0);await expect(page.getByText('Операция завершена',{exact:true})).toBeVisible();await expect(page).toHaveURL(/\/projects\/1\/admin$/);expect(applied).toHaveLength(2);expect(applied[1]).toEqual(applied[0]);expect(applied[0]).toMatchObject({scope:{action:'project_wiring',projectId:1},confirmation:'P1'});
 });
 for(const width of [1440,1280,1024,768])test(`maintenance layout and confirmation at ${width}px`,async({page,state},testInfo)=>{
-  state.role='admin';await maintenance(page);await page.setViewportSize({width,height:1000});await page.goto('/projects/1/admin');await expect(page.getByText('SQLite: ok')).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath(`admin-${width}.png`),fullPage:true,animations:'disabled'});await page.getByRole('button',{name:'Окончательно удалить проект',exact:true}).click();await expect(page.getByRole('dialog').getByRole('textbox')).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath(`admin-confirm-${width}.png`),fullPage:true,animations:'disabled'});await page.getByRole('dialog').getByRole('button',{name:'Отмена',exact:true}).click();await page.getByRole('button',{name:'Удалить проводку проекта',exact:true}).click();await expect(page.getByRole('dialog').getByText('Экземпляры сигналов в цепях',{exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath(`admin-wire-${width}.png`),fullPage:true,animations:'disabled'});
+  state.role='admin';await maintenance(page);await page.setViewportSize({width,height:1000});
+  await page.goto('/projects/1/admin');await expect(page.getByText('SQLite: ok')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath(`admin-${width}.png`),fullPage:true,animations:'disabled'});
+  const dialog=page.getByRole('dialog');
+  await page.getByRole('button',{name:'Окончательно удалить проект',exact:true}).click();
+  await expect(dialog.getByRole('textbox')).toBeVisible();
+  // Playwright visibility permits opacity zero; wait for Ant Design's appearance motion before capturing it.
+  await expect(dialog).toHaveCSS('opacity','1');await expect(dialog).toHaveCSS('transform','none');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath(`admin-confirm-${width}.png`)});
+  await dialog.getByRole('button',{name:'Отмена',exact:true}).click();await expect(dialog).toHaveCount(0);
+  await page.getByRole('button',{name:'Удалить проводку проекта',exact:true}).click();
+  await expect(dialog.getByText('Экземпляры сигналов в цепях',{exact:true})).toBeVisible();
+  await expect(dialog).toHaveCSS('opacity','1');await expect(dialog).toHaveCSS('transform','none');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath(`admin-wire-${width}.png`)});
 });
