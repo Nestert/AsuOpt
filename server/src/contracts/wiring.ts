@@ -69,6 +69,27 @@ export const wiringCircuitListSchema = z.object({ ...page, kind: z.enum(circuitK
 export const wiringDeletePreviewSchema = z.object({ expectedUpdatedAt: version }).strict();
 export const wiringDeleteApplySchema = wiringDeletePreviewSchema.extend({ requestKey: uuid, previewToken: z.string().regex(/^[a-f0-9]{64}$/), confirmation: z.literal('УДАЛИТЬ ОБЪЕКТ ПРОВОДКИ') }).strict();
 export const wiringExportSchema = z.object({ scope: exportScopeSchema }).strict();
+export const wiringHistorySchema = z.object({ ...page, entityKind: wiringEntityKindSchema.optional(), entityId: uuid.optional() }).strict();
+export type WiringHistoryInput = z.infer<typeof wiringHistorySchema>;
+export interface WiringHistoryEvent {
+  id: string; projectId: number; entityKind: WiringEntityKind; entityId: string; action: string;
+  actorId: number; operationId: string; createdAt: string;
+  before: unknown; after: unknown; labelAtEvent: string | null; entityPresent: boolean;
+}
+export type WiringHistoryPage = Page<WiringHistoryEvent>;
+export const wiringIssuesSchema = z.object({ ...page, circuitId: uuid.optional(), instanceId: uuid.optional(), deviceId: numericId.optional() }).strict();
+export type WiringIssuesInput = z.infer<typeof wiringIssuesSchema>;
+export const wiringIssueCodes = ['MISSING_END', 'EMPTY_CIRCUIT', 'BRANCH', 'CYCLE', 'SHARED_CONNECTION', 'EXCLUSIVE_REUSED', 'INSTANCE_UNCLASSIFIED', 'INSTANCE_UNASSIGNED', 'SIGNAL_WIRING_MISSING', 'SIGNAL_PATH_INCOMPLETE', 'IO_WIRING_MISMATCH', 'DEVICE_CONTACT_MISSING'] as const;
+export interface WiringIssue {
+  id: string; code: typeof wiringIssueCodes[number]; severity: 'error' | 'warning' | 'info'; message: string;
+  target: { kind: WiringEntityKind | 'instance'; id: string };
+  circuitIds: string[]; instanceIds: string[]; labels: string[];
+}
+export interface WiringIssuesPage extends Page<WiringIssue> {
+  fingerprint: string; generatedAt: string;
+  /** Full context is required to compare a linked instance with its current I/O. */
+  context: { circuits: number; instances: number };
+}
 
 export type ConductorSharing = z.infer<typeof conductorSharingSchema>;
 export type CableContent = z.infer<typeof cableContentSchema>;

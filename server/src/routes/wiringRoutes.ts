@@ -10,6 +10,8 @@ import { WiringDeletion } from '../services/WiringDeletion';
 import { WiringGraph } from '../services/WiringGraph';
 import { WiringExportSnapshot } from '../services/WiringExportSnapshot';
 import { WiringExports } from '../services/WiringExports';
+import { WiringHistory } from '../services/WiringHistory';
+import { WiringIssues } from '../services/WiringIssues';
 const uuid = z.string().uuid().transform(value => value.toLowerCase());
 const run = (action: (req: Request, res: Response) => Promise<unknown>): RequestHandler => (req, res, next) => { action(req, res).catch(next); };
 /** Mounted after authentication by the canonical project router. */
@@ -19,6 +21,10 @@ export function createWiringRouter(database: Sequelize) {
   const lists = { cable: wire.cableListSchema, core: wire.cableCoreListSchema, strip: wire.terminalStripListSchema, point: wire.wiringPointListSchema, connection: wire.wireConnectionListSchema, circuit: wire.wiringCircuitListSchema };
   const exportSnapshot = new WiringExportSnapshot(database);
   const exports = new WiringExports(database);
+  const history = new WiringHistory(database);
+  router.get(prefix + '/history', run(async (req, res) => res.json(await history.list(project(req), validated(wire.wiringHistorySchema, req.query)))));
+  const issues = new WiringIssues(database);
+  router.get(prefix + '/issues', run(async (req, res) => res.json(await issues.list(project(req), validated(wire.wiringIssuesSchema, req.query)))));
   router.post(prefix + '/export/preview', run(async (req, res) => res.json(await exportSnapshot.preview(project(req), validated(wire.wiringExportSchema, req.body)))));
   router.post(prefix + '/export', run(async (req, res) => { const file = await exports.generate(project(req), validated(wire.wiringExportSchema, req.body)); res.setHeader('Cache-Control', 'private, no-store'); res.attachment(file.filename).type(file.mimeType).send(file.buffer); }));
   router.get(prefix + '/circuits/:id/graph', run(async (req, res) => { validated(z.object({}).strict(), req.query); res.json(await graph.circuit(project(req), id(req))); }));

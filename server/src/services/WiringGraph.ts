@@ -24,14 +24,16 @@ export class WiringGraph {
     return { projectId, circuit, connections, points: [...points.values()].sort((a, b) => a.id.localeCompare(b.id)), topology: wiringTopology(connections) };
   }
   instance(projectId: number, id: string): Promise<WiringInstanceGraph> {
-    return this.db.read(projectId, async transaction => {
+    return this.db.read(projectId, transaction => this.instanceIn(projectId, id, transaction));
+  }
+  async instanceIn(projectId: number, id: string, transaction: Transaction, circuitCache?: ReadonlyMap<string, WiringCircuitGraph>): Promise<WiringInstanceGraph> {
       const [instance] = await this.db.select<{ id: string; device_id: number; nature: WiringInstanceGraph['nature']; updated_at: string }>('SELECT id,device_id,nature,updated_at FROM signal_instances WHERE project_id=:projectId AND id=:id', { projectId, id }, transaction);
       if (!instance) throw new ApiError(404, 'WIRING_INSTANCE_NOT_FOUND', 'Экземпляр сигнала не найден в проекте');
       const [assignment] = await this.db.select<{ channel_id: string; updated_at: string }>('SELECT channel_id,updated_at FROM io_assignments WHERE project_id=:projectId AND instance_id=:id', { projectId, id }, transaction);
       const refs = await this.db.select<{ circuit_id: string; edges: number }>('SELECT m.circuit_id,(SELECT COUNT(*) FROM wire_circuit_connections c WHERE c.project_id=m.project_id AND c.circuit_id=m.circuit_id) edges FROM wire_circuit_instances m WHERE m.project_id=:projectId AND m.instance_id=:id ORDER BY m.circuit_id', { projectId, id }, transaction);
       if (refs.length > 100 || refs.reduce((total, ref) => total + ref.edges, 0) > 10000) throw new ApiError(422, 'WIRING_GRAPH_TOO_LARGE', 'Слишком много цепей или связей для одного графа экземпляра. Откройте отдельную цепь');
       const circuits: WiringCircuitGraph[] = [], paths: WiringSignalPath[] = [];
-      for (const ref of refs) circuits.push(await this.circuitIn(projectId, ref.circuit_id, transaction));
+      for (const ref of refs) circuits.push(circuitCache?.get(ref.circuit_id) ?? await this.circuitIn(projectId, ref.circuit_id, transaction));
       let candidates = 0, pathElements = 0, missingSignalPart = false;
       const signalCircuits = circuits.filter(graph => graph.circuit.kind === 'signal');
       for (const graph of signalCircuits) {
@@ -64,6 +66,5 @@ export class WiringGraph {
       if (circuits.some(graph => graph.circuit.kind !== 'signal' && graph.topology.missingEnds.length)) explanation.push('В цепях питания или экрана есть незавершённые концы.');
       const result = { projectId, instanceId: id, deviceId: instance.device_id, nature: instance.nature, assignedChannelId: assignment?.channel_id ?? null, assignedUpdatedAt: assignment?.updated_at ?? null, circuits, paths, status, explanation };
       return { ...result, fingerprint: engineeringHash({ instance, assignment: assignment ?? null, result }) };
-    });
   }
 }
