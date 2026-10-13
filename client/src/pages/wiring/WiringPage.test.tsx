@@ -4,13 +4,15 @@ import { App as AntApp } from 'antd';
 import { StyleProvider } from '@ant-design/cssinjs';
 import { createMemoryRouter,RouterProvider } from 'react-router-dom';
 import { QueryClient,QueryClientProvider } from '@tanstack/react-query';
-import type { CableDto,CableCoreDto,WireConnectionDto } from '../../../../server/src/contracts/wiring';
+import type { CableDto,CableCoreDto,WireConnectionDto,TerminalStripDto,WiringPointDto } from '../../../../server/src/contracts/wiring';
+import { ioPlacementApi } from '../ioPlacement/api';
 import WiringPage from './WiringPage';
 import { wiringApi } from './api';
 import { readWiringWrite,saveWiringWrite } from './wiringWriteState';
 let mockProject=1,mockStatus='active';
 jest.mock('../../contexts/ProjectContext',()=>({useProject:()=>({currentProjectId:mockProject,currentProject:{status:mockStatus}})}));
-jest.mock('./api',()=>{const actual=jest.requireActual('./api');return{...actual,wiringApi:{list:jest.fn(),get:jest.fn(),circuit:jest.fn(),instance:jest.fn(),history:jest.fn(),issues:jest.fn(),createCable:jest.fn(),updateCable:jest.fn(),createCore:jest.fn(),updateCore:jest.fn()}};});
+jest.mock('./api',()=>{const actual=jest.requireActual('./api');return{...actual,wiringApi:{list:jest.fn(),get:jest.fn(),circuit:jest.fn(),instance:jest.fn(),history:jest.fn(),issues:jest.fn(),createCable:jest.fn(),updateCable:jest.fn(),createCore:jest.fn(),updateCore:jest.fn(),createStrip:jest.fn(),updateStrip:jest.fn(),createPoint:jest.fn(),updatePoint:jest.fn()}};});
+jest.mock('../ioPlacement/api',()=>({ioPlacementApi:{list:jest.fn(),get:jest.fn(),channels:jest.fn(),channel:jest.fn()}}));
 const api=wiringApi as jest.Mocked<typeof wiringApi>,id='b7777777-7777-4777-8777-000000000001',stamp='2026-10-13T00:00:00.000Z';
 const cable:CableDto={id,projectId:1,createdBy:1,createdAt:stamp,updatedAt:stamp,label:'0001_Кабель',manufacturer:null,article:null,description:null,lengthM:0,lengthSource:null,cores:0,connections:0,incompleteConnections:0};
 const empty={items:[] as CableDto[],total:0,limit:25,offset:0};
@@ -18,9 +20,26 @@ function setup(route:string){const client=new QueryClient({defaultOptions:{queri
 const computedStyle=window.getComputedStyle;
 beforeAll(()=>{jest.spyOn(window,'getComputedStyle').mockImplementation(element=>computedStyle(element));});
 afterAll(()=>{jest.restoreAllMocks();});
-beforeEach(()=>{jest.clearAllMocks();sessionStorage.clear();localStorage.clear();localStorage.setItem('user',JSON.stringify({id:7}));mockProject=1;mockStatus='active';api.list.mockResolvedValue(empty);api.get.mockResolvedValue(cable);api.createCable.mockResolvedValue(cable);api.updateCable.mockResolvedValue(cable);api.history.mockResolvedValue({...empty,items:[]});api.issues.mockResolvedValue({...empty,items:[],context:{circuits:0,instances:0},fingerprint:'a'.repeat(64),generatedAt:stamp});});
+beforeEach(()=>{jest.clearAllMocks();sessionStorage.clear();localStorage.clear();localStorage.setItem('user',JSON.stringify({id:7}));mockProject=1;mockStatus='active';api.list.mockResolvedValue(empty);api.get.mockResolvedValue(cable);api.createCable.mockResolvedValue(cable);api.updateCable.mockResolvedValue(cable);api.history.mockResolvedValue({...empty,items:[]});api.issues.mockResolvedValue({...empty,items:[],context:{circuits:0,instances:0},fingerprint:'a'.repeat(64),generatedAt:stamp});jest.mocked(ioPlacementApi.list).mockResolvedValue({...empty,items:[]});});
 it('applies exact URL search/page/project to the canonical list without mixing tree pages',async()=>{
  setup('/projects/1/wiring?wireQ=0001&wirePage=2');await screen.findByText('Объекты проводки не найдены');expect(api.list).toHaveBeenCalledWith(1,'cable',{q:'0001',limit:25,offset:25},expect.any(AbortSignal),undefined);expect(screen.getByRole('searchbox',{name:'Поиск проводки'})).toHaveValue('0001');
+});
+it.each([['Новый клеммник','Обозначение клеммника'],['Новая точка подключения','Метка точки подключения']])('opens the explicit %s editor',async(button,field)=>{
+ const {user}=setup('/projects/1/wiring');await user.click(screen.getByRole('button',{name:button}));expect(await screen.findByRole('textbox',{name:field})).toBeEnabled();
+});
+it('saves a strip with an explicit unknown cabinet/location and preserves raw description',async()=>{
+ const strip:TerminalStripDto={...cable,label:'00001-XT',cabinetId:null,cabinetName:null,location:null,points:0};api.createStrip.mockResolvedValue(strip);api.get.mockResolvedValue(strip);
+ const {user,router}=setup('/projects/1/wiring');await user.click(screen.getByRole('button',{name:'Новый клеммник'}));await user.type(screen.getByRole('textbox',{name:'Обозначение клеммника'}),'00001-XT');await user.type(screen.getByRole('textbox',{name:'Описание проводки'}),'  По схеме\nбез изменений  ');await user.click(screen.getByRole('button',{name:'Сохранить'}));await waitFor(()=>expect(router.state.location.pathname).toContain('/strip/'+id));expect(api.createStrip).toHaveBeenCalledWith(1,{requestKey:expect.any(String),content:{label:'00001-XT',cabinetId:null,location:null,description:'  По схеме\nбез изменений  '}});
+});
+it('edits only the label and description of a terminal without changing its owner or kind',async()=>{
+ const point:WiringPointDto={id,projectId:1,createdBy:7,createdAt:stamp,updatedAt:stamp,kind:'terminal',stripId:'b7777777-7777-4777-8777-000000000002',label:'01',description:null,ownerLabel:'0001-XT',connectionEnds:0};api.get.mockResolvedValue(point);api.updatePoint.mockResolvedValue({...point,label:'02'});
+ const {user,router}=setup('/projects/1/wiring/point/'+id);await user.click(await screen.findByRole('button',{name:'Изменить точку подключения'}));const label=await screen.findByRole('textbox',{name:'Метка точки подключения'});await waitFor(()=>expect(label).toHaveValue('01'));expect(screen.getByText('Владелец и вид точки сохраняются: Клемма · 0001-XT')).toBeVisible();expect(screen.queryByRole('combobox',{name:'Клеммник точки'})).not.toBeInTheDocument();await user.clear(label);await user.type(label,'02');await user.click(screen.getByRole('button',{name:'Сохранить'}));await waitFor(()=>expect(router.state.location.search).not.toContain('wireEditor'));expect(api.updatePoint).toHaveBeenCalledWith(1,id,{requestKey:expect.any(String),expectedUpdatedAt:stamp,changes:{label:'02',description:null}});
+});
+it('disables saving a strip while its retained cabinet reference cannot be confirmed',async()=>{
+ const strip:TerminalStripDto={id,projectId:1,createdBy:7,createdAt:stamp,updatedAt:stamp,label:'00001-XT',cabinetId:id,cabinetName:'Шкаф 01',location:null,description:null,points:0};api.get.mockResolvedValue(strip);jest.mocked(ioPlacementApi.get).mockRejectedValue(new Error('Выбранный шкаф недоступен'));const {user}=setup('/projects/1/wiring/strip/'+id);await user.click(await screen.findByRole('button',{name:'Изменить клеммник'}));await screen.findByText('Выбранный шкаф недоступен');expect(screen.getByRole('button',{name:'Сохранить'})).toBeDisabled();expect(api.updateStrip).not.toHaveBeenCalled();
+});
+it('reloaded partial point patches show only known request values and retain exact recovery after a session error',async()=>{
+ const key='b7777777-7777-4777-8777-000000000012',body={requestKey:key,expectedUpdatedAt:stamp,changes:{description:'  Сохранённое изменение  '}};saveWiringWrite(1,{projectId:1,kind:'point',action:'patch',id,body});api.updatePoint.mockRejectedValue({response:{status:401,data:{error:{code:'AUTH_REQUIRED',message:'Сессия истекла'}}}});const {user}=setup('/projects/1/wiring?wireEditor=point&wireEditId='+id+'&wireRequest='+key);expect(await screen.findByText('Сохранённое изменение')).toBeVisible();expect(screen.queryByRole('textbox',{name:'Метка точки подключения'})).not.toBeInTheDocument();expect(api.get).not.toHaveBeenCalled();await user.click(screen.getByRole('button',{name:'Восстановить результат проводки'}));await screen.findByText('Сессия истекла');expect(readWiringWrite(1,key).request).toMatchObject({kind:'point',action:'patch',id,body});expect(api.updatePoint).toHaveBeenCalledWith(1,id,body);
 });
 it('invalid scope blocks a broader issues request until explicit reset',async()=>{
  const{user,router}=setup('/projects/1/wiring?wireTab=issues&wireInstanceId=bad');expect(await screen.findByText('Некорректные параметры проводки в адресе')).toBeVisible();expect(api.issues).not.toHaveBeenCalled();expect(api.list).not.toHaveBeenCalled();await user.click(screen.getByRole('button',{name:'Сбросить фильтры'}));await screen.findByText('Объекты проводки не найдены');expect(router.state.location.search).toBe('');

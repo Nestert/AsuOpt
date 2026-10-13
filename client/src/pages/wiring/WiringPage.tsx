@@ -11,10 +11,11 @@ import { WiringHistory } from './WiringHistory';
 import { WiringIssues } from './WiringIssues';
 import { WiringEditor } from './WiringEditor';
 import { useIoGuard } from '../ioPlacement/useIoGuard';
-import { wireHref,type WireRows } from './api';
+import { wireHref,type WireRow } from './api';
+import type { WiringEditorKind } from './wiringEditorRequest';
 import './wiring.css';
 const uuid=z.string().uuid().overwrite(value=>value.toLowerCase());
-const urlSchema=z.object({wireTab:z.enum(['cables','cores','strips','points','connections','circuits','issues','history']).default('cables'),wireQ:cableListSchema.shape.q,wirePage:z.coerce.number().int().min(1).max(1000000).default(1),wireCableId:uuid.optional(),wireStripId:uuid.optional(),wireDeviceId:numericId.optional(),wireInstanceId:uuid.optional(),wireCircuitId:uuid.optional(),wireHistoryKind:wiringEntityKindSchema.optional(),wireHistoryId:uuid.optional(),wireEditor:z.enum(['cable','core']).optional(),wireEditId:uuid.optional(),wireRequest:uuid.optional()}).strict();
+const urlSchema=z.object({wireTab:z.enum(['cables','cores','strips','points','connections','circuits','issues','history']).default('cables'),wireQ:cableListSchema.shape.q,wirePage:z.coerce.number().int().min(1).max(1000000).default(1),wireCableId:uuid.optional(),wireStripId:uuid.optional(),wireDeviceId:numericId.optional(),wireInstanceId:uuid.optional(),wireCircuitId:uuid.optional(),wireHistoryKind:wiringEntityKindSchema.optional(),wireHistoryId:uuid.optional(),wireEditor:z.enum(['cable','core','strip','point']).optional(),wireEditId:uuid.optional(),wireRequest:uuid.optional()}).strict();
 const kinds={cables:'cable',cores:'core',strips:'strip',points:'point',connections:'connection',circuits:'circuit'} as const;
 const labels={cables:'Кабели',cores:'Проводники кабеля',strips:'Клеммники',points:'Точки подключения',connections:'Соединения',circuits:'Цепи',issues:'Проблемы',history:'История'};
 export default function WiringPage(){
@@ -29,13 +30,13 @@ export default function WiringPage(){
  const activeKind=kinds[tab as keyof typeof kinds];
  const rawParams={...common,...(state?.wireDeviceId&&['cable','point','circuit'].includes(activeKind)?{deviceId:state.wireDeviceId}:{}),...(activeKind==='point'&&state?.wireStripId?{stripId:state.wireStripId}:{}),...(activeKind==='connection'&&state?.wireCircuitId?{circuitId:state.wireCircuitId}:{}),...(activeKind==='circuit'&&state?.wireInstanceId?{instanceId:state.wireInstanceId}:{})};
  const changePage=(page:number)=>patch({wirePage:String(page)},false),close=()=>{void navigate(`/projects/${project}/wiring`+(url.size?'?'+url.toString():''));};
- const edit=(editor:'cable'|'core',id?:string,parent?:string)=>patch({wireEditor:editor,wireEditId:id,wireRequest:undefined,...(parent?{wireCableId:parent}:{})},false);
+ const edit=(editor:WiringEditorKind,id?:string,parent?:string)=>patch({wireEditor:editor,wireEditId:id,wireRequest:undefined,...(parent?{wireCableId:parent}:{})},false);
  const editorUrl=()=>{const next=new URLSearchParams(url);for(const key of ['wireEditor','wireEditId','wireRequest'])next.delete(key);return next;};
  const closeEditor=async()=>{const next=editorUrl();await navigate(locationPath()+(next.size?'?'+next.toString():''));};
  const locationPath=()=>route.success?`/projects/${project}/wiring/${route.data.kind}/${route.data.entityId}`:`/projects/${project}/wiring`;
- const saved=async(row:WireRows['cable']|WireRows['core'])=>{await navigate(wireHref(project,'cableId' in row?'core':'cable',row.id,editorUrl()));};
+ const saved=async(row:WireRow,kind:WiringEditorKind)=>{await navigate(wireHref(project,kind,row.id,editorUrl()));};
  return <div className="page wire-stack"><div className="page-title"><Typography.Title level={3}>Проводка</Typography.Title><Typography.Text type="secondary">Кабели, контакты и фактические пути отдельных сигналов</Typography.Text></div>
- <Space wrap><Link to={`/projects/${project}/signal-instances`}>Отдельные сигналы</Link><Link to={`/projects/${project}/io`}>Размещение I/O</Link><Button disabled={readonly||invalid||guard.busy||!!state?.wireEditor} onClick={()=>edit('cable')}>Новый кабель</Button>{state?.wireTab==='cores'&&state.wireCableId&&<Button disabled={readonly||guard.busy||!!state.wireEditor} onClick={()=>edit('core',undefined,state.wireCableId)}>Новый проводник</Button>}</Space>
+ <Space wrap><Link to={`/projects/${project}/signal-instances`}>Отдельные сигналы</Link><Link to={`/projects/${project}/io`}>Размещение I/O</Link><Button disabled={readonly||invalid||guard.busy||!!state?.wireEditor} onClick={()=>edit('cable')}>Новый кабель</Button><Button disabled={readonly||invalid||guard.busy||!!state?.wireEditor} onClick={()=>edit('strip')}>Новый клеммник</Button><Button disabled={readonly||invalid||guard.busy||!!state?.wireEditor} onClick={()=>edit('point')}>Новая точка подключения</Button>{state?.wireTab==='cores'&&state.wireCableId&&<Button disabled={readonly||guard.busy||!!state.wireEditor} onClick={()=>edit('core',undefined,state.wireCableId)}>Новый проводник</Button>}</Space>
  {currentProject?.status==='archived'&&<Alert type="info" showIcon message="Архивный проект доступен только для чтения."/>}
  {invalid?<Alert type="error" showIcon message="Некорректные параметры проводки в адресе" action={<Button onClick={()=>{void navigate(`/projects/${project}/wiring`,{replace:true});}}>Сбросить фильтры</Button>}/>:<>
  <Tabs activeKey={tab} onChange={tab=>select(tab,tab==='cores'?state.wireCableId:undefined)} items={Object.entries(labels).filter(([key])=>key!=='cores'||!!state.wireCableId).map(([key,label])=>({key,label}))}/>

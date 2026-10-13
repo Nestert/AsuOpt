@@ -8,6 +8,7 @@ import { wiringApi as api,wireHref,wireLabel } from './api';
 import { WiringTable } from './WiringTable';
 import { WiringGraphView,WiringInstanceView } from './WiringGraphView';
 import { useState } from 'react';
+import type { WiringEditorKind } from './wiringEditorRequest';
 function CircuitGraph({project,id,url}:{project:number;id:string;url:URLSearchParams}){
  const query=useQuery({queryKey:[...projectKey(project),'wiring','graph','circuit',id],queryFn:({signal})=>api.circuit(project,id,signal)});
  return query.isError?<QueryError error={query.error} retry={query.refetch}/>:query.isPending?<Loading/>:<WiringGraphView project={project} graph={query.data} url={url}/>;
@@ -16,7 +17,7 @@ function InstanceCard({project,id,url,close}:{project:number;id:string;url:URLSe
  const query=useQuery({queryKey:[...projectKey(project),'wiring','graph','instance',id],queryFn:({signal})=>api.instance(project,id,signal)});
  return <Modal open width={1060} className="wire-card" title="Путь отдельного сигнала" onCancel={close} footer={<Button onClick={close}>Закрыть карточку</Button>}>{query.isError?<QueryError error={query.error} retry={query.refetch}/>:query.isPending?<Loading/>:<WiringInstanceView project={project} graph={query.data} url={url}/>}</Modal>;
 }
-function EntityCard({project,kind,id,url,close,readonly,edit}:{project:number;kind:WiringEntityKind;id:string;url:URLSearchParams;close:()=>void;readonly?:boolean;edit?:(kind:'cable'|'core',id?:string,parent?:string)=>void}){
+function EntityCard({project,kind,id,url,close,readonly,edit}:{project:number;kind:WiringEntityKind;id:string;url:URLSearchParams;close:()=>void;readonly?:boolean;edit?:(kind:WiringEditorKind,id?:string,parent?:string)=>void}){
  const query=useQuery({queryKey:[...projectKey(project),'wiring','entity',kind,id],queryFn:({signal})=>api.get(project,kind,id,signal)}),[page,setPage]=useState(1),data=query.data;
  const historyUrl=new URLSearchParams(url);historyUrl.set('wireTab','history');historyUrl.set('wireHistoryKind',kind);historyUrl.set('wireHistoryId',id);historyUrl.delete('wireQ');historyUrl.delete('wirePage');
  const fields=data?[
@@ -31,12 +32,12 @@ function EntityCard({project,kind,id,url,close,readonly,edit}:{project:number;ki
  return <Modal open width={1060} className="wire-card" title="Карточка объекта проводки" onCancel={close} footer={<Button onClick={close}>Закрыть карточку</Button>}>
  {query.isError?<QueryError error={query.error} retry={query.refetch}/>:query.isPending?<Loading/>:data&&<div className="wire-stack"><Tag className="wire-kind">{wiringEntityLabels[kind]}</Tag><Typography.Title className="wire-label" level={4}>{wireLabel(data)}</Typography.Title><Descriptions column={{xs:1,sm:2,md:2,lg:2,xl:2,xxl:2}} items={fields}/>
  <Link to={`/projects/${project}/wiring?${historyUrl.toString()}`}>История этого объекта</Link>
- {edit&&(kind==='cable'||kind==='core')&&<Space wrap><Button disabled={readonly} onClick={()=>edit(kind,id)}>Изменить {kind==='cable'?'кабель':'проводник'}</Button>{kind==='cable'&&<Button disabled={readonly} onClick={()=>edit('core',undefined,id)}>Добавить проводник</Button>}</Space>}
+ {edit&&(kind==='cable'||kind==='core'||kind==='strip'||kind==='point')&&<Space wrap><Button disabled={readonly} onClick={()=>edit(kind,id)}>Изменить {kind==='cable'?'кабель':kind==='core'?'проводник':kind==='strip'?'клеммник':'точку подключения'}</Button>{kind==='cable'&&<Button disabled={readonly} onClick={()=>edit('core',undefined,id)}>Добавить проводник</Button>}</Space>}
  {kind==='cable'&&<><Typography.Title level={5}>Проводники кабеля</Typography.Title><WiringTable project={project} kind="core" cableId={id} params={{q:'',limit:25,offset:(page-1)*25}} url={url} page={page} changePage={setPage}/></>}
  {kind==='strip'&&<><Typography.Title level={5}>Контакты клеммника</Typography.Title><WiringTable project={project} kind="point" params={{q:'',limit:25,offset:(page-1)*25,stripId:id}} url={url} page={page} changePage={setPage}/></>}
  {kind==='circuit'&&<CircuitGraph project={project} id={id} url={url}/>}</div>}
  </Modal>;
 }
-export function WiringCard(props:{project:number;kind:WiringEntityKind|'instance';id:string;url:URLSearchParams;close:()=>void;readonly?:boolean;edit?:(kind:'cable'|'core',id?:string,parent?:string)=>void}){
+export function WiringCard(props:{project:number;kind:WiringEntityKind|'instance';id:string;url:URLSearchParams;close:()=>void;readonly?:boolean;edit?:(kind:WiringEditorKind,id?:string,parent?:string)=>void}){
  return props.kind==='instance'?<InstanceCard {...props}/>:<EntityCard {...props} kind={props.kind}/>;
 }

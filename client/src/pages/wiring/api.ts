@@ -1,6 +1,6 @@
 import { apiClient } from '../../services/api';
 import type { Page } from '../../../../server/src/contracts/devices';
-import type { CableCreate,CablePatch,CableCoreCreate,CableCorePatch } from '../../../../server/src/contracts/wiring';
+import type { CableCreate,CablePatch,CableCoreCreate,CableCorePatch,TerminalStripCreate,TerminalStripPatch,WiringPointCreate,WiringPointPatch,WireConnectionCreate,WireConnectionPatch,WiringCircuitCreate,WiringCircuitPatch } from '../../../../server/src/contracts/wiring';
 import type { CableDto,CableCoreDto,TerminalStripDto,WiringPointDto,WireConnectionDto,WiringCircuitDto,WiringCircuitGraph,WiringInstanceGraph,WiringHistoryInput,WiringHistoryPage,WiringIssuesInput,WiringIssuesPage,WiringEntityKind } from '../../../../server/src/contracts/wiring';
 export type WireRows={cable:CableDto;core:CableCoreDto;strip:TerminalStripDto;point:WiringPointDto;connection:WireConnectionDto;circuit:WiringCircuitDto};
 export type WireRow=WireRows[WiringEntityKind];
@@ -11,6 +11,14 @@ export const wiringApi={
  updateCable:async(project:number,id:string,body:CablePatch)=>(await apiClient.put<CableDto>(path(project)+'/cables/'+id,body)).data,
  createCore:async(project:number,cableId:string,body:CableCoreCreate)=>(await apiClient.post<CableCoreDto>(path(project)+'/cables/'+cableId+'/cores',body)).data,
  updateCore:async(project:number,id:string,body:CableCorePatch)=>(await apiClient.put<CableCoreDto>(path(project)+'/cores/'+id,body)).data,
+ createStrip:async(project:number,body:TerminalStripCreate)=>(await apiClient.post<TerminalStripDto>(path(project)+'/strips',body)).data,
+ updateStrip:async(project:number,id:string,body:TerminalStripPatch)=>(await apiClient.put<TerminalStripDto>(path(project)+'/strips/'+id,body)).data,
+ createPoint:async(project:number,body:WiringPointCreate)=>(await apiClient.post<WiringPointDto>(path(project)+'/points',body)).data,
+ updatePoint:async(project:number,id:string,body:WiringPointPatch)=>(await apiClient.put<WiringPointDto>(path(project)+'/points/'+id,body)).data,
+ createConnection:async(project:number,body:WireConnectionCreate)=>(await apiClient.post<WireConnectionDto>(path(project)+'/connections',body)).data,
+ updateConnection:async(project:number,id:string,body:WireConnectionPatch)=>(await apiClient.put<WireConnectionDto>(path(project)+'/connections/'+id,body)).data,
+ createCircuit:async(project:number,body:WiringCircuitCreate)=>(await apiClient.post<WiringCircuitDto>(path(project)+'/circuits',body)).data,
+ updateCircuit:async(project:number,id:string,body:WiringCircuitPatch)=>(await apiClient.put<WiringCircuitDto>(path(project)+'/circuits/'+id,body)).data,
  list:async<K extends WiringEntityKind>(project:number,kind:K,params:unknown,signal?:AbortSignal,cableId?:string)=>(await apiClient.get<Page<WireRows[K]>>(path(project)+'/'+(kind==='core'?`cables/${cableId}/cores`:resources[kind]),{params,signal})).data,
  get:async<K extends WiringEntityKind>(project:number,kind:K,id:string,signal?:AbortSignal)=>(await apiClient.get<WireRows[K]>(path(project)+'/'+resources[kind]+'/'+id,{signal})).data,
  circuit:async(project:number,id:string,signal?:AbortSignal)=>(await apiClient.get<WiringCircuitGraph>(path(project)+'/circuits/'+id+'/graph',{signal})).data,
