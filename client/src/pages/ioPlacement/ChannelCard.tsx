@@ -69,6 +69,7 @@ export function ChannelCard({ project, id, instanceId, readonly, guard, close }:
       <Descriptions size="small" column={2} items={[
         { key: 'cabinet', label: 'Шкаф станции', children: snapshot.path.cabinet }, { key: 'controller', label: 'ПЛК', children: snapshot.path.controller },
         { key: 'station', label: 'Станция', children: snapshot.path.station }, { key: 'module', label: 'Модуль / слоты', children: snapshot.path.module + ' / ' + snapshot.path.slotLabels.join(', ') },
+        {key:'wiring',label:'Проводка',children:<Link to={'/projects/'+project+'/wiring?wireTab=points&wireChannelId='+snapshot.id}>Контакты канала</Link>},
         { key: 'channel', label: 'Канал', children: snapshot.label }, { key: 'assignment', label: 'Подключение', children: assignment ? <Link to={'/projects/' + project + '/signal-instances/' + assignment.instanceId}>{assignment.designation} · {assignment.engineeringName ?? 'Без имени'}</Link> : 'Свободен' },
         { key: 'address', label: 'Адрес', children: assignment?.address ?? 'Не задан' }, { key: 'pin', label: 'Закрепление', children: assignment?.pinned ? 'Закреплено' : 'Нет' },
       ]} />

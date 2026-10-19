@@ -54,3 +54,5 @@ it('shows archived device values without edit and delete controls', async () => 
   expect(screen.queryByRole('button', { name: /Редактировать/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Удалить устройство/ })).not.toBeInTheDocument();
 });
+
+it('links the canonical device to its project-scoped physical contacts in an archive',async()=>{setup(101,true);expect(await screen.findByRole('link',{name:'Проводка устройства'})).toHaveAttribute('href','/projects/1/wiring?wireTab=points&wireDeviceId=101');});

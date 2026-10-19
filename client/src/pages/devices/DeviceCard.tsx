@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, ConfigProvider, Form, Input, InputNumber, Popconfirm, Select, Tabs, Tag, Typography } from 'antd';
 import { CloseOutlined, EditOutlined, SaveOutlined } from '@ant-design/icons';
-import { useBlocker } from 'react-router-dom';
+import { Link,useBlocker } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createDeviceSchema, updateDeviceSchema, deviceShape, kipShape, zraShape, deviceLabels, kipLabels, zraLabels } from '../../../../server/src/contracts/devices';
 import { projectKey, workspaceApi, workspaceError, type DeviceDetail, type CreateDeviceInput, type UpdateDeviceInput, type DataCategory } from '../../workspace/api';
@@ -74,6 +74,7 @@ export default function DeviceCard({ projectId, deviceId, readonly, onClose, onC
   if (!isNew && query.isError) return <QueryError error={query.error} retry={query.refetch} />;
   return <section className="device-card" aria-label="Карточка устройства"><div className="card-header"><div><span className="eyebrow">{isNew ? 'Новое устройство' : 'Карточка устройства'}</span><Typography.Title level={4}>{detail?.device.posDesignation ?? 'Создание позиции'}</Typography.Title></div><Button type="text" icon={<CloseOutlined />} aria-label="Закрыть карточку" onClick={onClose} disabled={mutation.isPending} /></div>
     <div className="card-meta"><Tag>{({ kip: 'КИП', zra: 'ЗРА', unknown: 'Без категории' })[category]}</Tag>{hasChanges && <Tag color="gold">Не сохранено</Tag>}{!isNew && !editing && !readonly && <Button size="small" icon={<EditOutlined />} disabled={hasChanges} onClick={() => { resetForm(detail); setEditing(true); }}>Редактировать</Button>}</div>
+    {!isNew && detail && <Link to={`/projects/${projectId}/wiring?wireTab=points&wireDeviceId=${detail.device.id}`}>Проводка устройства</Link>}
     {!isNew && <TemplateBinding projectId={projectId} deviceId={deviceId as number} />}
     {error && <Alert type="error" showIcon message={error} />}
     <Form component={false} form={form} layout="vertical" disabled={readonly || mutation.isPending} onValuesChange={() => setDirty(true)} onFinish={submit} preserve>
