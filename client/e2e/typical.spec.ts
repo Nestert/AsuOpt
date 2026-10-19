@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixture';
+import { selectOpenAntOption } from './selectAntOption';
 import type { DeviceTemplate, DeviceTemplateVersion } from '../../server/src/contracts/deviceTemplates';
 import type { SignalRule } from '../../server/src/contracts/signalRules';
 const stamp='2026-10-04T10:00:00.000Z';
@@ -39,11 +40,11 @@ async function typical(page:Page,state:{requests:Array<{path:string;method:strin
 }
 test('template form validates and saves real definitions, parameters and a pinned project document',async({page,state})=>{
   await typical(page,state);await page.goto('/projects/1/typical');await page.getByRole('button',{name:'Новый шаблон',exact:true}).click();
-  const dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:'Сохранить шаблон',exact:true}).click();await expect(dialog.getByText('Введите название')).toBeVisible();
+  const dialog=page.getByRole('dialog');await expect(dialog).toHaveCSS('opacity','1');await expect(dialog).toHaveCSS('transform','none');await dialog.getByRole('button',{name:'Сохранить шаблон',exact:true}).click();await expect(dialog.getByText('Введите название')).toBeVisible();
   await dialog.getByRole('textbox',{name:'Название шаблона',exact:true}).fill('Датчик 00123');await dialog.getByRole('textbox',{name:'Тип устройства',exact:true}).fill('Датчик');await dialog.getByRole('textbox',{name:'Артикул',exact:true}).fill('00123');
-  await dialog.getByRole('button',{name:'Добавить сигнал в набор'}).click();await dialog.getByRole('combobox',{name:'Сигнал 1',exact:true}).click();await page.getByText('AI · Давление',{exact:true}).last().click();await dialog.getByRole('spinbutton',{name:'Количество сигнала 1'}).fill('3');
-  await dialog.getByText('Документы набора',{exact:true}).click();await dialog.getByRole('button',{name:'Добавить документ в набор'}).click();await dialog.getByRole('combobox',{name:'Документ набора 1'}).click();await page.getByText('PDF 0001',{exact:true}).last().click();
-  await dialog.getByRole('combobox',{name:'Версия документа 1'}).focus();await dialog.getByRole('combobox',{name:'Версия документа 1'}).press('ArrowDown');await page.getByText('v1 · 0001 Чертёж.pdf',{exact:true}).last().click();await dialog.getByRole('button',{name:'Сохранить шаблон',exact:true}).click();
+  await dialog.getByRole('button',{name:'Добавить сигнал в набор'}).click();await dialog.getByRole('combobox',{name:'Сигнал 1',exact:true}).focus();await dialog.getByRole('combobox',{name:'Сигнал 1',exact:true}).press('ArrowDown');await selectOpenAntOption(page,'AI · Давление');await dialog.getByRole('spinbutton',{name:'Количество сигнала 1'}).fill('3');
+  await dialog.getByText('Документы набора',{exact:true}).click();await dialog.getByRole('button',{name:'Добавить документ в набор'}).click();await dialog.getByRole('combobox',{name:'Документ набора 1'}).focus();await dialog.getByRole('combobox',{name:'Документ набора 1'}).press('ArrowDown');await selectOpenAntOption(page,'PDF 0001');
+  await dialog.getByRole('combobox',{name:'Версия документа 1'}).focus();await dialog.getByRole('combobox',{name:'Версия документа 1'}).press('ArrowDown');await selectOpenAntOption(page,'v1 · 0001 Чертёж.pdf');await dialog.getByRole('button',{name:'Сохранить шаблон',exact:true}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const body=state.requests.find(request=>request.path.endsWith('/device-templates')&&request.method==='POST')?.body;
   expect(body).toMatchObject({name:'Датчик 00123',content:{device:{deviceType:'Датчик',dataCategory:'kip'},kip:{article:'00123'},signals:[{signalId:1,count:3}],documents:[{documentId:5,versionId:7,role:'passport',page:null}]}});

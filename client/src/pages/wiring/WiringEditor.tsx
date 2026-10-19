@@ -1,14 +1,17 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
-import { Alert,Button,Descriptions,Form,Input,InputNumber,Modal,Select,Space,Typography } from 'antd';
+import { Alert,Button,Form,Input,InputNumber,Modal,Select,Space,Typography } from 'antd';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { conductorKindLabels,pointKindLabels,wiringEntityLabels } from '../../../../server/src/contracts/wiring';
+import { conductorKindLabels,wiringEntityLabels } from '../../../../server/src/contracts/wiring';
 import { projectKey,workspaceError } from '../../workspace/api';
 import { Loading,QueryError } from '../../workspace/QueryState';
 import { schemaErrors,serverFormErrors } from '../ioPlacement/editorHelpers';
 import type { IoGuard } from '../ioPlacement/useIoGuard';
 import { wiringApi as api,type WireRow } from './api';
 import { WiringOwnerFields } from './WiringOwnerFields';
-import type { ReferenceId } from './WiringReference';
+import { referenceKey,type ReferenceValue } from './WiringReference';
+import { WiringConnectionFields } from './WiringConnectionFields';
+import { WiringCircuitFields } from './WiringCircuitFields';
+import { WiringRequestSummary } from './WiringRequestSummary';
 import { wiringEditorRequest,wiringOwnerFields,type WiringEditorKind } from './wiringEditorRequest';
 import { readWiringWrite,saveWiringWrite,forgetWiringWrite,type WiringWriteRequest } from './wiringWriteState';
 type Row=WireRow;
@@ -24,9 +27,10 @@ async function apply(project:number,request:WiringWriteRequest):Promise<Row>{
 }
 export function WiringEditor({project,kind,id,parentId,readonly,requestKey,guard,address,onSaved,close}:{project:number;kind:WiringEditorKind;id?:string;parentId?:string;readonly:boolean;requestKey:string|null;guard:IoGuard;address:(key:string)=>void;onSaved:(row:Row,kind:WiringEditorKind)=>Promise<void>;close:()=>Promise<void>}){
  const [form]=Form.useForm(),[snapshot,setSnapshot]=useState<Row>(),[failure,setFailure]=useState<string>(),[queued,setQueued]=useState<WiringWriteRequest>(),mounted=useRef(true),sending=useRef(false),client=useQueryClient();
- const [references,setReferences]=useState<Record<string,{value:ReferenceId|null;ready:boolean}>>({});
+ const [references,setReferences]=useState<Record<string,{value:ReferenceValue;ready:boolean}>>({});
  const values=Form.useWatch(values=>values,{form,preserve:true}) as Record<string,unknown>|undefined;
- const referenceStatus=useCallback((field:string,value:ReferenceId|null,ready:boolean)=>setReferences(previous=>previous[field]?.value===value&&previous[field]?.ready===ready?previous:{...previous,[field]:{value,ready}}),[]);
+ const referenceStatus=useCallback((field:string,value:ReferenceValue,ready:boolean)=>setReferences(previous=>referenceKey(previous[field]?.value)===referenceKey(value)&&previous[field]?.ready===ready?previous:{...previous,[field]:{value,ready}}),[]);
+ const unconfirmed=(values:Record<string,unknown>)=>wiringOwnerFields(kind,values,!!id).some(field=>values[field]!=null&&(!Array.isArray(values[field])||values[field].length>0)&&(referenceKey(references[field]?.value)!==referenceKey(values[field])||!references[field]?.ready));
  const saved=readWiringWrite(project,requestKey),request=saved.request;
  const wrongTarget=!!request&&(request.kind!==kind||request.action!==(id?'patch':'create')||(request.action==='patch'&&request.id!==id)||(request.kind==='core'&&request.action==='create'&&request.parentId!==parentId));
  const issue=saved.issue??(wrongTarget?'Сохранённый запрос относится к другому объекту. Изменения заблокированы.':undefined);
@@ -45,7 +49,7 @@ export function WiringEditor({project,kind,id,parentId,readonly,requestKey,guard
  useEffect(()=>{if(!queued||queued.body.requestKey!==requestKey||sending.current)return;const input=queued;sending.current=true;setQueued(undefined);save.mutate(input);},[queued,requestKey,save]);
  const submit=(values:Record<string,unknown>)=>{
   if(readonly||guard.busy||request||issue||(id&&!snapshot)||(kind==='core'&&!id&&!parent.data))return;
-  if(wiringOwnerFields(kind,values,!!id).some(field=>values[field]!=null&&(references[field]?.value!==values[field]||!references[field]?.ready))){setFailure('Выбранный владелец ещё не подтверждён. Дождитесь загрузки или повторите проверку ссылки.');return;}
+  if(unconfirmed(values)){setFailure('Выбранные ссылки ещё не подтверждены. Дождитесь загрузки или повторите проверку ссылок.');return;}
   const key=crypto.randomUUID();let input:WiringWriteRequest;
   try{input=wiringEditorRequest(project,kind,values,key,snapshot,parentId);}catch(error){if(error&&typeof error==='object'&&'issues' in error){const issues=error.issues as ReadonlyArray<{path:readonly PropertyKey[];message:string}>;schemaErrors(form,{issues:issues.map(issue=>({...issue,path:['content','changes'].includes(String(issue.path[0]))?issue.path.slice(1):issue.path}))});}setFailure('Проверьте поля проводки');return;}
   try{input=saveWiringWrite(project,input);}catch(error){setFailure(workspaceError(error).message);return;}
@@ -54,8 +58,7 @@ export function WiringEditor({project,kind,id,parentId,readonly,requestKey,guard
  const retry=()=>{if(guard.busy||sending.current||!request||issue)return;setFailure(undefined);sending.current=true;guard.begin();save.mutate(request);};
  const cancel=()=>guard.leave(()=>{void close().then(()=>{if(request)forgetWiringWrite(project,request.body.requestKey);});},hasRequest?{title:'Закрыть запрос проводки?',content:'Закрытие не отменяет изменения, уже принятые сервером. Перед новым изменением проверьте объект и его историю.',okText:'Закрыть запрос',cancelText:'Вернуться к запросу'}:undefined);
  const locked=readonly||guard.busy||hasRequest;
- const ownersPending=wiringOwnerFields(kind,values??{},!!id).some(field=>values?.[field]!=null&&(references[field]?.value!==values[field]||!references[field]?.ready));
- const fieldLabels:Record<string,string>={label:'Обозначение',manufacturer:'Производитель',article:'Артикул',description:'Описание',lengthM:'Длина, м',lengthSource:'Источник длины',kind:kind==='point'?'Вид точки':'Вид проводника',color:'Цвет',sectionMm2:'Сечение, мм²',cabinetId:'Шкаф',location:'Расположение',deviceId:'Устройство',channelId:'Канал',stripId:'Клеммник'};
+ const ownersPending=unconfirmed(values??{});
  const summary=request?(request.action==='create'?request.body.content:request.body.changes):undefined;
  return <Modal open title={(id?'Изменить · ':'Создать · ')+wiringEntityLabels[kind]} width={820} className="wire-card" maskClosable={false} closable={!guard.busy} keyboard={!guard.busy} onCancel={cancel} footer={null}>
  <div className="wire-stack">
@@ -63,13 +66,13 @@ export function WiringEditor({project,kind,id,parentId,readonly,requestKey,guard
  {issue&&<Alert type="error" showIcon message={issue}/>}
  {request&&!issue&&<Alert type="warning" showIcon message="Запрос проводки ещё не подтверждён" description="Повтор восстанавливает результат с тем же ключом, объектом и значениями. Поля заблокированы до результата или явной отмены."/>}
  {failure&&<Alert type="error" showIcon message={failure}/>}
- {ownersPending&&!hasRequest&&<Alert type="warning" showIcon message="Выбранный владелец ещё не подтверждён. Дождитесь загрузки или повторите проверку ссылки."/>}
+ {ownersPending&&!hasRequest&&<Alert type="warning" showIcon message={kind==='connection'||kind==='circuit'?'Выбранные ссылки ещё не подтверждены. Дождитесь загрузки или повторите проверку ссылок.':'Выбранный владелец ещё не подтверждён. Дождитесь загрузки или повторите проверку ссылки.'}/>}
  {id&&!request&&!issue&&detail.isError?<QueryError error={detail.error} retry={detail.refetch}/>:id&&!snapshot&&!hasRequest?<Loading/>:<>
  {kind==='core'&&<Typography.Paragraph>Проводник принадлежит выбранному кабелю. Связь с кабелем сохраняется при редактировании.</Typography.Paragraph>}
  {kind==='core'&&(snapshot&&'cableLabel' in snapshot?<Typography.Paragraph>Кабель: {snapshot.cableLabel}</Typography.Paragraph>:!id&&!hasRequest?parent.isError?<QueryError error={parent.error} retry={parent.refetch}/>:parent.data?<Typography.Paragraph>Кабель: {parent.data.label}</Typography.Paragraph>:<Loading/>:null)}
- {summary&&!issue&&<Descriptions column={1} size="small" items={Object.entries(summary).map(([key,value])=>({key,label:fieldLabels[key]??key,children:<span className="wire-value">{value===null?'Не задано':key==='kind'?(kind==='point'?pointKindLabels[value as keyof typeof pointKindLabels]:conductorKindLabels[value as keyof typeof conductorKindLabels]):String(value)}</span>}))}/>}
- {(!request||request.action==='create'||snapshot)&&<Form form={form} layout="vertical" disabled={locked||(kind==='core'&&!id&&!parent.data)} initialValues={{label:'',kind:kind==='core'?'core':undefined,lengthM:null,sectionMm2:null,...(request?.action==='create'?request.body.content:request?.body.changes??{})}} onValuesChange={()=>{guard.setDirty(true);setFailure(undefined);}} onFinish={submit}>
- {kind==='strip'||kind==='point'?<WiringOwnerFields project={project} kind={kind} snapshot={snapshot} onStatus={referenceStatus}/>:<>
+ {summary&&!issue&&<WiringRequestSummary kind={kind} summary={summary}/>}
+ {(!request||request.action==='create'||snapshot)&&<Form form={form} layout="vertical" disabled={locked||(kind==='core'&&!id&&!parent.data)} initialValues={{label:'',kind:kind==='core'?'core':undefined,lengthM:null,sectionMm2:null,instanceIds:[],connectionIds:[],...(request?.action==='create'?request.body.content:request?.body.changes??{})}} onValuesChange={()=>{guard.setDirty(true);setFailure(undefined);}} onFinish={submit}>
+ {kind==='connection'?<WiringConnectionFields project={project} snapshot={snapshot} recovering={!!request} onStatus={referenceStatus}/>:kind==='circuit'?<WiringCircuitFields project={project} snapshot={snapshot} onStatus={referenceStatus}/>:kind==='strip'||kind==='point'?<WiringOwnerFields project={project} kind={kind} snapshot={snapshot} onStatus={referenceStatus}/>:<>
  <Form.Item name="label" label={kind==='cable'?'Обозначение кабеля':'Метка проводника'} rules={[{required:true,whitespace:true,message:'Введите обозначение'}]}><Input aria-label={kind==='cable'?'Обозначение кабеля':'Метка проводника'} maxLength={kind==='cable'?255:64}/></Form.Item>
  {kind==='cable'?<>
  <Form.Item name="manufacturer" label="Производитель"><Input aria-label="Производитель кабеля" maxLength={255}/></Form.Item>

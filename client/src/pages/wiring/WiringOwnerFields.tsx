@@ -1,8 +1,8 @@
 import { Form,Input,Select,Typography } from 'antd';
 import { pointKindLabels } from '../../../../server/src/contracts/wiring';
 import type { WireRow } from './api';
-import { WiringReference,type ReferenceId } from './WiringReference';
-export function WiringOwnerFields({project,kind,snapshot,onStatus}:{project:number;kind:'strip'|'point';snapshot?:WireRow;onStatus:(field:string,value:ReferenceId|null,ready:boolean)=>void}){
+import { WiringReference,type ReferenceStatus } from './WiringReference';
+export function WiringOwnerFields({project,kind,snapshot,onStatus}:{project:number;kind:'strip'|'point';snapshot?:WireRow;onStatus:ReferenceStatus}){
  const pointKind=Form.useWatch('kind');
  const reference=(field:string,label:string,owner:'cabinet'|'device'|'channel'|'strip',required=false)=><Form.Item name={field} label={label} preserve={false} rules={required?[{required:true,message:'Выберите владельца точки'}]:undefined} extra={!required?'Пустое поле означает, что шкаф не указан.':undefined}><WiringReference project={project} kind={owner} field={field} label={label} onStatus={onStatus}/></Form.Item>;
  return <>
