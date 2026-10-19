@@ -52,6 +52,20 @@ describe('authenticated canonical wiring API', () => {
     const retained = await request(app).get(prefix + '/connections/' + edge.body.id).set('Authorization', auth).expect(200); expect(retained.body).toMatchObject({ circuits: 0, fromPointId: terminal.body.id, toPointId: junction.body.id });
     expect(await database.query('PRAGMA foreign_key_check', { type: QueryTypes.SELECT })).toEqual([]);
   });
+  test('restores a deleted cable receipt after archival while blocking a new key and preserving audit rows', async () => {
+    const created = await request(app).post(prefix + '/cables').set('Authorization', auth).send(cableInput()).expect(201), base = prefix + '/cables/' + created.body.id + '/remove';
+    const preview = await request(app).post(base + '/preview').set('Authorization', auth).send({ expectedUpdatedAt: created.body.updatedAt }).expect(200);
+    const body = { expectedUpdatedAt: created.body.updatedAt, previewToken: preview.body.previewToken, confirmation: 'УДАЛИТЬ ОБЪЕКТ ПРОВОДКИ', requestKey: randomUUID() };
+    const removed = await request(app).post(base + '/apply').set('Authorization', auth).send(body).expect(200);
+    const audit = await database.query('SELECT * FROM wire_audit_events ORDER BY id', { type: QueryTypes.SELECT });
+    await database.query("UPDATE projects SET status='archived' WHERE id=1");
+    await request(app).get(prefix + '/cables/' + created.body.id).set('Authorization', auth).expect(404);
+    expect((await request(app).post(base + '/apply').set('Authorization', auth).send(body).expect(200)).body).toEqual(removed.body);
+    const rejected = await request(app).post(base + '/apply').set('Authorization', auth).send({ ...body, requestKey: randomUUID() }).expect(409); expect(rejected.body.error.code).toBe('PROJECT_ARCHIVED');
+    expect(await database.query('SELECT * FROM wire_audit_events ORDER BY id', { type: QueryTypes.SELECT })).toEqual(audit);
+    expect(await database.query('SELECT * FROM wire_cables', { type: QueryTypes.SELECT })).toEqual([]);
+    expect(await database.query('SELECT * FROM wire_cores', { type: QueryTypes.SELECT })).toEqual([]);
+  });
   test('archive is enforced by server; reads remain available', async () => {
     await database.query("UPDATE projects SET status='archived' WHERE id=1");
     const failed = await request(app).post(prefix + '/cables').set('Authorization', auth).send(cableInput()).expect(409); expect(failed.body.error.code).toBe('PROJECT_ARCHIVED');

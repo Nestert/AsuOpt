@@ -41,20 +41,20 @@ function parse(value:unknown,project:number):WiringWriteRequest{
   case 'circuit':return{...target,kind:input.kind,body:contract.wiringCircuitCreateSchema.parse(input.body)};
  }
 }
-function recordKey(project:number,key:string){
+export function wiringRecordKey(project:number,key:string,action:'write'|'delete'='write'){
  const owner:unknown=JSON.parse(localStorage.getItem('user')??'null');
  if(!owner||typeof owner!=='object'||!('id' in owner)||!Number.isSafeInteger(owner.id)||Number(owner.id)<=0)throw new Error('Unknown session owner');
- return `asuopt:wiring:${owner.id}:${project}:write:${uuid.parse(key)}`;
+ return `asuopt:wiring:${owner.id}:${project}:${action}:${uuid.parse(key)}`;
 }
 export function saveWiringWrite(project:number,request:WiringWriteRequest){
  const body=parse(request,project);
- try{sessionStorage.setItem(recordKey(project,body.body.requestKey),JSON.stringify(body));}
+ try{sessionStorage.setItem(wiringRecordKey(project,body.body.requestKey),JSON.stringify(body));}
  catch{throw new Error('Не удалось сохранить запрос в этой вкладке. Изменения не отправлены.');}
  return body;
 }
 export function readWiringWrite(project:number,key:string|null){
  if(key===null)return{request:undefined,issue:undefined};
- try{const request=parse(JSON.parse(sessionStorage.getItem(recordKey(project,key))??'null'),project);if(request.body.requestKey!==uuid.parse(key))throw new Error('Key mismatch');return{request,issue:undefined};}
+ try{const request=parse(JSON.parse(sessionStorage.getItem(wiringRecordKey(project,key))??'null'),project);if(request.body.requestKey!==uuid.parse(key))throw new Error('Key mismatch');return{request,issue:undefined};}
  catch{return{request:undefined,issue:'Сохранённый запрос проводки недоступен в этой вкладке. Проверьте объект и историю перед новым изменением.'};}
 }
-export function forgetWiringWrite(project:number,key:string){try{sessionStorage.removeItem(recordKey(project,key));}catch{/* The confirmed server response remains authoritative. */}}
+export function forgetWiringWrite(project:number,key:string){try{sessionStorage.removeItem(wiringRecordKey(project,key));}catch{/* The confirmed server response remains authoritative. */}}
