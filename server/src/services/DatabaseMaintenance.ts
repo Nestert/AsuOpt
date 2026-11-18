@@ -10,7 +10,7 @@ import { WiringMaintenance, wiringMaintenanceTables } from './WiringMaintenance'
 type Row=Record<string,unknown>;
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const ioTables=['io_cabinets','io_controllers','io_stations','io_slots','io_module_definitions','io_module_definition_versions','io_modules','io_module_slots','io_channels','io_channel_modes','io_assignments','io_audit_events'];
-const tables=[...wiringMaintenanceTables,'wire_audit_events',...ioTables,'projects','device_references','devices','device_identity_map','kips','zras','device_signals','signal_instances','device_signal_overrides','signals','signal_categories','device_type_signals','signal_generation_profiles','documents','document_versions','document_comparisons','background_jobs','job_notifications','import_sessions','storage_operations','maintenance_operations','device_document_links','device_audit_events','project_quality_policies','project_quality_exclusions','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_bindings','device_template_signal_refs','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs','project_signal_rule_bindings','users'];
+const tables=['project_revisions','project_revision_files',...wiringMaintenanceTables,'wire_audit_events',...ioTables,'projects','device_references','devices','device_identity_map','kips','zras','device_signals','signal_instances','device_signal_overrides','signals','signal_categories','device_type_signals','signal_generation_profiles','documents','document_versions','document_comparisons','background_jobs','job_notifications','import_sessions','storage_operations','maintenance_operations','device_document_links','device_audit_events','project_quality_policies','project_quality_exclusions','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_bindings','device_template_signal_refs','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs','project_signal_rule_bindings','users'];
 export class DatabaseMaintenance {
   constructor(private readonly database:Sequelize,private readonly storageRoot=defaultStorageRoot){}
   private select<T extends object=Row>(sql:string,replacements:Row={},transaction?:Transaction){return this.database.query<T>(sql,{replacements,transaction,type:QueryTypes.SELECT});}
@@ -38,6 +38,10 @@ export class DatabaseMaintenance {
       await read('projects','SELECT * FROM projects WHERE id=:id');const row=data.projects[0];if(!row)throw new ApiError(404,'PROJECT_NOT_FOUND','Проект не найден');
       project={id:Number(row.id),name:String(row.name),code:String(row.code),status:String(row.status)};
       if(scope.action==='project_delete'&&project.code==='DEFAULT')throw new ApiError(409,'DEFAULT_PROJECT_PROTECTED','Основной проект нельзя окончательно удалить');
+      if(scope.action==='project_delete'){
+        const versions=await this.select('SELECT version FROM schema_migrations WHERE version=21',{},transaction);
+        if(versions.length&&(await this.select('SELECT 1 FROM project_revisions WHERE project_id=:id LIMIT 1',{id:scope.projectId},transaction)).length)throw new ApiError(409,'PROJECT_HAS_REVISIONS','Проект с сохранёнными выпусками можно архивировать, но нельзя удалить окончательно');
+      }
       if(scope.action!=='project_delete'&&project.status==='archived')throw new ApiError(409,'PROJECT_ARCHIVED','Сначала восстановите проект из архива');
       const wiring=new WiringMaintenance(this.database),wiringData=await wiring.snapshot(scope.projectId,transaction,scope.action==='project_delete');
       if(scope.action==='project_wiring'){

@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 import sqlite3
@@ -69,6 +70,26 @@ class WorkspaceBackupTests(unittest.TestCase):
         self.assertTrue((self.snapshot / 'INCOMPLETE').exists())
         with self.assertRaises(ValueError):
             module.restore(self.snapshot, self.root / 'restore-missing')
+
+    def test_revision_file_must_exist_and_match_its_frozen_digest(self):
+        data = b'released file'
+        relative = 'uploads/revision-files/synthetic/7'
+        self.connection.execute('CREATE TABLE project_revision_files(revision_id TEXT, version_id INTEGER, storage_path TEXT, file_size INTEGER, sha256 TEXT)')
+        self.connection.execute('INSERT INTO project_revision_files VALUES(?,?,?,?,?)',
+                                ('synthetic', 7, relative, len(data), hashlib.sha256(data).hexdigest()))
+        self.connection.commit()
+        file = self.workspace / 'server' / relative
+        file.parent.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, 'Revision file'):
+            module.backup(self.workspace, self.root / 'missing-release')
+        file.write_bytes(data)
+        module.backup(self.workspace, self.snapshot)
+        destination = self.root / 'restored-release'
+        module.restore(self.snapshot, destination)
+        self.assertEqual((destination / 'server' / relative).read_bytes(), data)
+        file.write_bytes(b'alt copy data')
+        with self.assertRaisesRegex(ValueError, 'Revision file'):
+            module.backup(self.workspace, self.root / 'changed-release')
 
     def test_path_traversal_is_rejected(self):
         self.connection.execute("UPDATE document_versions SET storage_path='../../outside.pdf'")

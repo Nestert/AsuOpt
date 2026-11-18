@@ -1,3 +1,4 @@
+import { ProjectRevisions } from './services/ProjectRevisions';
 import express from 'express';
 import cors from 'cors';
 import bodyParser from 'body-parser';
@@ -89,6 +90,7 @@ const initialize = async () => {
     console.log('✅ Модели инициализированы');
     await recoverProjectStorage(sequelize);
     await recoverDocumentStorage(sequelize);
+    await new ProjectRevisions(sequelize, defaultStorageRoot).recover();
     await startBackgroundJobs(sequelize);
 
     initialized=true;

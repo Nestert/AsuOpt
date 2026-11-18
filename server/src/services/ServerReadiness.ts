@@ -42,7 +42,7 @@ export class ServerReadiness {
   }
   private async documents():Promise<ReadinessCheck>{
     if(this.documentFiles&&Date.now()-this.documentChecked<(this.options.dependencyCacheMs??30000))return this.documentFiles;
-    try{const versions=await this.database.query<{storage_path:string;file_size:number|null;sha256:string|null}>('SELECT storage_path,file_size,sha256 FROM document_versions',{type:QueryTypes.SELECT});for(const version of versions){const file=await storedFile(this.storageRoot,version.storage_path),stats=await fs.stat(file);if(version.file_size!==null&&stats.size!==version.file_size)throw new Error('File size mismatch');if(version.sha256!==null&&await fileHash(file)!==version.sha256)throw new Error('File checksum mismatch');}this.documentFiles={name:'document_files',ready:true,code:'OK',details:{versions:versions.length}};}
+    try{const versions=await this.database.query<{storage_path:string;file_size:number|null;sha256:string|null}>('SELECT storage_path,file_size,sha256 FROM document_versions UNION ALL SELECT storage_path,file_size,sha256 FROM project_revision_files',{type:QueryTypes.SELECT});for(const version of versions){const file=await storedFile(this.storageRoot,version.storage_path),stats=await fs.stat(file);if(version.file_size!==null&&stats.size!==version.file_size)throw new Error('File size mismatch');if(version.sha256!==null&&await fileHash(file)!==version.sha256)throw new Error('File checksum mismatch');}this.documentFiles={name:'document_files',ready:true,code:'OK',details:{versions:versions.length}};}
     catch{this.documentFiles={name:'document_files',ready:false,code:'DOCUMENT_FILES_UNAVAILABLE'};}this.documentChecked=Date.now();return this.documentFiles;
   }
   private async inspect():Promise<ReadinessReport>{

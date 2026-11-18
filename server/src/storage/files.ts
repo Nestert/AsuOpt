@@ -24,12 +24,12 @@ export async function fileHash(file: string): Promise<string> {
   for await (const chunk of createReadStream(file)) digest.update(chunk);
   return digest.digest('hex');
 }
-export function operationDirectory(root: string, relative: string, namespace: 'copies' | 'document-files' = 'copies'): string {
+export function operationDirectory(root: string, relative: string, namespace: 'copies' | 'document-files' | 'revision-files' = 'copies'): string {
   if (!new RegExp(`^${namespace}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`).test(relative)) throw new Error('Invalid storage operation directory');
   return path.join(root, relative);
 }
 
-export async function ensureOperationParent(root: string, namespace: 'copies' | 'document-files' = 'copies'): Promise<void> {
+export async function ensureOperationParent(root: string, namespace: 'copies' | 'document-files' | 'revision-files' = 'copies'): Promise<void> {
   await fs.mkdir(root, { recursive: true });
   await fs.mkdir(path.join(root, namespace), { recursive: true });
   const canonicalRoot = await fs.realpath(root), canonicalCopies = await fs.realpath(path.join(root, namespace));

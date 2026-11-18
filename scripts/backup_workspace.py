@@ -45,8 +45,14 @@ def database_inventory(path):
         if 'document_versions' in names:
             documents = [{'id': row[0], 'path': row[1]} for row in db.execute(
                 'SELECT id, storage_path FROM document_versions ORDER BY id')]
-        return {'integrity': integrity, 'foreignKeyViolations': list(db.execute('PRAGMA foreign_key_check')),
-                'tables': tables, 'documentVersions': documents}
+        inventory = {'integrity': integrity, 'foreignKeyViolations': list(db.execute('PRAGMA foreign_key_check')),
+                     'tables': tables, 'documentVersions': documents}
+        if 'project_revision_files' in names:
+            inventory['revisionFiles'] = [
+                {'revisionId': revision_id, 'versionId': version_id, 'path': stored_path, 'size': size, 'sha256': digest}
+                for revision_id, version_id, stored_path, size, digest in db.execute(
+                    'SELECT revision_id, version_id, storage_path, file_size, sha256 FROM project_revision_files ORDER BY revision_id,version_id')]
+        return inventory
 
 
 def safe_file(root, relative):
@@ -89,6 +95,11 @@ def verify(snapshot):
         if relative not in manifest['files']:
             raise ValueError(f'Document version {document["id"]} is missing: {relative}')
         safe_file(snapshot, relative)
+    for file in manifest['database'].get('revisionFiles', []):
+        relative = 'server/' + file['path']
+        expected = {'size': file['size'], 'sha256': file['sha256']}
+        if manifest['files'].get(relative) != expected:
+            raise ValueError(f'Revision file {file["versionId"]} is missing or differs from the issued copy')
     return manifest
 
 
