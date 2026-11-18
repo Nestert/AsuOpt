@@ -1,8 +1,8 @@
-import { type EstimateKind, type EstimateLine, type EstimatePrice, type EstimateSubtotal, type ProjectEstimateDto, type ProjectEstimateInput, projectEstimateSchema } from '../contracts/projectEstimate';
+import { type EstimateDifference, type EstimateKind, type EstimateLine, type EstimatePrice, type EstimateSubtotal, type ProjectEstimateDto, type ProjectEstimateInput, projectEstimateSchema } from '../contracts/projectEstimate';
 import { ApiError } from '../errors/ApiError';
 
 type Quantity = { units: bigint; scale: bigint };
-type BomMaterial = { key: string; name?: string; quantity: number | null };
+type BomMaterial = { key: string; name?: string; article?: string | null; execution?: string | null; quantity: number | null };
 const ten = BigInt(10), one = BigInt(1), two = BigInt(2);
 const basis = BigInt(10000);
 const quantity = (value: number): Quantity => {
@@ -39,12 +39,14 @@ export function estimateProject(bom: readonly BomMaterial[], raw: ProjectEstimat
   for (const item of bom) {
     if (excluded.has(item.key)) continue;
     const terms = options.get(item.key), amount = item.quantity === null ? null : quantity(item.quantity);
-    lines.push(estimateLine(item.key, 'materials', item.name ?? item.key, amount, terms?.price ?? null));
+    const identity = { article: item.article ?? null, execution: item.execution ?? null };
+    lines.push({ ...estimateLine(item.key, 'materials', item.name ?? item.key, amount, terms?.price ?? null), ...identity });
     if (terms?.reserveBasisPoints) {
       const rawReserve = amount && { units: amount.units * BigInt(terms.reserveBasisPoints), scale: amount.scale * basis };
       const roundedReserve = rawReserve && terms.roundWhole
         ? { units: (rawReserve.units + rawReserve.scale - one) / rawReserve.scale, scale: one } : rawReserve;
-      lines.push(estimateLine(item.key, 'reserve', item.name ?? item.key, roundedReserve, terms.price, { reserveBasisPoints: terms.reserveBasisPoints, reserveRoundWhole: terms.roundWhole }));
+      const reserve = { reserveBasisPoints: terms.reserveBasisPoints, reserveRoundWhole: terms.roundWhole };
+      lines.push({ ...estimateLine(item.key, 'reserve', item.name ?? item.key, roundedReserve, terms.price, reserve), ...identity });
     }
   }
   for (const row of input.extras) lines.push(estimateLine(row.id, 'extra', row.name, quantity(row.quantity), row.price));
@@ -69,7 +71,7 @@ export function estimateProject(bom: readonly BomMaterial[], raw: ProjectEstimat
   };
 }
 
-export function compareProjectEstimates(before: ProjectEstimateDto, after: ProjectEstimateDto) {
+export function compareProjectEstimates(before: ProjectEstimateDto, after: ProjectEstimateDto): EstimateDifference {
   const lineKey = (row: EstimateLine) => row.kind + ':' + row.key;
   const left = new Map(before.lines.map(row => [lineKey(row), row])), right = new Map(after.lines.map(row => [lineKey(row), row]));
   const lines = [...new Set([...left.keys(), ...right.keys()])].flatMap(id => {

@@ -51,11 +51,11 @@ export async function projectEstimateWorkbook(snapshot: BomSnapshot, report: Pro
   const book = new ExcelJS.Workbook(), stamp = new Date();
   book.creator = 'АСУ-Оптимизация'; book.created = stamp;
   page(book, 'Расчёт', [
-    ['Ключ строки', 33], ['Статья', 20], ['Наименование', 35], ['Точное количество', 22], ['Запас, б.п.', 14],
+    ['Ключ строки', 33], ['Статья', 20], ['Наименование', 35], ['Артикул', 20], ['Исполнение', 38], ['Точное количество', 22], ['Запас, б.п.', 14],
     ['Округление запаса вверх', 22], ['Цена в мин. ед.', 20], ['Валюта', 12], ['НДС', 16], ['Дата цены', 17],
     ['Источник цены', 27], ['Условия цены', 30], ['Сумма в мин. ед.', 25], ['Недостающие данные', 24],
   ], report.lines.map(row => [
-    row.key, kinds[row.kind], row.name, row.exactQuantity, row.reserveBasisPoints ?? null,
+    row.key, kinds[row.kind], row.name, row.article ?? null, row.execution ?? null, row.exactQuantity, row.reserveBasisPoints ?? null,
     row.reserveRoundWhole === undefined ? null : row.reserveRoundWhole ? 'Да' : 'Нет',
     row.price?.unitMinor.toString() ?? null, row.price?.currency ?? null, row.price ? vat[row.price.vat] : null,
     row.price?.date ?? null, row.price?.source ?? null, row.price?.conditions ?? null, row.amountMinor,

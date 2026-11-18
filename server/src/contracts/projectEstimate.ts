@@ -44,6 +44,8 @@ export interface EstimateLine {
   name: string;
   quantity: number | null;
   exactQuantity: string | null;
+  article?: string | null;
+  execution?: string | null;
   price: EstimatePrice | null;
   reserveBasisPoints?: number;
   reserveRoundWhole?: boolean;
@@ -58,4 +60,29 @@ export interface ProjectEstimateDto {
   lines: EstimateLine[];
   subtotals: EstimateSubtotal[];
   assumptions: string[];
+}
+
+export interface EstimateDifferenceLine {
+  key: string;
+  kind: EstimateKind;
+  change: 'added' | 'removed' | 'modified';
+  before: EstimateLine | null;
+  after: EstimateLine | null;
+}
+export interface EstimateDifferenceSubtotal {
+  currency: string;
+  vat: EstimatePrice['vat'];
+  beforeMinor: string | null;
+  afterMinor: string | null;
+  knownDeltaMinor: string | null;
+}
+export interface EstimateDifference {
+  lines: EstimateDifferenceLine[];
+  subtotals: EstimateDifferenceSubtotal[];
+  totalsComparable: boolean;
+}
+export interface EstimateComparisonDto {
+  before: ProjectEstimateDto;
+  after: ProjectEstimateDto;
+  difference: EstimateDifference;
 }

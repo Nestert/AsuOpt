@@ -9,6 +9,7 @@ import { Loading, NoData, QueryError } from '../../workspace/QueryState';
 import { workspaceError } from '../../workspace/api';
 import { saveDownload } from '../documents/api';
 import { bomApi, type BomScope } from './api';
+import EstimateWorkspace from './EstimateWorkspace';
 import './bom.css';
 
 const number = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 16 });
@@ -59,7 +60,34 @@ function ScheduleLine({ line, expanded, toggle }: { line: BomLine; expanded: boo
 }
 
 export default function BomPage() {
-  const { currentProjectId, currentProject } = useProject(), project = currentProjectId!;
+  const { currentProjectId, currentProject } = useProject();
+  const [search, setSearch] = useSearchParams();
+  const estimate = search.get('view') === 'estimate';
+  const archived = currentProject?.status === 'archived';
+  const changeView = (showEstimate: boolean) => {
+    if (showEstimate === estimate) return;
+    const next = new URLSearchParams(search);
+    if (showEstimate) next.set('view', 'estimate');
+    else next.delete('view');
+    setSearch(next);
+  };
+  return <main className="page bom-page">
+    <header className="bom-title page-title">
+      <div>
+        <Typography.Title level={3}>Спецификация и смета</Typography.Title>
+        <p>{estimate ? 'Варианты закупки и расчёт стоимости по текущей спецификации.' : 'Изделия и материалы по текущим данным проекта.'}</p>
+      </div>
+      <nav className="estimate-actions" aria-label="Разделы спецификации">
+        <Button type={estimate ? 'default' : 'primary'} aria-pressed={!estimate} onClick={() => changeView(false)}>Спецификация</Button>
+        <Button type={estimate ? 'primary' : 'default'} aria-pressed={estimate} onClick={() => changeView(true)}>Смета</Button>
+      </nav>
+    </header>
+    {archived && <Alert showIcon type="info" message="Проект в архиве. Доступны просмотр и выгрузка." />}
+    {estimate ? <EstimateWorkspace project={currentProjectId!} archived={archived} /> : <Schedule project={currentProjectId!} />}
+  </main>;
+}
+
+function Schedule({ project }: { project: number }) {
   const [search, setSearch] = useSearchParams();
   const q = (search.get('q') ?? '').trim().slice(0, 255);
   const rawKind = search.get('kind'), kind = bomKinds.find(value => value === rawKind);
@@ -76,10 +104,10 @@ export default function BomPage() {
   const update = (nextQ: string, nextKind?: BomKind, nextPage = 1) => {
     if (nextQ) setExpanded(undefined);
     setError(undefined);
-    const params = new URLSearchParams();
-    if (nextQ) params.set('q', nextQ);
-    if (nextKind) params.set('kind', nextKind);
-    if (nextPage > 1) params.set('page', String(nextPage));
+    const params = new URLSearchParams(search);
+    if (nextQ) params.set('q', nextQ); else params.delete('q');
+    if (nextKind) params.set('kind', nextKind); else params.delete('kind');
+    if (nextPage > 1) params.set('page', String(nextPage)); else params.delete('page');
     setSearch(params);
   };
   const download = async () => {
@@ -95,15 +123,11 @@ export default function BomPage() {
       if (!next.signal.aborted) { controller.current = null; setDownloading(false); }
     }
   };
-  return <main className="page bom-page">
-    <header className="bom-title page-title"><div>
-      <Typography.Title level={3}>Спецификация и смета</Typography.Title>
-      <p>Изделия и материалы по текущим данным проекта.</p>
-    </div>
-      <Button type="primary" icon={<DownloadOutlined aria-hidden />} disabled={query.isPending || query.isError || !query.data?.total}
+  return <>
+    <div className="estimate-actions">
+      <Button icon={<DownloadOutlined aria-hidden />} disabled={query.isPending || query.isError || !query.data?.total}
         loading={downloading} onClick={() => { void download(); }}>Скачать спецификацию XLSX</Button>
-    </header>
-    {currentProject?.status === 'archived' && <Alert showIcon type="info" message="Проект в архиве. Спецификация доступна для просмотра и выгрузки." />}
+    </div>
     {error && <Alert showIcon type="error" message={error} />}
     <div className="bom-panel">
       <div className="bom-filters">
@@ -131,5 +155,5 @@ export default function BomPage() {
     {query.data?.assumptions.length ? <details className="bom-assumptions"><summary>Предпосылки расчёта количества</summary>
       <ul>{query.data.assumptions.map(note => <li key={note}>{note}</li>)}</ul>
     </details> : null}
-  </main>;
+  </>;
 }

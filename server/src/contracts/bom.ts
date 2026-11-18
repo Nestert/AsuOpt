@@ -12,6 +12,9 @@ export const bomListSchema = bomFilterSchema.extend({
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().nonnegative().safe().default(0),
 });
+export const bomMaterialLookupSchema = z.object({
+  keys: z.array(z.string().regex(/^[a-f0-9]{64}$/)).min(1).max(60_000),
+}).strict();
 export type BomFilter = z.output<typeof bomFilterSchema>;
 export type BomListInput = z.output<typeof bomListSchema>;
 export type BomUnit = 'piece' | 'm';
@@ -38,6 +41,8 @@ export interface BomLine {
   incompleteSources: number;
   sources: BomSource[];
 }
+export type BomMaterialIdentity = Pick<BomLine, 'key' | 'name' | 'article' | 'execution'>;
+export interface BomMaterialLookup { items: BomMaterialIdentity[] }
 export interface BomProject { id: number; code: string; name: string }
 export interface BomSnapshot { project: BomProject; items: BomLine[]; assumptions: string[] }
 export type BomPage = Page<BomLine> & { project: BomProject; assumptions: string[] };

@@ -126,7 +126,12 @@ describe('project BOM from recorded engineering data', () => {
     const price = { unitMinor: 31500, currency: 'RUB', vat: 'excluded', date: '2026-11-18', source: 'КП 0009', conditions: 'Самовывоз' };
     const variant = { name: 'Базовая схема', materials: [{ key: item.key, price, reserveBasisPoints: 500, roundWhole: true }], extras: [], labor: [] };
     const post = (suffix: string, data: object) => request(app).post(url + suffix).set('Authorization', auth).send(data);
+    const selection = await post('/materials/lookup', { keys: [item.key, foreign.key, item.key] }).expect(200);
+    expect(selection.body).toEqual({ items: [{ key: item.key, name: 'Датчик', article: '0041', execution: item.execution }] });
+    await post('/materials/lookup', { keys: ['bad-key'] }).expect(400);
+    await request(app).post(url + '/materials/lookup').send({ keys: [item.key] }).expect(401);
     const estimate = await post('/estimate', variant).expect(200).expect('Cache-Control', 'private, no-store');
+    expect(estimate.body.lines).toContainEqual(expect.objectContaining({ key: item.key, article: '0041', execution: item.execution }));
     expect(estimate.body).toMatchObject({ complete: false, subtotals: [{ currency: 'RUB', vat: 'excluded', knownAmountMinor: '63000' }] });
     const changed = { ...variant, materials: [], excludedMaterials: [item.key],
       extras: [{ id: 'new-item', name: 'Альтернативный датчик', quantity: 1, price: { ...price, unitMinor: 42000 } }] };

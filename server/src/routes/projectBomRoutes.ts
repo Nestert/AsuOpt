@@ -2,7 +2,7 @@ import { applyEstimatePricesSchema, createEstimateVariantSchema, estimateVariant
 import { ProjectEstimateVariants } from '../services/ProjectEstimateVariants';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import type { Sequelize } from 'sequelize';
-import { bomFilterSchema, bomListSchema } from '../contracts/bom';
+import { bomFilterSchema, bomListSchema, bomMaterialLookupSchema, type BomMaterialLookup } from '../contracts/bom';
 import { numericId } from '../contracts/devices';
 import { validated } from '../middleware/apiValidation';
 import { ProjectBom } from '../services/ProjectBom';
@@ -38,6 +38,12 @@ export function createProjectBomRouter(database: Sequelize) {
   }));
   router.get(prefix, run(async (req, res) => {
     res.json(await bom.list(validated(numericId, req.params.projectId), validated(bomListSchema, req.query)));
+  }));
+  router.post(prefix + '/materials/lookup', run(async (req, res) => {
+    const { keys } = validated(bomMaterialLookupSchema, req.body), selected = new Set(keys);
+    const snapshot = await bom.snapshot(project(req), { q: '' });
+    const items = snapshot.items.filter(row => selected.has(row.key)).map(({ key, name, article, execution }) => ({ key, name, article, execution }));
+    res.json({ items } satisfies BomMaterialLookup);
   }));
   router.get(prefix + '/export', run(async (req, res) => {
     const filter = validated(bomFilterSchema, req.query), snapshot = await bom.snapshot(validated(numericId, req.params.projectId), filter);
