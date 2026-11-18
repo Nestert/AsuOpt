@@ -32,7 +32,7 @@ export function createProjectRevisionRouter(database: Sequelize, storageRoot: st
   }));
   router.get(prefix + '/related-projects', run(async (req, res) => {
     const { projectId } = validated(projectParams, req.params);
-    res.json(await revisions.relatedProjects(projectId));
+    res.json(await revisions.relatedProjects(projectId, req.user!.id));
   }));
   router.get(prefix + '/:revisionId', run(async (req, res) => {
     const { projectId, revisionId } = validated(revisionParams, req.params);
@@ -41,7 +41,7 @@ export function createProjectRevisionRouter(database: Sequelize, storageRoot: st
   router.get(prefix + '/:revisionId/compare/:afterId', run(async (req, res) => {
     const { projectId, revisionId, afterId } = validated(compareParams, req.params);
     const { targetProjectId } = validated(compareQuery, req.query);
-    res.json(await revisions.compare(projectId, revisionId, afterId, targetProjectId));
+    res.json(await revisions.compare(projectId, revisionId, afterId, targetProjectId, req.user!.id));
   }));
   router.get(packagePath, run(async (req, res) => {
     const { projectId, revisionId } = validated(revisionParams, req.params);

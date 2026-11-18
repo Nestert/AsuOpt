@@ -2,6 +2,9 @@ import { sequelize } from '../config/database';
 import { projectMetadataCompatibility } from './projectMetadataCompatibility';
 import { projectRemovalCompatibility } from './maintenanceRoutes';
 import { projectCopyHandler, templateCreationHandler } from './projectCopyHandler';
+import { guardProject } from '../middleware/projectAccess';
+import { validated } from '../middleware/apiValidation';
+import { numericId } from '../contracts/devices';
 import { Router } from 'express';
 import { ProjectController } from '../controllers/projectController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
@@ -36,7 +39,7 @@ router.put('/:id', validateParams(idParamSchema), validateBody(projectUpdateBody
 router.delete('/:id', validateParams(idParamSchema), validateQuery(projectDeleteQuerySchema), (req, res, next) => { if (req.query.force === 'true') requireAdmin(req, res, next); else next(); }, ProjectController.deleteProject);
 
 // Экспорт проекта
-router.get('/:id/export', validateParams(idParamSchema), ProjectController.exportProject);
+router.get('/:id/export', guardProject(sequelize, req => validated(numericId, req.params.id), () => 'read'), ProjectController.exportProject);
 
 // Копирование проекта
 router.post('/:id/copy', validateParams(idParamSchema), projectCopyHandler(sequelize, undefined, true));

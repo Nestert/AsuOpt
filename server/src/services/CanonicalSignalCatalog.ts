@@ -1,19 +1,24 @@
 import { QueryTypes, Sequelize, Transaction } from 'sequelize';
 import { ApiError } from '../errors/ApiError';
 import { SignalDefinitionPatch, type SignalDefinitionDTO } from '../contracts/devices';
+import { ProjectAccess, visibleProject } from './ProjectAccess';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 
 export interface SignalListOptions {
   limit: number; offset: number; sort: 'type' | 'name' | 'createdAt' | 'updatedAt' | 'totalCount'; order: 'ASC' | 'DESC';
-  q?: string; type?: string; projectId?: number; assignedOnly?: boolean;
+  q?: string; type?: string; projectId?: number; assignedOnly?: boolean; accessUserId?: number;
 }
+const totalCount = (scope: string) => `COALESCE((SELECT SUM(a.count) FROM device_signals a
+  JOIN device_references r ON r.id=a.deviceReferenceId AND r.project_id=a.project_id WHERE a.signalId=s.id ${scope}),0)`;
+const visibleCounts = (accessUserId?: number) => accessUserId === undefined ? '' : 'AND ' + visibleProject('r.project_id');
+
 /** The catalog is global; project counts always come from canonical assignments. */
 export class CanonicalSignalCatalog {
   constructor(private readonly database: Sequelize) {}
-  async detail(id:number):Promise<SignalDefinitionDTO> {
+  async detail(id:number, accessUserId?: number):Promise<SignalDefinitionDTO> {
     return this.database.transaction(async transaction=>{
       await this.ensureReady(transaction);
-      const [row]=await this.database.query<SignalDefinitionDTO>('SELECT s.*,COALESCE((SELECT SUM(a.count) FROM device_signals a JOIN device_references r ON r.id=a.deviceReferenceId AND r.project_id=a.project_id WHERE a.signalId=s.id),0) AS totalCount FROM signals s WHERE s.id=:id',{replacements:{id},type:QueryTypes.SELECT,transaction});
+      const [row]=await this.database.query<SignalDefinitionDTO>(`SELECT s.*,${totalCount(visibleCounts(accessUserId))} AS totalCount FROM signals s WHERE s.id=:id`,{replacements:{id,accessUserId},type:QueryTypes.SELECT,transaction});
       if(!row)throw new ApiError(404,'SIGNAL_NOT_FOUND','Сигнал не найден');
       return row;
     });
@@ -21,16 +26,16 @@ export class CanonicalSignalCatalog {
   async list(options: SignalListOptions) {
     return this.database.transaction(async (transaction) => {
       await this.ensureReady(transaction);
-      const { projectId } = options;
+      const { projectId, accessUserId } = options;
       if (options.assignedOnly && projectId === undefined) throw new ApiError(400, 'PROJECT_REQUIRED', 'Для проектного списка укажите projectId');
-      if (projectId !== undefined) {
+      if (accessUserId !== undefined && projectId !== undefined) await new ProjectAccess(this.database).require(projectId, accessUserId, 'read', transaction);
+      else if (projectId !== undefined) {
         const project = await this.database.query('SELECT id FROM projects WHERE id=:projectId', { replacements: { projectId }, type: QueryTypes.SELECT, transaction });
         if (!project.length) throw new ApiError(404, 'PROJECT_NOT_FOUND', 'Проект не найден');
       }
-      const totals = `COALESCE((SELECT SUM(a.count) FROM device_signals a JOIN device_references r ON r.id=a.deviceReferenceId AND r.project_id=a.project_id
-        WHERE a.signalId=s.id ${projectId === undefined ? '' : 'AND r.project_id=:projectId'}),0)`;
+      const totals = totalCount(projectId === undefined ? visibleCounts(accessUserId) : 'AND r.project_id=:projectId');
       const conditions: string[] = [];
-      const replacements: Record<string, unknown> = { projectId, limit: options.limit, offset: options.offset };
+      const replacements: Record<string, unknown> = { projectId, accessUserId, limit: options.limit, offset: options.offset };
       if (options.type) { conditions.push('s.type=:type'); replacements.type = options.type; }
       if (options.q) {
         replacements.q = `%${options.q.replace(/[!%_]/g, (char) => `!${char}`)}%`;
@@ -55,7 +60,7 @@ export class CanonicalSignalCatalog {
     const rows = await this.database.query<{ name: string }>('PRAGMA table_info(signals)', { type: QueryTypes.SELECT, transaction });
     return new Set(rows.map((row) => row.name));
   }
-  async save(input: SignalDefinitionPatch, id?: number) {
+  async save(input: SignalDefinitionPatch, id?: number, accessUserId?: number) {
     return this.database.transaction({ type: Transaction.TYPES.IMMEDIATE }, async (transaction) => {
       await this.ensureReady(transaction);
       if (id !== undefined) {
@@ -80,7 +85,7 @@ export class CanonicalSignalCatalog {
       } else {
         await this.database.query(`UPDATE signals SET ${keys.map((field,index) => `${quoteIdentifier(field)}=:v${index}`).join(',')} WHERE id=:id`, { replacements: { ...replacements, id }, transaction });
       }
-      const [signal] = await this.database.query(`SELECT s.*, COALESCE((SELECT SUM(a.count) FROM device_signals a JOIN device_references r ON r.id=a.deviceReferenceId AND r.project_id=a.project_id WHERE a.signalId=s.id),0) AS totalCount FROM signals s WHERE s.id=:id`, { replacements: { id }, type: QueryTypes.SELECT, transaction });
+      const [signal] = await this.database.query(`SELECT s.*, ${totalCount(visibleCounts(accessUserId))} AS totalCount FROM signals s WHERE s.id=:id`, { replacements: { id, accessUserId }, type: QueryTypes.SELECT, transaction });
       return signal;
     });
   }

@@ -20,7 +20,9 @@ describe('independent project copy of the physical wiring graph', () => {
     directory = fs.mkdtempSync(path.join(os.tmpdir(), 'asuopt-wire-copy-')); root = path.join(directory, 'uploads');
     fs.mkdirSync(path.join(root, 'documents/5'), { recursive: true });
     for (const version of [1, 2]) fs.writeFileSync(path.join(root, `documents/5/v${version}.pdf`), '%PDF-1.4 synthetic ' + version);
-    database = await engineeringFixture(path.join(directory, 'db.sqlite')); writer = new WiringWriter(database); service = new ProjectCopyService(database, root);
+    database = await engineeringFixture(path.join(directory, 'db.sqlite'));
+    await database.query("INSERT INTO project_members VALUES(1,2,'editor')");
+    writer = new WiringWriter(database); service = new ProjectCopyService(database, root);
   });
   afterEach(async () => { await database.close(); fs.rmSync(directory, { recursive: true, force: true }); });
   const populate = async () => {

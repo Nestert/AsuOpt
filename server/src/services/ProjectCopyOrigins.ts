@@ -3,6 +3,8 @@ import { QueryTypes, Sequelize, Transaction } from 'sequelize';
 import type { RelatedRevisionProject } from '../contracts/revisions';
 import { ApiError } from '../errors/ApiError';
 
+import { visibleProject } from './ProjectAccess';
+
 type OriginRow = { device_id: number; origin_id: string };
 
 export class ProjectCopyOrigins {
@@ -26,10 +28,10 @@ export class ProjectCopyOrigins {
     return new Map(rows.map(row => [row.device_id, row.origin_id]));
   }
 
-  async related(projectId: number) {
+  async related(projectId: number, accessUserId: number) {
     const rows = await this.select<RelatedRevisionProject>(`SELECT p.id,p.name,p.code FROM project_origin_groups a
       JOIN project_origin_groups b ON b.family_id=a.family_id AND b.project_id<>a.project_id
-      JOIN projects p ON p.id=b.project_id WHERE a.project_id=:projectId ORDER BY p.id`, { projectId });
+      JOIN projects p ON p.id=b.project_id WHERE a.project_id=:projectId AND ${visibleProject('p.id')} ORDER BY p.id`, { projectId, accessUserId });
     return rows;
   }
 

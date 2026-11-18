@@ -16,6 +16,7 @@ const TEST_TABLE_RESET_ORDER = [
   'kips',
   'device_references',
   'devices',
+  'project_members',
   'auth_sessions',
   'account_preferences',
   'users',

@@ -5,14 +5,15 @@ import { validated } from '../middleware/apiValidation';
 import { numericId } from '../contracts/devices';
 import { projectExportSchema } from '../contracts/exports';
 import { ApiError } from '../errors/ApiError';
+import { ProjectAccess } from '../services/ProjectAccess';
 import { projectExports } from '../services/ProjectExports';
 /** Migrated requests cannot execute the global, client-trusting old exporters. */
 export function createExportCompatibility(database:Sequelize):RequestHandler{
-  const router=Router(),service=projectExports(database);
+  const router=Router(),service=projectExports(database),access=new ProjectAccess(database);
   const context=(req:Request)=>{const raw=[req.query.projectId,req.body?.projectId].filter(value=>value!==undefined);if(!raw.length)throw new ApiError(400,'PROJECT_REQUIRED','Укажите projectId');const ids=raw.map(value=>validated(numericId,value));if(ids.some(id=>id!==ids[0]))throw new ApiError(400,'PROJECT_CONTEXT_CONFLICT','Контекст проекта не совпадает');return ids[0];};
   const scope=(req:Request)=>req.body?.scope??(req.body?.deviceIds?{mode:'selected',deviceIds:req.body.deviceIds}:req.body?.devices?{mode:'selected',deviceIds:Array.isArray(req.body.devices)?req.body.devices.map((row:{id?:number;device?:{id?:number}})=>row?.device?.id??row?.id):[]}:req.body?.filter?{mode:'filter',filter:req.body.filter}:{mode:'all'});
   const run=(kind:'devices'|'signals'|'questionnaire',format:'xlsx'|'pdf'|'docx'):RequestHandler=>async(req:Request,res:Response,next)=>{try{
-    const projectId=context(req);
+    const projectId=context(req); await access.require(projectId, req.user?.id, 'read');
     const columns=req.body?.columns===undefined?undefined:validated(z.array(z.string()),req.body.columns);
     const includePlc=req.body?.include_plc===undefined?false:validated(z.boolean(),req.body.include_plc);
     if(columns&&includePlc&&!columns.includes('plc'))columns.push('plc');

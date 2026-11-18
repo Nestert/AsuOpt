@@ -1,3 +1,5 @@
+import { v2ProjectAccess } from '../middleware/projectAccess';
+import { createProjectMemberRouter } from './projectMemberRoutes';
 import { createProjectBomRouter } from './projectBomRoutes';
 import { createProjectRevisionRouter } from './projectRevisionRoutes';
 import { createIoPlacementRouter } from './ioPlacementRoutes';
@@ -65,12 +67,15 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   const projects = new ProjectMetadataService(database);
   const comparisons = documentComparisons(database, storageRoot);
   router.use(authenticateToken);
+  router.post('/from-template/:projectId', projectCopyHandler(database, storageRoot, false, true));
+  router.use(createProjectRemovalRouter(database, storageRoot));
+  router.use('/:projectId', v2ProjectAccess(database));
+  router.use(createProjectMemberRouter(database));
   router.use(createQualityRouter(database));
   router.use(createDeviceTemplateRouter(database));
   router.use(createSignalRuleRouter(database));
   router.use(createDeviceAuditRouter(database));
   router.use(createDeviceDocumentRouter(database));
-  router.use(createProjectRemovalRouter(database, storageRoot));
   router.use(createExportV2Router(database));
   router.use(createImportV2Router(database));
   router.use(createDocumentV2Router(database, storageRoot));
@@ -87,12 +92,11 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   router.use(createSignalInstanceRouter(database));
   router.use(createIoPlacementRouter(database));
   router.use(createWiringRouter(database));
-  router.get('/', async (req, res, next) => { try { res.json(await projects.list(validated(projectListSchema, req.query))); } catch (error) { next(error); } });
+  router.get('/', async (req, res, next) => { try { res.json(await projects.list(validated(projectListSchema, req.query), req.user!.id)); } catch (error) { next(error); } });
   router.post('/', async (req, res, next) => { try { res.status(201).json(await projects.create(validated(createProjectSchema, req.body), req.user!.id)); } catch (error) { next(error); } });
-  router.get('/:projectId', async (req, res, next) => { try { const { projectId } = validated(projectParamsSchema, req.params); res.json(await projects.detail(projectId)); } catch (error) { next(error); } });
-  router.put('/:projectId', async (req, res, next) => { try { const { projectId } = validated(projectParamsSchema, req.params); res.json(await projects.update(projectId, validated(updateProjectSchema, req.body))); } catch (error) { next(error); } });
+  router.get('/:projectId', async (req, res, next) => { try { const { projectId } = validated(projectParamsSchema, req.params); res.json(await projects.detail(projectId, req.user!.id)); } catch (error) { next(error); } });
+  router.put('/:projectId', async (req, res, next) => { try { const { projectId } = validated(projectParamsSchema, req.params); res.json(await projects.update(projectId, validated(updateProjectSchema, req.body), req.user!.id)); } catch (error) { next(error); } });
   router.post('/:projectId/copy', projectCopyHandler(database, storageRoot));
-  router.post('/from-template/:projectId', projectCopyHandler(database, storageRoot, false, true));
   function mutation<T>(params: z.ZodType, body: z.ZodType<T>, action: (_ids: Record<string, number>, _body: T, _req: Request) => Promise<unknown>, status = 200) {
     return async (req: Request, res: Response, next: NextFunction) => {
       try {

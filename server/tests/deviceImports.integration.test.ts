@@ -147,7 +147,9 @@ describe('durable transactional device imports',()=>{
     expect((await request(app).get('/api/import/stats?projectId=1').expect(200)).body.stats).toMatchObject({kip:2});expect((await request(app).get('/api/import/stats?projectId=2').expect(200)).body.stats).toEqual({});
   });
   it('rejects ambiguous legacy headers rather than guessing a duplicate column',async()=>{
-    const app=express();app.use(express.json());app.use(attachRequestContext);app.use('/api/import',createImportCompatibility(database));app.use(errorHandler);
+    const app=express();app.use(express.json());app.use(attachRequestContext);
+    app.use((req,_res,next)=>{req.user={id:1,role:'user',username:'engineer',email:'engineer@test'};next();});
+    app.use('/api/import',createImportCompatibility(database));app.use(errorHandler);
     const file=await upload('Позиция;Тип;Тип;Единица\n0002;Датчик;Другой;бар');await request(app).post('/api/import/kip?projectId=1').send({tempFileName:file.session.id,columnMap:{posDesignation:'Позиция',deviceType:'Тип'}}).expect(400);
     await request(app).post('/api/import/kip?projectId=1').send({tempFileName:file.session.id,columnMap:{posDesignation:0,deviceType:1}}).expect(200);
   });

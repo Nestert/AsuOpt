@@ -15,10 +15,10 @@ import { attachRequestContext } from '../src/middleware/requestContext';
 const dependencies=()=>Promise.resolve([{name:'node',ready:true,code:'OK'},{name:'pdf_worker',ready:true,code:'OK'},{name:'pdf_export',ready:true,code:'OK'}]);
 describe('readiness uses actual file-backed schema and leaves engineering data unchanged',()=>{
  let database:Sequelize,directory:string,root:string;
- beforeEach(async()=>{directory=await fs.mkdtemp(path.join(os.tmpdir(),'asuopt-readiness-'));root=path.join(directory,'uploads');await fs.mkdir(path.join(root,'documents/5'),{recursive:true});await fs.writeFile(path.join(root,'documents/5/v1.pdf'),'first');await fs.writeFile(path.join(root,'documents/5/v2.pdf'),'second');database=await engineeringFixture(path.join(directory,'database.sqlite'));await database.query('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT,email TEXT,password TEXT,role TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT)');});
+ beforeEach(async()=>{directory=await fs.mkdtemp(path.join(os.tmpdir(),'asuopt-readiness-'));root=path.join(directory,'uploads');await fs.mkdir(path.join(root,'documents/5'),{recursive:true});await fs.writeFile(path.join(root,'documents/5/v1.pdf'),'first');await fs.writeFile(path.join(root,'documents/5/v2.pdf'),'second');database=await engineeringFixture(path.join(directory,'database.sqlite'));});
  afterEach(async()=>{await backgroundQueue(database).stop();await database.close();await fs.rm(directory,{recursive:true,force:true});});
  it('checks the complete migration revision and required physical tables, columns and indexes',async()=>{
-  expect(await canonicalSchemaCheck(database)).toMatchObject({ready:true,code:'OK',details:{version:24}});
+  expect(await canonicalSchemaCheck(database)).toMatchObject({ready:true,code:'OK',details:{version:25}});
   await database.query("UPDATE schema_migrations SET checksum='changed' WHERE version=12");expect(await canonicalSchemaCheck(database)).toMatchObject({ready:false,code:'MIGRATION_REVISION_MISMATCH'});
   await database.query('DELETE FROM schema_migrations WHERE version=12');expect(await canonicalSchemaCheck(database)).toMatchObject({ready:false,code:'MIGRATIONS_REQUIRED'});
  });
@@ -50,7 +50,6 @@ describe('readiness uses actual file-backed schema and leaves engineering data u
   await fs.unlink(path.join(root,'documents/5/v1.pdf'));let result=await new ServerReadiness(database,root,{dependencies,queue:()=>true}).check();expect(result.checks).toContainEqual({name:'document_files',ready:false,code:'DOCUMENT_FILES_UNAVAILABLE'});await fs.writeFile(path.join(root,'documents/5/v1.pdf'),'first');await database.query("UPDATE document_versions SET sha256='wrong' WHERE id=7");result=await new ServerReadiness(database,root,{dependencies,queue:()=>true}).check();expect(result.status).toBe('not_ready');
  });
  it('checks files retained by immutable revisions after source files are intact',async()=>{
-  await database.query("INSERT INTO users(id,username) VALUES(1,'engineer')");
   const revisions = new ProjectRevisions(database,root), revision = await revisions.create(1,{name:'Выпуск',comment:'',requestKey:randomUUID()},1);
   const check = () => new ServerReadiness(database,root,{dependencies,queue:()=>true}).check();
   expect((await check()).status).toBe('ready');

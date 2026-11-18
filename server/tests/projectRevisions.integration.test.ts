@@ -38,8 +38,7 @@ describe('project revisions store immutable engineering data and independent fil
     await fs.writeFile(path.join(uploads, 'documents/5/v1.pdf'), 'existing 1');
     await fs.writeFile(path.join(uploads, 'documents/5/v2.pdf'), 'existing 2');
     database = await engineeringFixture(path.join(directory, 'db.sqlite'));
-    await database.query('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT NOT NULL)');
-    await database.query("INSERT INTO users(id,username) VALUES(1,'Инженер'),(2,'Другой')");
+    await database.query("UPDATE users SET username=CASE id WHEN 1 THEN 'Инженер' ELSE 'Другой' END");
   });
   afterEach(async () => { await database.close(); await fs.rm(directory, { recursive: true, force: true }); });
   test('releases retain engineering data and a verified exact file version after live edit and deletion', async () => {
@@ -211,8 +210,7 @@ describe('project revisions store immutable engineering data and independent fil
     const oldFile = path.join(directory, 'pre-022.sqlite');
     const legacy = await engineeringFixture(oldFile, 21, false);
     try {
-      await legacy.query('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT)');
-      await legacy.query("INSERT INTO users VALUES(1,'Инженер')");
+      await legacy.query("UPDATE users SET username='Инженер' WHERE id=1");
       const oldWriter = new ProjectDeviceWriter(legacy), releases = new ProjectRevisions(legacy, uploads);
       const body = { device: { posDesignation: 'Повтор', deviceType: 'Датчик', dataCategory: 'unknown' as const } };
       const original = await oldWriter.create(1, body, { actorId: 1 });

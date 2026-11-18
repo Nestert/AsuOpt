@@ -6,6 +6,7 @@ import { migrations } from '../migrations/runner';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 export interface ReadinessCheck { name:string; ready:boolean; code:string; details?:Record<string,unknown> }
 const required:Record<string,string[]>={
+  project_members:['project_id','user_id','role'],
   auth_sessions:['id','user_id','created_at','expires_at','user_agent'],
   account_preferences:['user_id','start_section','device_page_size','updated_at'],
   wire_cables:['id','project_id','label','manufacturer','article','description','length_m','length_source','created_by','created_at','updated_at'],
@@ -69,18 +70,28 @@ export async function canonicalSchemaCheck(database:Sequelize):Promise<Readiness
     if(!/CHECK\s*\(\s*action\s+IN\s*\([^)]*'project_wiring'/i.test(maintenance.sql))return check(false,'SCHEMA_CHECK_MISSING',{table:'maintenance_operations',capability:'project_wiring'});
     const indices:Record<string,Record<string,string[]>>={wire_connections:{idx_wire_core_connection:['project_id','core_id']},wire_points:{idx_wire_device_contact:['project_id','device_id','label'],idx_wire_channel_contact:['project_id','channel_id','label'],idx_wire_terminal_contact:['project_id','strip_id','label']},io_assignments:{idx_io_channel_assignment:['project_id','channel_id'],idx_io_instance_assignment:['project_id','instance_id'],idx_io_address_controller:['project_id','controller_id','address']},background_jobs:{idx_background_jobs_id_project:['project_id','id'],idx_background_jobs_retry_parent:['parent_job_id']},device_references:{idx_device_references_proj_pos:['project_id','posDesignation'],idx_device_references_id_project:['id','project_id']},signal_instances:{idx_signal_instances_id_project:['project_id','id'],idx_signal_instances_name_project:['project_id','name']},device_signals:{idx_device_signals_instance_identity:['project_id','deviceReferenceId','signalId'],idx_device_signals_reference_signal:['deviceReferenceId','signalId']},kips:{idx_kips_device_reference:['deviceReferenceId']},zras:{idx_zras_device_reference:['deviceReferenceId']}};
     for(const [table,names]of Object.entries(indices)){const actual=await database.query<{name:string;unique:number}>(`PRAGMA index_list(${quoteIdentifier(table)})`,{type:QueryTypes.SELECT});for(const [name,fields]of Object.entries(names)){if(!actual.some(index=>index.name===name&&index.unique===1))return check(false,'SCHEMA_INDEX_MISSING',{name});const columns=await database.query<{name:string}>(`PRAGMA index_info(${quoteIdentifier(name)})`,{type:QueryTypes.SELECT});if(JSON.stringify(columns.map(column=>column.name))!==JSON.stringify(fields))return check(false,'SCHEMA_INDEX_MISMATCH',{name});}}
-    const sessionIndices = { idx_auth_sessions_user_created: ['user_id', 'created_at', 'id'], idx_auth_sessions_expiry: ['expires_at'] };
-    const authIndices = await database.query<{ name: string; partial: number }>('PRAGMA index_list(auth_sessions)', { type: QueryTypes.SELECT });
-    for (const [name, fields] of Object.entries(sessionIndices)) {
-      if (!authIndices.some(index => index.name === name && index.partial === 0)) return check(false, 'SCHEMA_INDEX_MISSING', { name });
-      const columns = await database.query<{ name: string }>(`PRAGMA index_info(${quoteIdentifier(name)})`, { type: QueryTypes.SELECT });
-      if (columns.map(column => column.name).join(',') !== fields.join(',')) return check(false, 'SCHEMA_INDEX_MISMATCH', { name });
+    const nonUniqueIndices = {
+      auth_sessions: { idx_auth_sessions_user_created: ['user_id', 'created_at', 'id'], idx_auth_sessions_expiry: ['expires_at'] },
+      project_members: { idx_project_members_user: ['user_id', 'project_id'] },
+    };
+    for (const [table, expected] of Object.entries(nonUniqueIndices)) {
+      const actual = await database.query<{ name: string; partial: number }>(`PRAGMA index_list(${quoteIdentifier(table)})`, { type: QueryTypes.SELECT });
+      for (const [name, fields] of Object.entries(expected)) {
+        if (!actual.some(index => index.name === name && index.partial === 0)) return check(false, 'SCHEMA_INDEX_MISSING', { name });
+        const columns = await database.query<{ name: string }>(`PRAGMA index_info(${quoteIdentifier(name)})`, { type: QueryTypes.SELECT });
+        if (columns.map(column => column.name).join(',') !== fields.join(',')) return check(false, 'SCHEMA_INDEX_MISMATCH', { name });
+      }
     }
     const triggers=new Set((await database.query<{name:string}>("SELECT name FROM sqlite_master WHERE type='trigger'",{type:QueryTypes.SELECT})).map(row=>row.name));
     for(const name of [...revisionRequiredTriggers,...wiringRequiredTriggers,'io_assignment_instance_immutable','io_definition_version_immutable','io_assignment_insert_compatible','io_assignment_update_compatible','io_signal_interface_guard','io_module_version_configuration','io_slot_family_guard','io_module_slot_guard','io_channel_definition_guard','io_mode_definition_guard','io_module_slot_immutable','io_station_controller_immutable','io_slot_position_immutable','io_module_configuration_immutable','io_channel_configuration_immutable','io_channel_mode_immutable',...['io_cabinets','io_controllers','io_stations','io_slots','io_module_definitions','io_modules','io_channels','io_assignments'].map(table=>table+'_identity_immutable'),'signal_instance_insert_guard','signal_instance_identity_immutable','signal_assignment_detail_count_guard','signal_definition_instance_type_guard','legacy_device_insert_disabled','canonical_assignment_required_insert','canonical_assignment_required_update','device_document_version_insert','device_document_version_update','device_template_version_immutable','device_template_document_version_insert'])if(!triggers.has(name))return check(false,'SCHEMA_TRIGGER_MISSING',{name});
     const integrity=await database.query<Record<string,string>>('PRAGMA quick_check',{type:QueryTypes.SELECT});if(integrity.length!==1||Object.values(integrity[0])[0]!=='ok')return check(false,'SQLITE_INTEGRITY_FAILED');
     if((await database.query('PRAGMA foreign_key_check',{type:QueryTypes.SELECT})).length)return check(false,'SQLITE_FOREIGN_KEYS_FAILED');
     const [enabled]=await database.query<{foreign_keys:number}>('PRAGMA foreign_keys',{type:QueryTypes.SELECT});if(enabled.foreign_keys!==1)return check(false,'SQLITE_FOREIGN_KEYS_DISABLED');
+    const orphaned = await database.query(`SELECT p.id FROM projects p WHERE NOT EXISTS (
+      SELECT 1 FROM project_members m JOIN users u ON u.id=m.user_id
+      WHERE m.project_id=p.id AND m.role='owner' AND u.is_active=1 AND u.role IN ('admin','user')
+    ) LIMIT 1`, { type: QueryTypes.SELECT });
+    if (orphaned.length) return check(false, 'PROJECT_OWNER_REQUIRED');
     return check(true,'OK',{version:migrations.at(-1)!.version});
   }catch{return check(false,'DATABASE_CHECK_FAILED');}
 }

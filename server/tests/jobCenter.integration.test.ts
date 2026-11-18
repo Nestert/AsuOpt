@@ -25,7 +25,6 @@ describe('atomic job cancellation, attempts and private notifications',()=>{
   let directory:string,root:string,database:Sequelize,imports:DeviceImports,comparisons:DocumentComparisons,center:JobCenter,extractor:jest.Mock;
   const select=(sql:string)=>database.query(sql,{type:QueryTypes.SELECT});
   beforeEach(async()=>{directory=fs.mkdtempSync(path.join(os.tmpdir(),'asuopt-job-center-'));root=path.join(directory,'uploads');database=await engineeringFixture(path.join(directory,'test.sqlite'));
-    await database.query('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT)');await database.query("INSERT INTO users VALUES(1,'engineer'),(2,'administrator')");
     fs.mkdirSync(path.join(root,'documents/5'),{recursive:true});fs.writeFileSync(path.join(root,'documents/5/v1.pdf'),'%PDF-1.4 synthetic');fs.writeFileSync(path.join(root,'documents/5/v2.pdf'),'%PDF-1.4 synthetic');
     imports=deviceImports(database);extractor=jest.fn().mockResolvedValue(extract);comparisons=documentComparisons(database,root,extractor);center=new JobCenter(database);
   });

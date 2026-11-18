@@ -10,6 +10,7 @@ import {
 } from '../contracts/accounts';
 import type { Page } from '../contracts/devices';
 import { ApiError } from '../errors/ApiError';
+import { ProjectAccess } from './ProjectAccess';
 import { User } from '../models/User';
 
 export type SessionIdentity = { userId: number; id: string };
@@ -129,6 +130,9 @@ export class Accounts {
       if (session.userId === target) throw new ApiError(409, 'ACCOUNT_SELF_MANAGEMENT', 'Свою роль и активность изменяет другой администратор');
       await this.write('UPDATE users SET role=:role,is_active=:active,updated_at=:stamp WHERE id=:target',
         { role, active: Number(active), stamp: nextStamp(before.updatedAt), target }, transaction);
+      if (!active && before.isActive) {
+        await new ProjectAccess(this.database).preserveOwnersOnDeactivation(target, session.userId, transaction);
+      }
       await this.removeSessions(target, null, transaction);
       return this.account(target, transaction);
     });

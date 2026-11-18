@@ -3,8 +3,11 @@ import { Sequelize } from 'sequelize';
 export async function legacyFixture(storage = ':memory:', autoIncrement = true): Promise<Sequelize> {
   const database = new Sequelize({ dialect: 'sqlite', storage, logging: false });
   const statements = [
-    `CREATE TABLE projects(id INTEGER PRIMARY KEY, name TEXT, status TEXT DEFAULT 'active')`,
+    `CREATE TABLE projects(id INTEGER PRIMARY KEY, name TEXT, status TEXT DEFAULT 'active', created_by INTEGER)`,
     `INSERT INTO projects(id, name) VALUES(1,'Первый'),(2,'Второй')`,
+    `CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT UNIQUE,email TEXT UNIQUE,password TEXT,role TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT)`,
+    `INSERT INTO users VALUES(1,'engineer','engineer@example.test','synthetic','admin',1,'original','original'),
+      (2,'administrator','admin@example.test','synthetic','admin',1,'original','original')`,
     `CREATE TABLE device_references(id INTEGER PRIMARY KEY${autoIncrement ? ' AUTOINCREMENT' : ''}, posDesignation TEXT NOT NULL UNIQUE,
       deviceType TEXT NOT NULL, description TEXT, systemCode TEXT, parentSystem TEXT, plcType TEXT, exVersion TEXT,
       project_id INTEGER NOT NULL DEFAULT 1, createdAt TEXT, updatedAt TEXT,

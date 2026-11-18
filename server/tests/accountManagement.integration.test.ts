@@ -4,6 +4,7 @@ import express from 'express';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { QueryTypes } from 'sequelize';
+import { projectMembers } from '../src/migrations/025_project_members';
 import { sequelize } from '../src/config/database';
 import authRoutes from '../src/routes/authRoutes';
 import { createAccountRouter, createAdminUsersRouter } from '../src/routes/accountRoutes';
@@ -37,6 +38,9 @@ describe('account management against server-owned sessions', () => {
       VALUES(1,'owner','owner@example.test',:hash,'admin',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
       (2,'engineer','engineer@example.test',:hash,'user',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
       (3,'other','other@example.test',:hash,'user',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`, { replacements: { hash } });
+    const tables = await sequelize.query("SELECT name FROM sqlite_master WHERE type='table' AND name='project_members'", { type: QueryTypes.SELECT });
+    if (!tables.length) await sequelize.transaction(transaction => projectMembers.up({ database: sequelize, transaction }));
+    else await sequelize.query("INSERT INTO project_members VALUES(1,1,'owner')");
   });
 
   it('authenticates the admin, creates users, validates passwords and revokes sessions at role or activity change', async () => {
@@ -79,6 +83,19 @@ describe('account management against server-owned sessions', () => {
     const reopened = 'Bearer ' + (await login('технолог')).body.token;
     await api.post(users + '/' + created.id + '/sessions/revoke').set('Authorization', admin).expect(200, { revoked: 1 });
     await api.get(auth + '/me').set('Authorization', reopened).expect(401);
+  });
+
+  it('hands off projects when the administrator disables their sole active owner', async () => {
+    const api = client();
+    await sequelize.query("INSERT INTO projects(id,name,code,status) VALUES(2,'Дежурная смена','SHIFT','active'),(3,'Общий','TEAM','active')");
+    await sequelize.query("INSERT INTO project_members VALUES(2,2,'owner'),(2,1,'reader'),(3,2,'owner'),(3,3,'owner')");
+    const admin = 'Bearer ' + (await api.post(auth + '/login').send({ username: 'owner', password }).expect(200)).body.token;
+    const engineer = 'Bearer ' + (await api.post(auth + '/login').send({ username: 'engineer', password }).expect(200)).body.token;
+    const current = (await api.get(account).set('Authorization', engineer).expect(200)).body.user;
+    await api.put(users + '/2').set('Authorization', admin).send({ isActive: false, expectedUpdatedAt: current.updatedAt }).expect(200);
+    await api.get(auth + '/me').set('Authorization', engineer).expect(401);
+    const owners = await sequelize.query("SELECT project_id,user_id,role FROM project_members WHERE project_id IN (2,3) AND user_id<>2 ORDER BY project_id", { type: QueryTypes.SELECT });
+    expect(owners).toEqual([{ project_id: 2, user_id: 1, role: 'owner' }, { project_id: 3, user_id: 3, role: 'owner' }]);
   });
 
   it('scopes personal preferences and session revocation to the account', async () => {

@@ -2,6 +2,7 @@ import { NextFunction, Request, RequestHandler, Response, Router } from 'express
 import { QueryTypes, Sequelize } from 'sequelize';
 import { z } from 'zod';
 import { CanonicalSignalCatalog } from '../services/CanonicalSignalCatalog';
+import { guardProject, isReadMethod } from '../middleware/projectAccess';
 import { requireAdmin } from '../middleware/auth';
 import { ApiError } from '../errors/ApiError';
 import { ProjectDeviceReader } from '../services/ProjectDeviceReader';
@@ -41,6 +42,14 @@ export function createCanonicalCompatibility(database: Sequelize, family: Family
   const router = Router();
   const reader = new ProjectDeviceReader(database);
   const writer = new ProjectDeviceWriter(database);
+  const gate = guardProject(database, projectId, req =>
+    isReadMethod(req.method) || (req.method === 'POST' && /^\/by-ids\/?$/i.test(req.path)) ? 'read' : 'edit');
+  router.use((req, res, next) => {
+    const catalogRoot = family === 'signals' && !/^\/(?:summary(?:\/|$)|device\/|assign(?:\/|$))/i.test(req.path);
+    const retired = req.method === 'DELETE' && /^\/(?:clear|duplicates)\/?$/i.test(req.path);
+    if (catalogRoot || retired) { next(); return; }
+    gate(req, res, next);
+  });
   const listOptions = z.object({
     limit: z.coerce.number().int().min(1).max(1000).default(100), offset: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),
     sort: z.enum(['posDesignation', 'deviceType', 'description', 'systemCode', 'createdAt', 'updatedAt']).default('posDesignation'),
@@ -184,13 +193,13 @@ export function createCanonicalCompatibility(database: Sequelize, family: Family
     });
     const catalogList = run(async (req, res) => {
       const options = parse(catalogOptions, { ...req.query, ...(req.params.type ? { type: req.params.type } : {}) });
-      const result = await catalog.list({ ...options, order: options.order ?? 'ASC', projectId: req.query.projectId === undefined ? undefined : projectId(req), assignedOnly: options.filterByProject === 'true' });
+      const result = await catalog.list({ ...options, order: options.order ?? 'ASC', projectId: req.query.projectId === undefined ? undefined : projectId(req), accessUserId: req.user!.id, assignedOnly: options.filterByProject === 'true' });
       if (result.total > result.items.length) res.setHeader('X-Items-Limited', 'true');
       res.json(req.query.limit !== undefined || req.query.offset !== undefined ? result : result.items);
     });
     router.get('/', catalogList); router.get('/type/:type', catalogList);
-    router.post('/', requireAdmin, run(async (req, res) => { res.status(201).json(await catalog.save(parse(signalDefinitionCreateSchema, req.body))); }));
-    router.put('/:id', requireAdmin, run(async (req, res) => { res.json(await catalog.save(parse(signalDefinitionPatchSchema, req.body), parse(numericId, req.params.id))); }));
+    router.post('/', requireAdmin, run(async (req, res) => { res.status(201).json(await catalog.save(parse(signalDefinitionCreateSchema, req.body), undefined, req.user!.id)); }));
+    router.put('/:id', requireAdmin, run(async (req, res) => { res.json(await catalog.save(parse(signalDefinitionPatchSchema, req.body), parse(numericId, req.params.id), req.user!.id)); }));
     router.delete('/clear', requireAdmin, (_req, _res, next) => next(new ApiError(410, 'LEGACY_OPERATION_RETIRED', 'Глобальная очистка сигналов выведена из старого API')));
     router.delete('/:id', requireAdmin, run(async (req, res) => { await catalog.remove(parse(numericId, req.params.id)); res.json({ message: 'Сигнал удалён' }); }));
   }

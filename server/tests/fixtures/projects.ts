@@ -3,7 +3,7 @@ import { legacyFixture } from './legacyDevices';
 export async function projectFixture(file: string, autoIncrement = true) {
   const database = await legacyFixture(file, autoIncrement);
   await database.query('DROP TABLE document_versions');
-  for (const column of ['description TEXT','code TEXT','settings TEXT','created_by INTEGER','created_at TEXT','updated_at TEXT']) await database.query(`ALTER TABLE projects ADD COLUMN ${column}`);
+  for (const column of ['description TEXT','code TEXT','settings TEXT','created_at TEXT','updated_at TEXT']) await database.query(`ALTER TABLE projects ADD COLUMN ${column}`);
   await database.query("CREATE UNIQUE INDEX idx_project_code ON projects(code)");
   await database.query("UPDATE projects SET code=CASE WHEN id=1 THEN 'P1' ELSE 'P2' END,settings='{\"units\":\"мА\"}',created_at='original',updated_at='original'");
   await database.query('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id),name TEXT,description TEXT,created_by INTEGER,created_at TEXT,updated_at TEXT)');

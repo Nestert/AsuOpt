@@ -1,3 +1,4 @@
+import type { ProjectRole } from './projectAccess';
 import { z } from 'zod';
 import { numericId } from './devices';
 export const copyProjectSchema = z.object({
@@ -30,5 +31,5 @@ export type ProjectListInput = z.infer<typeof projectListSchema>;
 export interface ProjectDTO {
   id: number; name: string; code: string; description: string | null; status: 'active' | 'archived' | 'template';
   settings: string | null; createdBy: number | null; createdAt: string | null; updatedAt: string | null;
-  deviceCount: number; documentCount: number;
+  deviceCount: number; documentCount: number; role?: ProjectRole;
 }

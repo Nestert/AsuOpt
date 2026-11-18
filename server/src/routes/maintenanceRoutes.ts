@@ -12,14 +12,14 @@ const admin:RequestHandler=(req,res,next)=>requireAdmin(req,res,next);
 export function createMaintenanceRouter(database:Sequelize=sequelize,root=defaultStorageRoot){
   const router=Router(),service=new DatabaseMaintenance(database,root);router.use(authenticateToken,admin);
   router.get('/overview',async(_req,res,next)=>{try{res.json(await service.overview());}catch(error){next(error);}});
-  router.post('/preview',async(req,res,next)=>{try{res.json(await service.preview(validated(maintenanceScopeSchema,req.body)));}catch(error){next(error);}});
+  router.post('/preview',async(req,res,next)=>{try{res.json(await service.preview(validated(maintenanceScopeSchema,req.body), req.user!.id));}catch(error){next(error);}});
   router.post('/apply',async(req,res,next)=>{try{res.json(await service.apply(validated(maintenanceApplySchema,req.body),req.user!.id));}catch(error){next(error);}});
   router.post('/files/recover',async(_req,res,next)=>{try{res.json(await service.recoverFiles());}catch(error){next(error);}});
   return router;
 }
 export function createProjectRemovalRouter(database:Sequelize,root=defaultStorageRoot){
   const router=Router(),service=new DatabaseMaintenance(database,root);
-  router.get('/:projectId/delete/preview',admin,async(req,res,next)=>{try{const id=validated(numericId,req.params.projectId);res.json(await service.preview({action:'project_delete',projectId:id}));}catch(error){next(error);}});
+  router.get('/:projectId/delete/preview',admin,async(req,res,next)=>{try{const id=validated(numericId,req.params.projectId);res.json(await service.preview({action:'project_delete',projectId:id}, req.user!.id));}catch(error){next(error);}});
   router.delete('/:projectId',admin,async(req,res,next)=>{try{const id=validated(numericId,req.params.projectId),body=validated(maintenanceApplySchema.omit({scope:true}),req.body);res.json(await service.apply({...body,scope:{action:'project_delete',projectId:id}},req.user!.id));}catch(error){next(error);}});
   return router;
 }

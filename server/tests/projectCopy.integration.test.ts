@@ -32,6 +32,7 @@ describe('complete project copy and recoverable files (file SQLite)', () => {
     await fs.writeFile(path.join(uploads,'documents/5/v1.pdf'),'PDF 24 4–20 первая версия');
     await fs.writeFile(path.join(uploads,'documents/5/v2.pdf'),'PDF 25 вторая версия');
     database = await projectFixture(path.join(directory,'test.sqlite')); await runVersionedMigrations(database);
+    await database.query("INSERT INTO project_members VALUES(1,2,'editor')");
     service = new ProjectCopyService(database, uploads);
   });
   afterEach(async () => { await database.close(); await fs.rm(directory,{ recursive: true,force: true }); });

@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { QueryTypes, Sequelize, Transaction } from 'sequelize';
 import { maintenanceScopeSchema, maintenanceApplySchema, type MaintenanceScope, type MaintenanceApply, type MaintenancePreview, type MaintenanceResult, type MaintenanceOverview } from '../contracts/maintenance';
+import { ProjectAccess } from './ProjectAccess';
 import { ApiError } from '../errors/ApiError';
 import { documentStorage } from './DocumentStorage';
 import { defaultStorageRoot } from '../storage/config';
@@ -66,7 +67,7 @@ export class DatabaseMaintenance {
       if(scope.action==='project_delete')for(const name of ioTables.filter(name=>name!=='io_assignments'))if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id`);counts[name]=data[name].length;}
       if(foundationTables.has('signal_instances')){await read('signal_instances','SELECT * FROM signal_instances WHERE project_id=:id ORDER BY id');counts.signal_instances=data.signal_instances.length;}
       if(scope.action!=='project_assignments')for(const name of ['device_document_links','project_quality_exclusions','device_template_bindings','project_signal_rule_bindings'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id ORDER BY device_id`);counts[name]=data[name].length;}
-      if(scope.action==='project_delete')for(const name of ['project_estimate_variants','job_notifications','device_audit_events','project_quality_policies','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id`);counts[name]=data[name].length;}
+      if(scope.action==='project_delete')for(const name of ['project_members','project_estimate_variants','job_notifications','device_audit_events','project_quality_policies','project_quality_runs','import_profiles','device_templates','device_template_versions','device_template_document_refs','engineering_operation_results','project_signal_rule_policies','project_signal_rule_refs'])if(foundationTables.has(name)){await read(name,`SELECT * FROM ${name} WHERE project_id=:id`);counts[name]=data[name].length;}
       // Clearing rows must not race a pending or in-memory import for this project.
       await read('jobs','SELECT * FROM background_jobs WHERE project_id=:id ORDER BY id');
       await read('imports','SELECT id,preview_token,preview,job_id,sha256,created_at FROM import_sessions WHERE project_id=:id ORDER BY id');
@@ -85,7 +86,13 @@ export class DatabaseMaintenance {
     const confirmation=project?.code??'СПРАВОЧНИК',previewToken=digest({scope,data});
     return{preview:{scope,project,counts,confirmation,previewToken},data};
   }
-  async preview(scope:MaintenanceScope):Promise<MaintenancePreview>{scope=maintenanceScopeSchema.parse(scope);return this.database.transaction(async transaction=>(await this.snapshot(scope,transaction)).preview);}
+  async preview(scope:MaintenanceScope, actorId?:number):Promise<MaintenancePreview>{
+    scope=maintenanceScopeSchema.parse(scope);
+    return this.database.transaction(async transaction=>{
+      if(actorId!==undefined&&'projectId' in scope)await new ProjectAccess(this.database).require(scope.projectId,actorId,'owner',transaction);
+      return (await this.snapshot(scope,transaction)).preview;
+    });
+  }
   private async devices(projectId:number,transaction:Transaction){
     const filters={id:projectId};
     await this.write('DELETE FROM device_signals WHERE project_id=:id',filters,transaction);
@@ -97,9 +104,15 @@ export class DatabaseMaintenance {
   async apply(input:MaintenanceApply,actorId:number):Promise<MaintenanceResult>{
     input=maintenanceApplySchema.parse(input);const fingerprint=digest({input,actorId});
     const result=await this.database.transaction({type:Transaction.TYPES.IMMEDIATE},async transaction=>{
-      await this.ready(transaction);const [previous]=await this.select<{fingerprint:string;result:string}>('SELECT fingerprint,result FROM maintenance_operations WHERE id=:id',{id:input.requestKey},transaction);
+      await this.ready(transaction);const [previous]=await this.select<{fingerprint:string;result:string;actor_id:number;project_id:number|null;action:string}>('SELECT fingerprint,result,actor_id,project_id,action FROM maintenance_operations WHERE id=:id',{id:input.requestKey},transaction);
+      const {scope}=input;
+      if(scope.action==='project_delete'&&previous?.action==='project_delete'&&previous.project_id===scope.projectId&&previous.actor_id===actorId){
+        if(previous.fingerprint!==fingerprint)throw new ApiError(409,'MAINTENANCE_KEY_CONFLICT','Ключ уже использован для другой операции');
+        return JSON.parse(previous.result) as MaintenanceResult;
+      }
+      if('projectId' in scope)await new ProjectAccess(this.database).require(scope.projectId,actorId,'owner',transaction);
       if(previous){if(previous.fingerprint!==fingerprint)throw new ApiError(409,'MAINTENANCE_KEY_CONFLICT','Ключ уже использован для другой операции');return JSON.parse(previous.result) as MaintenanceResult;}
-      const {scope}=input,{preview,data}=await this.snapshot(scope,transaction);
+      const {preview,data}=await this.snapshot(scope,transaction);
       if(preview.previewToken!==input.previewToken)throw new ApiError(409,'MAINTENANCE_CHANGED','Данные изменились. Повторите предпросмотр');
       if(input.confirmation!==preview.confirmation)throw new ApiError(400,'MAINTENANCE_CONFIRMATION','Введите код подтверждения',undefined,{confirmation:['Введите код точно как в предпросмотре']});
       const stamp=new Date().toISOString();

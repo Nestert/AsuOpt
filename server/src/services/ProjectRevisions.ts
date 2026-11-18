@@ -1,3 +1,4 @@
+import { ProjectAccess } from './ProjectAccess';
 import { ProjectCopyOrigins } from './ProjectCopyOrigins';
 import type { RevisionComparisonDto } from '../contracts/revisions';
 import { createHash, randomUUID } from 'crypto';
@@ -116,13 +117,16 @@ export class ProjectRevisions {
     return data;
   }
 
-  async relatedProjects(projectId: number) {
+  async relatedProjects(projectId: number, userId: number) {
     await this.project(projectId);
-    return new ProjectCopyOrigins(this.database).related(projectId);
+    return new ProjectCopyOrigins(this.database).related(projectId, userId);
   }
 
-  async compare(projectId: number, beforeId: string, afterId: string, targetProjectId = projectId): Promise<RevisionComparisonDto> {
+  async compare(projectId: number, beforeId: string, afterId: string, targetProjectId = projectId, accessUserId?: number): Promise<RevisionComparisonDto> {
     return this.database.transaction(async transaction => {
+      if (accessUserId !== undefined && targetProjectId !== projectId) {
+        await new ProjectAccess(this.database).require(targetProjectId, accessUserId, 'read', transaction);
+      }
       const before = await this.snapshot(projectId, beforeId, transaction);
       const after = await this.snapshot(targetProjectId, afterId, transaction);
       if (targetProjectId === projectId) return { beforeId, afterId, devices: compareProjectRevisionDevices(comparable(before), comparable(after)) };

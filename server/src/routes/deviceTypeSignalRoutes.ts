@@ -1,24 +1,15 @@
-import express, { Request, Response, NextFunction } from 'express';
-import * as deviceTypeSignalController from '../controllers/deviceTypeSignalController';
+import { Router } from 'express';
+import type { Sequelize } from 'sequelize';
+import { sequelize } from '../config/database';
+import { projectDeviceTypes } from '../controllers/deviceTypeSignalController';
 import { authenticateToken } from '../middleware/auth';
 
-const router = express.Router();
+export function createDeviceTypeSignalRouter(database: Sequelize = sequelize) {
+  const router = Router();
+  router.use(authenticateToken);
+  router.get(['/unique-device-types', '/unique-device-types-reference'], projectDeviceTypes(database));
+  router.get('/summary', projectDeviceTypes(database, true));
+  return router;
+}
 
-router.use(authenticateToken);
-
-// Получение списка уникальных типов устройств
-router.get('/unique-device-types', (req: Request, res: Response, next: NextFunction) => {
-  deviceTypeSignalController.getUniqueDeviceTypes(req, res).catch(next);
-});
-
-// Получение списка уникальных типов устройств из таблицы DeviceReference
-router.get('/unique-device-types-reference', (req: Request, res: Response, next: NextFunction) => {
-  deviceTypeSignalController.getUniqueDeviceTypesFromReference(req, res).catch(next);
-});
-
-// Получение сводной таблицы сигналов
-router.get('/summary', (req: Request, res: Response, next: NextFunction) => {
-  deviceTypeSignalController.getSignalsSummary(req, res).catch(next);
-});
-
-export default router;
+export default createDeviceTypeSignalRouter();

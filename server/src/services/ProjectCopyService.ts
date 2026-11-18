@@ -12,13 +12,15 @@ import { ApiError } from '../errors/ApiError';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 import { ensureOperationParent, fileHash, operationDirectory, storedFile } from '../storage/files';
 import { DeviceAudit } from './DeviceAudit';
+import { ProjectAccess } from './ProjectAccess';
 import { ensureProjectCodeAvailable } from './projectCodes';
 
 type Row = Record<string, unknown> & { id: number };
 export class ProjectCopyService {
   private recovery?: Promise<void>;
+  private readonly access: ProjectAccess;
   private tail: Promise<unknown> = Promise.resolve();
-  constructor(private readonly database: Sequelize, private readonly storageRoot: string) {}
+  constructor(private readonly database: Sequelize, private readonly storageRoot: string) { this.access = new ProjectAccess(database); }
   private select<T extends object>(sql: string, replacements: Record<string, unknown> = {}, transaction?: Transaction) {
     return this.database.query<T>(sql, { replacements, transaction, type: QueryTypes.SELECT });
   }
@@ -57,6 +59,7 @@ export class ProjectCopyService {
     this.tail = operation; return operation;
   }
   private async performCopy(sourceProjectId: number, input: CopyProjectInput, userId: number, requireTemplate: boolean) {
+    await this.access.require(sourceProjectId, userId, 'edit');
     await this.recover();
     const operationId = randomUUID(), relative = `copies/${operationId}`;
     const directory = operationDirectory(this.storageRoot, relative), timestamp = new Date().toISOString();
@@ -64,6 +67,7 @@ export class ProjectCopyService {
     try {
       return await this.database.transaction({ type: Transaction.TYPES.IMMEDIATE }, async (transaction) => {
         await this.ready(transaction);
+        await this.access.require(sourceProjectId, userId, 'edit', transaction);
         const [operation] = await this.select<{ state: string }>('SELECT state FROM storage_operations WHERE id=:id', { id: operationId }, transaction);
         if (operation?.state !== 'staged') throw new ApiError(409, 'PROJECT_COPY_INTERRUPTED', 'Копирование было отменено восстановлением. Повторите запрос');
         const [source] = await this.select<Row>('SELECT * FROM projects WHERE id=:id', { id: sourceProjectId }, transaction);
@@ -71,6 +75,7 @@ export class ProjectCopyService {
         if (requireTemplate && source.status !== 'template') throw new ApiError(400, 'PROJECT_NOT_TEMPLATE', 'Выбранный проект не является шаблоном');
         await ensureProjectCodeAvailable(this.database, input.code, transaction);
         const targetId = await this.insert('projects', this.clone(source, { name: input.name, code: input.code, description: input.description === undefined ? source.description : input.description, status: 'active', created_by: userId, created_at: timestamp, updated_at: timestamp }), transaction);
+        await this.access.grantOwner(targetId, userId, transaction);
         const devices = await this.select<Row>('SELECT * FROM device_references WHERE project_id=:projectId ORDER BY id', { projectId: sourceProjectId }, transaction);
         const deviceIds = new Map<number,number>();
         for (const device of devices) deviceIds.set(device.id, await this.insert('device_references', this.clone(device, { project_id: targetId, parentDeviceReferenceId: null }), transaction));

@@ -4,13 +4,15 @@ import { QueryTypes, Sequelize } from 'sequelize';
 import { createProjectV2Router } from '../src/routes/projectV2Routes';
 import { attachRequestContext } from '../src/middleware/requestContext';
 import { errorHandler } from '../src/middleware/errorHandler';
-import { canonicalDeviceIdentity } from '../src/migrations/006_canonical_device_identity';
 import { runVersionedMigrations } from '../src/migrations/runner';
 import { legacyFixture } from './fixtures/legacyDevices';
 
 jest.mock('../src/middleware/auth', () => ({
   authenticateToken: (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    if (req.headers.authorization === 'Bearer test') next();
+    if (req.headers.authorization === 'Bearer test') {
+      req.user = { id: 1, role: 'user', username: 'engineer', email: 'engineer@example.test' };
+      next();
+    }
     else res.status(401).json({ error: { code: 'UNAUTHORIZED' } });
   },
 }));
@@ -30,11 +32,9 @@ describe('project-scoped v2 read API', () => {
   let app: express.Application;
   beforeEach(async () => {
     database = await legacyFixture();
-    await runVersionedMigrations(database, [canonicalDeviceIdentity]);
+    await runVersionedMigrations(database);
     await database.query("INSERT INTO device_references(id,posDesignation,deviceType,project_id) VALUES(201,'0001','Клапан',2)");
-    await database.query("INSERT INTO devices(id,deviceDesignation,project_id) VALUES(8,'0001',2)");
-    await database.query('INSERT INTO device_identity_map VALUES(8,201)');
-    await database.query('INSERT INTO device_signals(id,deviceId,signalId,count,project_id,deviceReferenceId) VALUES(21,8,11,10,2,201)');
+    await database.query('INSERT INTO device_signals(id,deviceId,signalId,count,project_id,deviceReferenceId) VALUES(21,NULL,11,10,2,201)');
     app = appFor(database);
   });
   afterEach(async () => { await database.close(); });
