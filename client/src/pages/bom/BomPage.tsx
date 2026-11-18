@@ -63,7 +63,7 @@ export default function BomPage() {
   const { currentProjectId, currentProject } = useProject();
   const [search, setSearch] = useSearchParams();
   const estimate = search.get('view') === 'estimate';
-  const archived = currentProject?.status === 'archived';
+  const archived = currentProject?.status === 'archived', readonly = archived || currentProject?.role === 'reader';
   const changeView = (showEstimate: boolean) => {
     if (showEstimate === estimate) return;
     const next = new URLSearchParams(search);
@@ -83,7 +83,7 @@ export default function BomPage() {
       </nav>
     </header>
     {archived && <Alert showIcon type="info" message="Проект в архиве. Доступны просмотр и выгрузка." />}
-    {estimate ? <EstimateWorkspace project={currentProjectId!} archived={archived} /> : <Schedule project={currentProjectId!} />}
+    {estimate ? <EstimateWorkspace project={currentProjectId!} archived={readonly} /> : <Schedule project={currentProjectId!} />}
   </main>;
 }
 

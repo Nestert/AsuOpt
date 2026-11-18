@@ -8,7 +8,7 @@ const defaultProjects = [{ id: 1, name: 'Контрольный набор 10 00
 interface State { role: 'user' | 'admin'; requests: Array<{ path: string; method: string; body?: unknown }>; delay: boolean; delayed: boolean; release?: () => void; errors: string[] }
 export const test = base.extend<{ state: State }>({
   state: [async ({ page }, use) => {
-    const projects = defaultProjects.map((project) => ({ ...project, description: 'Проект с настройками и документами', settings: '{"units":"мА"}', createdBy: 1, createdAt: timestamp, updatedAt: timestamp, deviceCount: project.id === 1 ? 10000 : 2, documentCount: 1 }));
+    const projects = defaultProjects.map((project) => ({ ...project, role: 'owner' as const, description: 'Проект с настройками и документами', settings: '{"units":"мА"}', createdBy: 1, createdAt: timestamp, updatedAt: timestamp, deviceCount: project.id === 1 ? 10000 : 2, documentCount: 1 }));
     const documentResponse=documentsFixture();
     const importResponse=importsFixture();
     const state: State = { role: 'user', requests: [], delay: false, delayed: false, errors: [] };

@@ -20,7 +20,7 @@ function ResultSummary({job}:{job:ProjectJobDto}){
   return <>{result.appliedCounts&&<Typography.Paragraph>Создано: {result.appliedCounts.created}. Обновлено: {result.appliedCounts.updated}.</Typography.Paragraph>}{result.status&&<Typography.Paragraph>{({DONE:'Полное сравнение текста',PARTIAL:'Частичное сравнение',UNAVAILABLE:'Извлечение недоступно'} as Record<string,string>)[result.status]??result.status}. Сравнено страниц: {result.comparedPages??0} из {result.pageCount??0}. Изменено: {result.changedPages??0}.</Typography.Paragraph>}</>;
 }
 export default function JobsPage(){
-  const {jobId}=useParams(),{currentProjectId,currentProject}=useProject(),project=currentProjectId!,archived=currentProject?.status==='archived',{user}=useAuth(),[url]=useSearchParams(),navigate=useNavigate(),client=useQueryClient();
+  const {jobId}=useParams(),{currentProjectId,currentProject}=useProject(),project=currentProjectId!,archived=currentProject?.status==='archived'||currentProject?.role==='reader',{user}=useAuth(),[url]=useSearchParams(),navigate=useNavigate(),client=useQueryClient();
   const key=['project',project,'jobs']as const,tab=url.get('tab')==='notifications'?'notifications':'jobs',page=Math.max(1,Math.min(1601,Number(url.get('page'))||1));
   const inputResult=jobListSchema.safeParse({q:url.get('q')??'',limit:25,offset:(page-1)*25,...(url.get('state')?{state:url.get('state')}:{}),...(url.get('kind')?{kind:url.get('kind')}: {})}),input=inputResult.success?inputResult.data:jobListSchema.parse({});
   const list=useQuery({queryKey:[...key,'list',input],queryFn:({signal})=>jobsApi.list(project,input,signal),enabled:tab==='jobs'&&inputResult.success,refetchInterval:query=>query.state.data?.items.some(row=>jobActive(row.status))?1500:false});

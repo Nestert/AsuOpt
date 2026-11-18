@@ -75,6 +75,7 @@ export default function DeviceCard({ projectId, deviceId, readonly, onClose, onC
   return <section className="device-card" aria-label="Карточка устройства"><div className="card-header"><div><span className="eyebrow">{isNew ? 'Новое устройство' : 'Карточка устройства'}</span><Typography.Title level={4}>{detail?.device.posDesignation ?? 'Создание позиции'}</Typography.Title></div><Button type="text" icon={<CloseOutlined />} aria-label="Закрыть карточку" onClick={onClose} disabled={mutation.isPending} /></div>
     <div className="card-meta"><Tag>{({ kip: 'КИП', zra: 'ЗРА', unknown: 'Без категории' })[category]}</Tag>{hasChanges && <Tag color="gold">Не сохранено</Tag>}{!isNew && !editing && !readonly && <Button size="small" icon={<EditOutlined />} disabled={hasChanges} onClick={() => { resetForm(detail); setEditing(true); }}>Редактировать</Button>}</div>
     {!isNew && detail && <Link to={`/projects/${projectId}/wiring?wireTab=points&wireDeviceId=${detail.device.id}`}>Проводка устройства</Link>}
+    {!isNew && detail && <Link className="device-remarks-link" to={`/projects/${projectId}/team?view=remarks&targetKind=device&targetId=${detail.device.id}`}>Замечания к устройству</Link>}
     {!isNew && <TemplateBinding projectId={projectId} deviceId={deviceId as number} />}
     {error && <Alert type="error" showIcon message={error} />}
     <Form component={false} form={form} layout="vertical" disabled={readonly || mutation.isPending} onValuesChange={() => setDirty(true)} onFinish={submit} preserve>

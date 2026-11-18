@@ -46,7 +46,7 @@ export default function DevicesPage() {
   const [views, setViews] = useState<SavedView[]>(() => readViews(storageKey));
   const [saveView, setSaveView] = useState(false); const [viewName, setViewName] = useState('');
   const [autoOpen, setAutoOpen] = useState(false); const [signalCategory, setSignalCategory] = useState<string>();
-  const readonly = currentProject?.status === 'archived';
+  const readonly = currentProject?.status === 'archived' || currentProject?.role === 'reader';
   const deviceId = deviceParam === 'new' ? 'new' : deviceParam && /^\d+$/.test(deviceParam) ? Number(deviceParam) : undefined;
   const filterIdentity = JSON.stringify([filters.q, filters.deviceType, filters.dataCategory, filters.systemCode, filters.noSystem, filters.conditions, filters.hasSignals, filters.hasDocuments, filters.facet]);
   useEffect(() => { setSelected([]); }, [projectId, filterIdentity]);

@@ -14,7 +14,7 @@ import './quality.css';
 
 export default function QualityPage() {
   const { currentProjectId, currentProject } = useProject(), projectId = currentProjectId!;
-  const archived = currentProject?.status === 'archived', client = useQueryClient(), navigate = useNavigate(), { message, modal } = App.useApp();
+  const archived = currentProject?.status === 'archived', readonly = archived || currentProject?.role === 'reader', client = useQueryClient(), navigate = useNavigate(), { message, modal } = App.useApp();
   const [url, setUrl] = useSearchParams(), page = Math.floor(Math.max(1, Math.min(1000000, Number(url.get('page')) || 1)));
   const severity = ['error', 'warning'].includes(url.get('severity') ?? '') ? url.get('severity')! : undefined, showExcluded = url.get('excluded') !== 'false';
   const runId = url.get('run'), params = { limit: 25, offset: (Math.floor(page) - 1) * 25, severity, showExcluded };
@@ -47,10 +47,10 @@ export default function QualityPage() {
     { title: 'Проверка', dataIndex: 'ruleName', width: 240 },
     { title: 'Результат', key: 'result', width: 150, render: (_: unknown, issue: QualityIssue) => <Tag color={issue.excluded ? undefined : issue.severity === 'error' ? 'red' : 'orange'}>{issue.excluded ? 'Исключение' : issue.severity === 'error' ? 'Ошибка' : 'Предупреждение'}</Tag> },
     { title: 'Причина', key: 'message', width: 320, render: (_: unknown, issue: QualityIssue) => <><div>{issue.message}</div>{issue.exclusionReason && <Typography.Text type="secondary">Исключено: {issue.exclusionReason}</Typography.Text>}</> },
-    { title: 'Действие', key: 'action', width: 180, render: (_: unknown, issue: QualityIssue) => <Button disabled={archived || unexclude.isPending} onClick={() => { if (issue.excluded) unexclude.mutate(issue); else { form.resetFields(); setFailure(undefined); setExclusion(issue); } }}>{issue.excluded ? 'Вернуть проверку' : 'Указать исключение'}</Button> },
+    { title: 'Действие', key: 'action', width: 180, render: (_: unknown, issue: QualityIssue) => <Button disabled={readonly || unexclude.isPending} onClick={() => { if (issue.excluded) unexclude.mutate(issue); else { form.resetFields(); setFailure(undefined); setExclusion(issue); } }}>{issue.excluded ? 'Вернуть проверку' : 'Указать исключение'}</Button> },
   ];
   return <div className="page quality-page">
-    <div className="quality-heading"><div className="page-title"><Typography.Title level={3}>Качество проекта</Typography.Title><Typography.Text type="secondary">Проверки по выбранным инженерным правилам</Typography.Text></div><Space wrap><Button icon={<SettingOutlined aria-hidden />} disabled={archived || !policy.data} onClick={() => { setFailure(undefined); setRulesOpen(true); }}>Правила</Button><Button icon={<DownloadOutlined aria-hidden />} loading={downloading} onClick={() => { void download(); }}>Отчёт XLSX</Button><Button disabled={archived || !report.data} loading={saveRun.isPending} onClick={() => saveRun.mutate()}>Сохранить проверку</Button></Space></div>
+    <div className="quality-heading"><div className="page-title"><Typography.Title level={3}>Качество проекта</Typography.Title><Typography.Text type="secondary">Проверки по выбранным инженерным правилам</Typography.Text></div><Space wrap><Button icon={<SettingOutlined aria-hidden />} disabled={readonly || !policy.data} onClick={() => { setFailure(undefined); setRulesOpen(true); }}>Правила</Button><Button icon={<DownloadOutlined aria-hidden />} loading={downloading} onClick={() => { void download(); }}>Отчёт XLSX</Button><Button disabled={readonly || !report.data} loading={saveRun.isPending} onClick={() => saveRun.mutate()}>Сохранить проверку</Button></Space></div>
     {archived && <Alert type="info" showIcon message="Архивный проект: проверка и выгрузка доступны без изменения данных." />}
     {policy.isError && <QueryError error={policy.error} retry={policy.refetch} />}
     {report.isError ? <QueryError error={report.error} retry={report.refetch} /> : report.isPending ? <Loading /> : <>

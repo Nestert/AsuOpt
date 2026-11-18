@@ -1,4 +1,7 @@
+import type { ProjectRole } from '../../../server/src/contracts/projectAccess';
+
 export interface Project {
+  role?: ProjectRole;
   id: number;
   name: string;
   description?: string;

@@ -49,7 +49,7 @@ function Registry({ items, active, selected, onUse, onCompare, project, url }: {
 export default function RevisionsPage() {
   const { currentProjectId, currentProject, projects } = useProject();
   const { user } = useAuth();
-  const project = currentProjectId!, archived = currentProject?.status === 'archived';
+  const project = currentProjectId!, archived = currentProject?.status === 'archived', readonly = archived || currentProject?.role === 'reader';
   const storageKey = revisionDraftKey(project, user!.id);
   const { revisionId: rawId } = useParams();
   const [url, setUrl] = useSearchParams();
@@ -156,7 +156,7 @@ export default function RevisionsPage() {
   return <div className="page revisions-page">
     <header className="revision-page-title"><div className="page-title"><Typography.Title level={3}>Выпуски</Typography.Title>
       <Typography.Text type="secondary">Зафиксированные состояния проекта и выданные версии документов.</Typography.Text></div>
-      <Button type="primary" icon={<PlusOutlined aria-hidden />} disabled={archived || Boolean(pending)} onClick={() => { setError(undefined); setEditing(true); }}>Создать выпуск</Button>
+      <Button type="primary" icon={<PlusOutlined aria-hidden />} disabled={readonly || Boolean(pending)} onClick={() => { setError(undefined); setEditing(true); }}>Создать выпуск</Button>
     </header>
     {archived && <Alert showIcon type="info" message="Проект в архиве. Выпуски доступны для чтения." />}
     {pending && !editing && <Alert showIcon type="warning" message={`Сохранение не подтверждено: ${pending.name}`}

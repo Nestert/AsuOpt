@@ -1,4 +1,5 @@
 import { v2ProjectAccess } from '../middleware/projectAccess';
+import { createProjectCollaborationRouter } from './projectCollaborationRoutes';
 import { createProjectMemberRouter } from './projectMemberRoutes';
 import { createProjectBomRouter } from './projectBomRoutes';
 import { createProjectRevisionRouter } from './projectRevisionRoutes';
@@ -71,6 +72,7 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   router.use(createProjectRemovalRouter(database, storageRoot));
   router.use('/:projectId', v2ProjectAccess(database));
   router.use(createProjectMemberRouter(database));
+  router.use(createProjectCollaborationRouter(database));
   router.use(createQualityRouter(database));
   router.use(createDeviceTemplateRouter(database));
   router.use(createSignalRuleRouter(database));

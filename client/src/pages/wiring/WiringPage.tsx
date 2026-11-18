@@ -21,7 +21,7 @@ const urlSchema=z.object({wireTab:z.enum(['cables','cores','strips','points','co
 const kinds={cables:'cable',cores:'core',strips:'strip',points:'point',connections:'connection',circuits:'circuit'} as const;
 const labels={cables:'Кабели',cores:'Проводники кабеля',strips:'Клеммники',points:'Точки подключения',connections:'Соединения',circuits:'Цепи',issues:'Проблемы',history:'История'};
 export default function WiringPage(){
- const {currentProjectId,currentProject}=useProject(),project=currentProjectId!,[url,setUrl]=useSearchParams(),navigate=useNavigate(),{kind,entityId}=useParams(),guard=useIoGuard('проводки'),readonly=currentProject?.status==='archived';
+ const {currentProjectId,currentProject}=useProject(),project=currentProjectId!,[url,setUrl]=useSearchParams(),navigate=useNavigate(),{kind,entityId}=useParams(),guard=useIoGuard('проводки'),readonly=currentProject?.status==='archived'||currentProject?.role==='reader';
  const parsed=urlSchema.safeParse(Object.fromEntries(url)),state=parsed.success?parsed.data:undefined;
  const route=z.object({kind:z.enum([...wiringEntityKinds,'instance']),entityId:uuid}).safeParse({kind,entityId});
  const invalid=!state||(!!state.wireExport&&(!!state.wireEditor||!!state.wireDelete))||(state.wireTab==='cores'&&!state.wireCableId)||((kind!==undefined||entityId!==undefined)&&!route.success)||(!state.wireEditor&&!!state.wireEditId)||(!state.wireEditor&&!state.wireDelete&&!!state.wireRequest)||(!!state.wireDelete!==!!state.wireDeleteId)||(!!state.wireDelete&&!!state.wireEditor)||(state.wireEditor==='core'&&!state.wireEditId&&!state.wireCableId);

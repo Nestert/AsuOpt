@@ -66,8 +66,8 @@ def install(snapshot, rehearsal, workspace, receipt):
             raise ValueError('Database journals remain; stop writers and complete recovery first')
     with closing(sqlite3.connect(candidate.as_uri() + '?mode=ro', uri=True)) as connection:
         versions = [row[0] for row in connection.execute('SELECT version FROM schema_migrations ORDER BY version')]
-        if versions != list(range(6, 26)):
-            raise ValueError('The migrated copy must have the complete 006-025 schema')
+        if versions != list(range(6, 27)):
+            raise ValueError('The migrated copy must have the complete 006-026 schema')
     initial = {'source': sha256(target), 'candidate': sha256(candidate)}
     staged = None
     replaced = False

@@ -1,0 +1,23 @@
+.team-page { gap: 14px; min-width: 0; }
+.team-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.team-heading h3.ant-typography { margin: 0; font-weight: 650; }
+.team-page > .ant-tabs > .ant-tabs-nav { margin: 0; }
+.team-panel { margin-top: 14px; background: #fff; border: 1px solid #e6eaf0; border-radius: 8px; min-width: 0; padding: 16px; }
+.team-toolbar, .team-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.team-toolbar { justify-content: space-between; }
+.team-filters .ant-select { min-width: 152px; }
+.team-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.team-entry { display: grid; grid-template-columns: minmax(0, 1fr) max-content minmax(90px, max-content); align-items: start; gap: 12px; padding: 13px 0; border-top: 1px solid #e6eaf0; }
+.team-entry-title { color: #233044; font-weight: 650; }
+.team-entry-main { min-width: 0; overflow-wrap: anywhere; }
+.team-entry-main p { margin: 6px 0 0; white-space: pre-wrap; }
+.team-entry-main .team-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: #4e6180; font-size: 12px; }
+.team-entry-status .ant-tag, .team-meta .ant-tag { margin-inline-end: 0; }
+.team-entry-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.team-panel .ant-pagination { margin-top: 16px; }
+@media (max-width: 760px) {
+  .team-page { padding: 14px; }
+  .team-panel { padding: 10px; }
+  .team-entry { grid-template-columns: minmax(0, 1fr) max-content; }
+  .team-entry-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}

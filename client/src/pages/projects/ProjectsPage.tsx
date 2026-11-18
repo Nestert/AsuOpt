@@ -59,15 +59,18 @@ export default function ProjectsPage({ currentProjectId }: { currentProjectId?: 
     if (!result.success) { form.setFields(result.error.issues.map((issue) => ({ name: (issue.path[0] === 'settings' ? 'settingsText' : String(issue.path[0])) as keyof Values, errors: [issue.message] }))); return; }
     setError(undefined); save.mutate(result.data);
   };
-  const actions = (project: ProjectDTO) => <Space wrap>
+  const actions = (project: ProjectDTO) => {
+    const owner = !project.role || project.role === 'owner';
+    return <Space wrap>
     <Button size="small" onClick={() => { void navigate(`/projects/${project.id}`); }}>Открыть</Button>
-    <Button size="small" aria-label={`Копировать ${project.code}`} icon={<CopyOutlined aria-hidden />} onClick={() => openEditor({ kind: 'copy', project })}>Копировать</Button>
-    {project.status === 'template' && <Button size="small" onClick={() => openEditor({ kind: 'template', project })}>Из шаблона</Button>}
-    {project.status !== 'archived' && <Button size="small" aria-label={`Настроить ${project.code}`} icon={<EditOutlined aria-hidden />} onClick={() => openEditor({ kind: 'edit', project })}>Настроить</Button>}
-    {project.code !== 'DEFAULT' && <Popconfirm key={`${project.id}:${project.status}`} title={project.status === 'archived' ? 'Восстановить проект?' : 'Архивировать проект?'} description={project.status === 'archived' ? 'Редактирование проекта снова станет доступно.' : 'Устройства и документы сохранятся и будут доступны для чтения.'} okText="Подтвердить" cancelText="Отмена" onConfirm={() => lifecycle.mutateAsync({ project, status: project.status === 'archived' ? 'active' : 'archived' }).catch(() => undefined)}><Button size="small" disabled={lifecycle.isPending}>{project.status === 'archived' ? 'Восстановить' : 'В архив'}</Button></Popconfirm>}
-    {project.status === 'active' && project.code !== 'DEFAULT' && <Popconfirm title="Сделать проект шаблоном?" description="Шаблон можно будет полностью копировать при создании проектов." okText="Сделать шаблоном" cancelText="Отмена" onConfirm={() => lifecycle.mutateAsync({ project, status: 'template' }).catch(() => undefined)}><Button size="small" disabled={lifecycle.isPending}>В шаблоны</Button></Popconfirm>}
-    {project.status === 'template' && <Button size="small" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate({ project, status: 'active' })}>Снять шаблон</Button>}
-  </Space>;
+    {project.role !== 'reader' && <Button size="small" aria-label={`Копировать ${project.code}`} icon={<CopyOutlined aria-hidden />} onClick={() => openEditor({ kind: 'copy', project })}>Копировать</Button>}
+    {project.role !== 'reader' && project.status === 'template' && <Button size="small" onClick={() => openEditor({ kind: 'template', project })}>Из шаблона</Button>}
+    {owner && project.status !== 'archived' && <Button size="small" aria-label={`Настроить ${project.code}`} icon={<EditOutlined aria-hidden />} onClick={() => openEditor({ kind: 'edit', project })}>Настроить</Button>}
+    {owner && project.code !== 'DEFAULT' && <Popconfirm key={`${project.id}:${project.status}`} title={project.status === 'archived' ? 'Восстановить проект?' : 'Архивировать проект?'} description={project.status === 'archived' ? 'Редактирование проекта снова станет доступно.' : 'Устройства и документы сохранятся и будут доступны для чтения.'} okText="Подтвердить" cancelText="Отмена" onConfirm={() => lifecycle.mutateAsync({ project, status: project.status === 'archived' ? 'active' : 'archived' }).catch(() => undefined)}><Button size="small" disabled={lifecycle.isPending}>{project.status === 'archived' ? 'Восстановить' : 'В архив'}</Button></Popconfirm>}
+    {owner && project.status === 'active' && project.code !== 'DEFAULT' && <Popconfirm title="Сделать проект шаблоном?" description="Шаблон можно будет полностью копировать при создании проектов." okText="Сделать шаблоном" cancelText="Отмена" onConfirm={() => lifecycle.mutateAsync({ project, status: 'template' }).catch(() => undefined)}><Button size="small" disabled={lifecycle.isPending}>В шаблоны</Button></Popconfirm>}
+    {owner && project.status === 'template' && <Button size="small" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate({ project, status: 'active' })}>Снять шаблон</Button>}
+    </Space>;
+  };
   const columns: ColumnsType<ProjectDTO> = [
     { title: 'Проект', key: 'project', width: 270, render: (_, project) => <div><Typography.Text strong>{project.code}</Typography.Text><div>{project.name}</div></div> },
     { title: 'Статус', dataIndex: 'status', width: 100, render: (value: ProjectDTO['status']) => <Tag color={value === 'active' ? 'blue' : value === 'template' ? 'cyan' : undefined}>{statuses[value]}</Tag> },

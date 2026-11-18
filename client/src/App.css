@@ -1,5 +1,6 @@
 body:has(.login-page) { min-width: 0; }
 .workspace-shell { height: 100dvh; overflow: hidden; }
+.workspace-nav .ant-menu-root { max-height: calc(100dvh - 148px); overflow-y: auto; }
 .workspace-nav { border-right: 1px solid #e6eaf0; position: relative; }
 .brand { height: 88px; display: flex; align-items: center; gap: 9px; padding: 18px 14px; font-weight: 650; white-space: nowrap; font-size: 14px; }
 .brand-mark { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 9px; background: #2563eb; color: white; font-size: 12px; letter-spacing: .02em; }
@@ -48,6 +49,8 @@ body:has(.login-page) { min-width: 0; }
 .card-header > div { min-width: 0; }
 .card-header h4 { margin: 6px 0 10px; overflow-wrap: anywhere; }
 .card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.device-remarks-link { display: block; margin-top: 4px; }
+.document-remarks-link { display: inline-block; margin-inline-start: 12px; }
 .card-fields { padding: 8px 0 2px; }
 .card-actions { display: flex; gap: 8px; position: sticky; bottom: -16px; background: #fff; border-top: 1px solid #e6eaf0; padding: 14px 0; z-index: 3; }
 .detail-values { margin: 0; display: flex; flex-direction: column; gap: 16px; padding: 8px 0; }
@@ -87,10 +90,10 @@ body:has(.login-page) { min-width: 0; }
 @media (max-width: 800px) { .projects-page { padding: 16px; } .projects-surface .ant-card-body, .project-details .ant-card-body { padding: 16px; } }
 
 @media (max-width: 639px) {
-  body:has(.workspace-shell:is([data-section="revisions"], [data-section="bom"])) { min-width: 0; }
-  .workspace-shell:is([data-section="revisions"], [data-section="bom"]) .workspace-header { gap: 7px; padding-inline: 8px; }
-  .workspace-shell:is([data-section="revisions"], [data-section="bom"]) .project-control { flex: 1; min-width: 0; }
-  .workspace-shell:is([data-section="revisions"], [data-section="bom"]) .workspace-account { padding-inline: 6px; }
-  .workspace-shell:is([data-section="revisions"], [data-section="bom"]) .workspace-account-name { display: inline-block; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
-  .workspace-shell:is([data-section="revisions"], [data-section="bom"]) .brand { overflow: hidden; }
+  body:has(.workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"])) { min-width: 0; }
+  .workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"]) .workspace-header { gap: 7px; padding-inline: 8px; }
+  .workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"]) .project-control { flex: 1; min-width: 0; }
+  .workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"]) .workspace-account { padding-inline: 6px; }
+  .workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"]) .workspace-account-name { display: inline-block; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
+  .workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"]) .brand { overflow: hidden; }
 }

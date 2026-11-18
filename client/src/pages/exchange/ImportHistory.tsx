@@ -12,7 +12,7 @@ import { workspaceError } from '../../workspace/api';
 import { importHistoryApi } from './historyApi';
 const statuses={draft:'Черновик',...jobStateLabels,completed:'Применён'};
 export default function ImportHistory(){
-  const {currentProjectId,currentProject}=useProject(),project=currentProjectId!,archived=currentProject?.status==='archived',{user}=useAuth();
+  const {currentProjectId,currentProject}=useProject(),project=currentProjectId!,archived=currentProject?.status==='archived'||currentProject?.role==='reader',{user}=useAuth();
   const [url]=useSearchParams(),navigate=useNavigate(),client=useQueryClient(),[retiring,setRetiring]=useState<ImportHistoryItem>(),[confirmation,setConfirmation]=useState('');
   const parsed=importHistoryQuerySchema.safeParse({q:url.get('q')??'',author:url.get('author')??'',limit:25,offset:(Math.max(1,Number(url.get('page'))||1)-1)*25,...(url.get('from')?{from:url.get('from')}:{}),...(url.get('to')?{to:url.get('to')}: {})});
   const input=parsed.success?parsed.data:importHistoryQuerySchema.parse({});
