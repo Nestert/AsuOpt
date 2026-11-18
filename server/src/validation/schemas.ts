@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { passwordFitsBcrypt } from '../contracts/accounts';
 
 const numericIdString = z.string().regex(/^\d+$/, 'Должен быть числовой идентификатор');
 const optionalNumericIdString = z
@@ -18,9 +19,9 @@ export const projectIdQuerySchema = z
 
 export const authRegisterBodySchema = z
   .object({
-    username: z.string().trim().min(1).max(100),
-    email: z.string().trim().email().max(255),
-    password: z.string().min(6).max(255),
+    username: z.string().trim().min(3).max(50),
+    email: z.string().trim().email().max(100),
+    password: z.string().min(6).max(255).refine(passwordFitsBcrypt, 'Пароль должен помещаться в 72 байта UTF-8'),
   })
   .passthrough();
 

@@ -1,13 +1,10 @@
 import { Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
-import { Op } from 'sequelize';
 import { User } from '../models/User';
-import { ALLOW_PUBLIC_REGISTRATION, getJwtSecret } from '../config/env';
+import { ALLOW_PUBLIC_REGISTRATION } from '../config/env';
 import { ApiError } from '../errors/ApiError';
 
-// JWT секретный ключ (в продакшене должен быть в переменных окружения)
-const JWT_SECRET = getJwtSecret();
-const JWT_EXPIRES_IN = '24h';
+import { accountSession } from '../middleware/auth';
+import { Accounts } from '../services/Accounts';
 
 /**
  * @swagger
@@ -97,67 +94,9 @@ const JWT_EXPIRES_IN = '24h';
  *         description: Пользователь уже существует
  */
 export const register = async (req: Request, res: Response) => {
-  if (!ALLOW_PUBLIC_REGISTRATION) {
-    throw new ApiError(403, 'REGISTRATION_DISABLED', 'Публичная регистрация отключена');
-  }
-
+  if (!ALLOW_PUBLIC_REGISTRATION) throw new ApiError(403, 'REGISTRATION_DISABLED', 'Публичная регистрация отключена');
   const { username, email, password } = req.body;
-
-  // Проверка обязательных полей
-  if (!username || !email || !password) {
-    throw new ApiError(400, 'BAD_REQUEST', 'Необходимо указать username, email и password');
-  }
-
-  // Проверка существующего пользователя
-  const existingUser = await User.findOne({
-    where: {
-      [Op.or]: [
-        { username },
-        { email }
-      ]
-    }
-  });
-
-  if (existingUser) {
-    throw new ApiError(409, 'CONFLICT', 'Пользователь с таким именем или email уже существует');
-  }
-
-  // Создание нового пользователя
-  const user = await User.create({
-    username,
-    email,
-    password, // пароль будет хэширован в модели
-    role: 'user',
-    isActive: true
-  });
-
-  // Генерация JWT токена
-  const token = jwt.sign(
-    {
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      role: user.role
-    },
-    JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN }
-  );
-
-  // Возвращаем пользователя без пароля
-  const userResponse = {
-    id: user.id,
-    username: user.username,
-    email: user.email,
-    role: user.role,
-    isActive: user.isActive,
-    createdAt: user.createdAt,
-    updatedAt: user.updatedAt
-  };
-
-  res.status(201).json({
-    token,
-    user: userResponse
-  });
+  res.status(201).json(await new Accounts(User.sequelize!).register({ username, email, password }, req.get('user-agent') ?? ''));
 };
 
 /**
@@ -186,60 +125,7 @@ export const register = async (req: Request, res: Response) => {
  */
 export const login = async (req: Request, res: Response) => {
   const { username, password } = req.body;
-
-  // Проверка обязательных полей
-  if (!username || !password) {
-    throw new ApiError(400, 'BAD_REQUEST', 'Необходимо указать username и password');
-  }
-
-  // Поиск пользователя
-  const user = await User.findOne({
-    where: { username }
-  });
-
-  if (!user) {
-    throw new ApiError(400, 'INVALID_CREDENTIALS', 'Неверное имя пользователя или пароль');
-  }
-
-  // Проверка активности пользователя
-  if (!user.isActive) {
-    throw new ApiError(401, 'ACCOUNT_INACTIVE', 'Аккаунт пользователя не активен');
-  }
-
-  // Проверка пароля
-  const isPasswordValid = await user.checkPassword(password);
-
-  if (!isPasswordValid) {
-    throw new ApiError(400, 'INVALID_CREDENTIALS', 'Неверное имя пользователя или пароль');
-  }
-
-  // Генерация JWT токена
-  const token = jwt.sign(
-    {
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      role: user.role
-    },
-    JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN }
-  );
-
-  // Возвращаем пользователя без пароля
-  const userResponse = {
-    id: user.id,
-    username: user.username,
-    email: user.email,
-    role: user.role,
-    isActive: user.isActive,
-    createdAt: user.createdAt,
-    updatedAt: user.updatedAt
-  };
-
-  res.json({
-    token,
-    user: userResponse
-  });
+  res.json(await new Accounts(User.sequelize!).login(username, password, req.get('user-agent') ?? ''));
 };
 
 /**
@@ -261,20 +147,7 @@ export const login = async (req: Request, res: Response) => {
  *         description: Не авторизован
  */
 export const getCurrentUser = async (req: Request, res: Response) => {
-  // Пользователь уже проверен в middleware
-  const user = (req as any).user;
-
-  const userResponse = {
-    id: user.id,
-    username: user.username,
-    email: user.email,
-    role: user.role,
-    isActive: user.isActive,
-    createdAt: user.createdAt,
-    updatedAt: user.updatedAt
-  };
-
-  res.json(userResponse);
+  res.json(req.user);
 };
 
 /**
@@ -290,9 +163,7 @@ export const getCurrentUser = async (req: Request, res: Response) => {
  *         description: Успешный выход
  */
 export const logout = async (req: Request, res: Response) => {
-  // В случае JWT токенов, выход обрабатывается на клиенте
-  // путем удаления токена из localStorage/sessionStorage
-  res.json({
-    message: 'Выход выполнен успешно'
-  });
+  const current = accountSession(req);
+  await new Accounts(User.sequelize!).revokeOne(current, current.id);
+  res.json({ message: 'Выход выполнен успешно' });
 };

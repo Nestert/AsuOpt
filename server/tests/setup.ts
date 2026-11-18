@@ -2,6 +2,7 @@ process.env.NODE_ENV = 'test';
 
 import { QueryTypes } from 'sequelize';
 import { sequelize, initializeDatabase, ensureProjectMigration } from '../src/config/database';
+import { accountSessions } from '../src/migrations/024_account_sessions';
 import { initializeModels } from '../src/config/initializeModels';
 
 const TEST_TABLE_RESET_ORDER = [
@@ -15,6 +16,8 @@ const TEST_TABLE_RESET_ORDER = [
   'kips',
   'device_references',
   'devices',
+  'auth_sessions',
+  'account_preferences',
   'users',
   'projects',
 ] as const;
@@ -63,6 +66,7 @@ beforeAll(async () => {
     await ensureProjectMigration();
     await initializeModels();
     await sequelize.sync({ force: false, alter: false });
+    await sequelize.transaction(transaction => accountSessions.up({ database: sequelize, transaction }));
   } catch (error) {
     console.error('Ошибка настройки тестовой базы данных:', error);
     throw error;

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import '@ant-design/v5-patch-for-react-19';
 import { App as AntApp, Button, Card, ConfigProvider, Dropdown, Layout, Menu, Select, Space, Tag, Typography } from 'antd';
 import { DashboardOutlined, DatabaseOutlined, FileDoneOutlined, FileTextOutlined, ImportOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SettingOutlined, TableOutlined, ThunderboltOutlined, UserOutlined } from '@ant-design/icons';
@@ -26,6 +26,7 @@ import { JobNotificationBell } from './pages/jobs/JobNotifications';
 const QualityPage = lazy(() => import('./pages/quality/QualityPage'));
 const QualityOverview = lazy(() => import('./pages/quality/QualityOverview'));
 import { workspaceApi } from './workspace/api';
+import { authService } from './services/api';
 import { Loading, NoData, QueryError } from './workspace/QueryState';
 const DevicesPage = lazy(() => import('./pages/devices/DevicesPage'));
 import './App.css';
@@ -69,9 +70,36 @@ function Overview() {
   return <div className="page"><div className="page-title"><Typography.Title level={3}>{currentProject?.name}</Typography.Title><Typography.Text type="secondary">Сводка назначений сигналов</Typography.Text></div>{query.isError ? <QueryError error={query.error} retry={query.refetch} /> : query.isPending ? <Loading /> : <div className="overview-cards">{Object.entries(query.data).map(([type, count]) => <Card key={type}><span className="eyebrow">{type}</span><strong className="metric">{count}</strong></Card>)}</div>}{currentProjectId && <QualityOverview projectId={currentProjectId} />}</div>;
 }
 function LogoutPage() {
-  const { logout } = useAuth(); const navigate = useNavigate();
-  useEffect(() => { void Promise.resolve(navigate('/', { replace: true })).then(logout); }, [logout, navigate]);
-  return <Loading />;
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  const [attempt, setAttempt] = useState(0);
+  const [failure, setFailure] = useState<{ error: unknown }>();
+  const pending = useRef<{ attempt: number; task: Promise<void> } | null>(null);
+  useEffect(() => {
+    if (pending.current?.attempt !== attempt) {
+      const token = localStorage.getItem('token');
+      const end = async () => {
+        if (token) {
+          try { await authService.logout(token); }
+          catch (error) {
+            if ((error as { response?: { status?: number } }).response?.status !== 401) throw error;
+          }
+        }
+        const current = localStorage.getItem('token');
+        if (current && current !== token) return;
+        await navigate('/', { replace: true });
+        if (localStorage.getItem('token') === current) logout();
+      };
+      pending.current = { attempt, task: end() };
+    }
+    let active = true;
+    void pending.current.task.catch(error => { if (active) setFailure({ error }); });
+    return () => { active = false; };
+  }, [attempt, logout, navigate]);
+  return failure ? <main className="page"><QueryError error={failure.error} retry={() => {
+    setFailure(undefined);
+    setAttempt(value => value + 1);
+  }} /></main> : <Loading />;
 }
 function ProjectRoot() { return <ProjectProvider><WorkspaceShell /></ProjectProvider>; }
 const routes = [{ path: '/logout', element: <LogoutPage /> }, { path: '/', element: <ProjectEntry /> }, { path: '/projects', element: <ProjectsPage /> }, { path: '/projects/:projectId', element: <ProjectRoot />, children: [{ index: true, element: <Navigate to="devices" replace /> }, { path: 'devices/:deviceId?', element: <DevicesPage /> }, { path: 'overview', element: <Overview /> }, { path: 'quality', element: <QualityPage /> }, { path: 'typical/:templateId?', element: <TypicalPage /> }, { path: 'signals', element: <SignalsPage /> }, { path: 'signal-instances/:instanceId?', element: <SignalInstancesPage /> }, { path: 'io/:channelId?', element: <IoPlacementPage /> }, { path: 'wiring/:kind?/:entityId?', element: <WiringPage /> }, { path: 'documents/:documentId?', element: <DocumentsPage /> }, { path: 'revisions/:revisionId?', element: <RevisionsPage /> }, { path: 'bom', element: <BomPage /> }, { path: 'exchange', element: <ExchangePage /> }, { path: 'exchange/import/:sessionId', element: <ExchangePage /> }, { path: 'jobs/:jobId?', element: <JobsPage /> }, { path: 'settings', element: <SettingsPage /> }, { path: 'admin', element: <AdminPage /> }] }, { path: '*', element: <Navigate to="/" replace /> }];

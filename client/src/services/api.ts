@@ -20,7 +20,7 @@ const api = axios.create({
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
-    if (token) {
+    if (token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -713,14 +713,8 @@ export const authService = {
     }
   },
 
-  // Выход из системы
-  logout: async (): Promise<void> => {
-    try {
-      await api.post('/auth/logout');
-    } catch (error) {
-      console.error('API: ошибка в logout:', error);
-      throw error;
-    }
+  logout: async (token: string): Promise<void> => {
+    await api.post('/auth/logout', undefined, { headers: { Authorization: `Bearer ${token}` }, timeout: 10_000 });
   }
 };
 

@@ -2,10 +2,9 @@ import express from 'express';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { errorHandler, notFoundHandler } from '../src/middleware/errorHandler';
-import { getJwtSecret } from '../src/config/env';
+import { Accounts } from '../src/services/Accounts';
 import { User } from '../src/models/User';
 
 const mockScheduleComparison = jest.fn(
@@ -56,16 +55,7 @@ describe('document routes', () => {
       isActive: true,
     });
 
-    return jwt.sign(
-      {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-      },
-      getJwtSecret(),
-      { expiresIn: '1h' }
-    );
+    return (await new Accounts(User.sequelize!).login(user.username, 'password123', 'document-test')).token;
   };
 
   it('creates, uploads a new version, downloads and deletes a document', async () => {

@@ -18,12 +18,16 @@ describe('readiness uses actual file-backed schema and leaves engineering data u
  beforeEach(async()=>{directory=await fs.mkdtemp(path.join(os.tmpdir(),'asuopt-readiness-'));root=path.join(directory,'uploads');await fs.mkdir(path.join(root,'documents/5'),{recursive:true});await fs.writeFile(path.join(root,'documents/5/v1.pdf'),'first');await fs.writeFile(path.join(root,'documents/5/v2.pdf'),'second');database=await engineeringFixture(path.join(directory,'database.sqlite'));await database.query('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT,email TEXT,password TEXT,role TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT)');});
  afterEach(async()=>{await backgroundQueue(database).stop();await database.close();await fs.rm(directory,{recursive:true,force:true});});
  it('checks the complete migration revision and required physical tables, columns and indexes',async()=>{
-  expect(await canonicalSchemaCheck(database)).toMatchObject({ready:true,code:'OK',details:{version:23}});
+  expect(await canonicalSchemaCheck(database)).toMatchObject({ready:true,code:'OK',details:{version:24}});
   await database.query("UPDATE schema_migrations SET checksum='changed' WHERE version=12");expect(await canonicalSchemaCheck(database)).toMatchObject({ready:false,code:'MIGRATION_REVISION_MISMATCH'});
   await database.query('DELETE FROM schema_migrations WHERE version=12');expect(await canonicalSchemaCheck(database)).toMatchObject({ready:false,code:'MIGRATIONS_REQUIRED'});
  });
  it('rejects forged migration history over a damaged physical schema',async()=>{
   await database.query('DROP INDEX idx_kips_device_reference');expect(await canonicalSchemaCheck(database)).toMatchObject({ready:false,code:'SCHEMA_INDEX_MISSING'});await database.query('CREATE UNIQUE INDEX idx_kips_device_reference ON kips(id)');expect(await canonicalSchemaCheck(database)).toMatchObject({ready:false,code:'SCHEMA_INDEX_MISMATCH'});await database.query('DROP TABLE maintenance_operations');expect(await canonicalSchemaCheck(database)).toMatchObject({ready:false,code:'SCHEMA_TABLE_MISSING'});
+ });
+ it('requires the session indexes after account migration',async()=>{
+  await database.query('DROP INDEX idx_auth_sessions_user_created');
+  expect(await canonicalSchemaCheck(database)).toMatchObject({ready:false,code:'SCHEMA_INDEX_MISSING',details:{name:'idx_auth_sessions_user_created'}});
  });
  it('rejects missing conductor exclusivity and sharing guards',async()=>{
   await database.query('DROP INDEX idx_wire_core_connection');expect(await canonicalSchemaCheck(database)).toMatchObject({ready:false,code:'SCHEMA_INDEX_MISSING',details:{name:'idx_wire_core_connection'}});

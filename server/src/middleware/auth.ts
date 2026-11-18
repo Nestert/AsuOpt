@@ -3,6 +3,9 @@ import jwt from 'jsonwebtoken';
 import { User } from '../models/User';
 import { getJwtSecret } from '../config/env';
 import { ApiError } from '../errors/ApiError';
+import { authSessionIdSchema } from '../contracts/accounts';
+import { numericId } from '../contracts/devices';
+import { Accounts, type SessionIdentity } from '../services/Accounts';
 
 const JWT_SECRET = getJwtSecret();
 
@@ -16,6 +19,7 @@ declare global {
         email: string;
         role: string;
       };
+      authSession?: SessionIdentity;
       requestId?: string;
     }
   }
@@ -33,56 +37,36 @@ export interface AuthRequest extends Request {
 /**
  * Middleware для аутентификации JWT токена
  */
-export const authenticateToken = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const authenticateToken = async (req: AuthRequest, _res: Response, next: NextFunction): Promise<void> => {
   try {
-    const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
-
-    if (!token) {
-      next(new ApiError(401, 'UNAUTHORIZED', 'Требуется авторизация'));
-      return;
+    const token = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? '')?.[1];
+    if (!token) throw new ApiError(401, 'UNAUTHORIZED', 'Требуется авторизация');
+    const claims = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+    if (typeof claims === 'string' || !Number.isSafeInteger(claims.exp)) {
+      throw new ApiError(401, 'INVALID_TOKEN', 'Неверный токен авторизации');
     }
-
-    // Верификация токена
-    const decoded = jwt.verify(token, JWT_SECRET) as jwt.JwtPayload;
-    const userId = typeof decoded?.id === 'number' ? decoded.id : Number(decoded?.id);
-    if (!Number.isFinite(userId)) {
-      next(new ApiError(401, 'INVALID_TOKEN', 'Неверный токен авторизации'));
-      return;
-    }
-
-    // Проверка существования пользователя в базе данных
-    const user = await User.findByPk(userId);
-    if (!user || !user.isActive) {
-      next(new ApiError(401, 'UNAUTHORIZED', 'Пользователь не найден или не активен'));
-      return;
-    }
-
-    // Добавляем пользователя в request
-    req.user = {
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      role: user.role
-    };
-
+    if (claims.sid === undefined) throw new ApiError(401, 'SESSION_REAUTH_REQUIRED', 'Войдите заново после обновления сервиса');
+    const id = authSessionIdSchema.safeParse(claims.sid), subject = numericId.safeParse(claims.sub);
+    if (!id.success || !subject.success) throw new ApiError(401, 'INVALID_TOKEN', 'Неверный токен авторизации');
+    const identity = { userId: subject.data, id: id.data };
+    req.user = await new Accounts(User.sequelize!).authenticate(identity);
+    req.authSession = identity;
     next();
-    } catch (error) {
-      if (error instanceof jwt.JsonWebTokenError) {
-        next(new ApiError(401, 'INVALID_TOKEN', 'Неверный токен авторизации'));
-        return;
-      }
-
-      if (error instanceof jwt.TokenExpiredError) {
-        next(new ApiError(401, 'TOKEN_EXPIRED', 'Токен авторизации истек'));
-        return;
-      }
-
-      console.error('Ошибка аутентификации:', error);
-      next(new ApiError(500, 'AUTH_ERROR', 'Внутренняя ошибка сервера'));
-      return;
+  } catch (error) {
+    if (error instanceof jwt.TokenExpiredError) {
+      next(new ApiError(401, 'TOKEN_EXPIRED', 'Токен авторизации истёк'));
+    } else if (error instanceof jwt.JsonWebTokenError) {
+      next(new ApiError(401, 'INVALID_TOKEN', 'Неверный токен авторизации'));
+    } else {
+      next(error);
     }
+  }
 };
+
+export function accountSession(req: Request): SessionIdentity {
+  if (!req.authSession) throw new ApiError(401, 'UNAUTHORIZED', 'Требуется авторизация');
+  return req.authSession;
+}
 
 /**
  * Middleware для проверки роли администратора

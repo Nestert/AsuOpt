@@ -1,12 +1,6 @@
-export interface User {
-  id: number;
-  username: string;
-  email: string;
-  role: 'admin' | 'user';
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
+import type { AccountUserDto } from '../../../server/src/contracts/accounts';
+
+export type User = AccountUserDto;
 
 export interface LoginRequest {
   username: string;
