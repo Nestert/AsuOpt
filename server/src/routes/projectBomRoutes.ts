@@ -1,3 +1,5 @@
+import { applyEstimatePricesSchema, createEstimateVariantSchema, estimateVariantIdSchema, estimateVariantListSchema, previewEstimatePricesSchema, updateEstimateVariantSchema } from '../contracts/estimateVariants';
+import { ProjectEstimateVariants } from '../services/ProjectEstimateVariants';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import type { Sequelize } from 'sequelize';
 import { bomFilterSchema, bomListSchema } from '../contracts/bom';
@@ -11,9 +13,29 @@ import { compareProjectEstimates, estimateProject } from '../services/ProjectEst
 const run = (action: (_req: Request, _res: Response) => Promise<void>): RequestHandler =>
   (req, res, next) => { res.set('Cache-Control', 'private, no-store'); void action(req, res).catch(next); };
 
-/** The parent router authenticates requests. Both routes read only the path project. */
+/** The parent router authenticates requests. Routes are scoped to the path project. */
 export function createProjectBomRouter(database: Sequelize) {
   const router = Router(), bom = new ProjectBom(database), prefix = '/:projectId/bom';
+  const variants = new ProjectEstimateVariants(database, bom);
+  const project = (req: Request) => validated(numericId, req.params.projectId);
+  const id = (req: Request) => validated(estimateVariantIdSchema, req.params.variantId);
+  const variantPath = prefix + '/variants/:variantId';
+  router.get(prefix + '/variants', run(async (req, res) => {
+    res.json(await variants.list(project(req), validated(estimateVariantListSchema, req.query)));
+  }));
+  router.get(variantPath, run(async (req, res) => { res.json(await variants.detail(project(req), id(req))); }));
+  router.post(prefix + '/variants', run(async (req, res) => {
+    res.status(201).json(await variants.create(project(req), validated(createEstimateVariantSchema, req.body), req.user!.id));
+  }));
+  router.put(variantPath, run(async (req, res) => {
+    res.json(await variants.update(project(req), id(req), validated(updateEstimateVariantSchema, req.body), req.user!.id));
+  }));
+  router.post(variantPath + '/prices/preview', run(async (req, res) => {
+    res.json(await variants.previewPrices(project(req), id(req), validated(previewEstimatePricesSchema, req.body).csv, req.user!.id));
+  }));
+  router.post(variantPath + '/prices/apply', run(async (req, res) => {
+    res.json(await variants.applyPrices(project(req), id(req), validated(applyEstimatePricesSchema, req.body), req.user!.id));
+  }));
   router.get(prefix, run(async (req, res) => {
     res.json(await bom.list(validated(numericId, req.params.projectId), validated(bomListSchema, req.query)));
   }));

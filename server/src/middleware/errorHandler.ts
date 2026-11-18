@@ -45,6 +45,16 @@ export const errorHandler = (err: unknown, req: Request, res: Response, next: Ne
   const errCode = typeof errRecord?.code === 'string' ? errRecord.code : undefined;
   const errStack = typeof errRecord?.stack === 'string' ? errRecord.stack : undefined;
 
+  if (errRecord?.type === 'entity.too.large') {
+    res.status(413).json(buildErrorPayload(req, 413, 'REQUEST_BODY_TOO_LARGE', 'Размер запроса превышает допустимый лимит'));
+    return;
+  }
+
+  if (errRecord?.type === 'entity.parse.failed') {
+    res.status(400).json(buildErrorPayload(req, 400, 'INVALID_REQUEST_BODY', 'Не удалось прочитать тело запроса'));
+    return;
+  }
+
   if (errCode === 'LIMIT_FILE_SIZE') {
     res
       .status(413)

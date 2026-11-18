@@ -73,8 +73,8 @@ export class ProjectBom {
     return this.database.query<T>(sql, { type: QueryTypes.SELECT, replacements: { projectId, limit: maxSources + 1 }, transaction });
   }
 
-  async snapshot(projectId: number, filter: BomFilter): Promise<BomSnapshot> {
-    return this.database.transaction(async transaction => {
+  async snapshot(projectId: number, filter: BomFilter, externalTransaction?: Transaction): Promise<BomSnapshot> {
+    const read = async (transaction: Transaction) => {
       const query = <T extends object>(sql: string) => this.select<T>(sql, projectId, transaction);
       const [project] = await query<BomProject>('SELECT id,name,code FROM projects WHERE id=:projectId');
       if (!project) throw new ApiError(404, 'PROJECT_NOT_FOUND', 'Проект не найден');
@@ -150,7 +150,8 @@ export class ProjectBom {
         [line.name, line.manufacturer, line.article, line.model, line.execution, bomKindLabels[line.kind]].some(value => value && terms(value).includes(q)) ||
         line.sources.some(source => terms(source.designation).includes(q)));
       return { project, items: group(items).filter(matches), assumptions };
-    });
+    };
+    return externalTransaction ? read(externalTransaction) : this.database.transaction(read);
   }
 
   async list(projectId: number, { limit, offset, ...filter }: BomListInput): Promise<BomPage> {

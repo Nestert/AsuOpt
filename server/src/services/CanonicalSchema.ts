@@ -37,6 +37,7 @@ const required:Record<string,string[]>={
   device_audit_events:['operation_id','project_id','device_id','actor_id','source','before_json','after_json'],
   project_quality_policies:['project_id','rules_json','updated_at'],project_quality_exclusions:['project_id','device_id','rule_id','reason'],
   project_quality_runs:['id','project_id','fingerprint','report_json','created_at'],
+  project_estimate_variants:['id','project_id','name','version','content_json','created_by','updated_by','created_at','updated_at'],
   project_origin_groups:['project_id','family_id'],
   project_device_origins:['project_id','device_id','origin_id'],
   project_revisions:['id','project_id','number','name','comment','author_id','author_name','created_at','request_key','fingerprint','snapshot_json','snapshot_sha256'],
