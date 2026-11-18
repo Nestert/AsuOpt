@@ -1,3 +1,4 @@
+import { createProjectBomRouter } from './projectBomRoutes';
 import { createProjectRevisionRouter } from './projectRevisionRoutes';
 import { createIoPlacementRouter } from './ioPlacementRoutes';
 import { createWiringRouter } from './wiringRoutes';
@@ -74,6 +75,7 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   router.use(createImportV2Router(database));
   router.use(createDocumentV2Router(database, storageRoot));
   router.use(createProjectRevisionRouter(database, storageRoot));
+  router.use(createProjectBomRouter(database));
   const comparisonParams = z.object({ projectId: numericId, documentId: numericId, comparisonId: numericId });
   router.post('/:projectId/documents/:documentId/comparisons', async (req,res,next) => {
     try { const ids=validated(comparisonParams.omit({comparisonId:true}),req.params); const input=validated(z.object({baseVersionId:numericId,targetVersionId:numericId,requestKey:z.string().uuid().optional()}).strict(),req.body); res.status(202).json(await comparisons.enqueue(ids.projectId,ids.documentId,input.baseVersionId,input.targetVersionId,input.requestKey,undefined,req.user!.id)); } catch(error) { next(error); }
