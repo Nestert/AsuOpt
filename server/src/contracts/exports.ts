@@ -5,10 +5,15 @@ import { deviceFilterSchema, validSystemFilter } from './deviceFilters';
 export const exportFilterSchema=deviceFilterSchema.extend({
   sort:z.enum(['posDesignation','deviceType','description','systemCode','createdAt','updatedAt']).default('posDesignation'),order:z.enum(['ASC','DESC']).default('ASC'),
 }).strict().refine(validSystemFilter,'Выберите систему или «Без системы»');
+export const allExportScopeSchema = z.object({ mode: z.literal('all') }).strict();
+export const selectedExportScopeSchema = z.object({
+  mode: z.literal('selected'),
+  deviceIds: z.array(numericId).min(1).max(10000).refine(ids => new Set(ids).size === ids.length, 'Устройства не должны повторяться'),
+}).strict();
 export const exportScopeSchema=z.discriminatedUnion('mode',[
-  z.object({mode:z.literal('all')}).strict(),
+  allExportScopeSchema,
   z.object({mode:z.literal('filter'),filter:exportFilterSchema}).strict(),
-  z.object({mode:z.literal('selected'),deviceIds:z.array(numericId).min(1).max(10000).refine(ids=>new Set(ids).size===ids.length,'Устройства не должны повторяться')}).strict(),
+  selectedExportScopeSchema,
 ]);
 export const signalExportLabels={device:'Обозначение',deviceType:'Тип устройства',systemCode:'Код системы',name:'Название сигнала',type:'Тип сигнала',count:'Количество',category:'Категория сигнала',connectionType:'Тип подключения',voltage:'Напряжение',description:'Описание сигнала',plc:'ПЛК'};
 export const signalExportColumns=Object.keys(signalExportLabels) as Array<keyof typeof signalExportLabels>;

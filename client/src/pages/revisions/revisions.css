@@ -65,3 +65,27 @@
 .revision-compare-title:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; border-radius: 2px; }
 .revision-selection-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .revision-selection-actions .ant-btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
+
+.release-package-entry { margin: 10px 0 4px; }
+.release-package { display: grid; gap: 12px; min-width: 0; }
+.release-package-modal .ant-modal-body { max-height: calc(100dvh - 244px); overflow: auto; }
+.release-package-title { margin: 0; color: #555f70; overflow-wrap: anywhere; }
+.release-package-section { min-width: 0; border: 0; border-top: 1px solid #e6eaf0; padding: 8px 0 0; margin: 0; }
+.release-package-section legend { width: auto; margin: 0; padding-right: 8px; font-weight: 650; font-size: 14px; }
+.release-package-options, .release-package-controls, .release-package-actions, .release-package-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.release-package-controls { margin-top: 8px; }
+.release-package-controls .ant-input-search { max-width: 410px; }
+.release-package-actions { justify-content: end; }
+.release-package-list { list-style: none; margin: 4px 0; padding: 0; }
+.release-package-list li { min-width: 0; border-bottom: 1px solid #e6eaf0; padding: 6px 0; }
+.release-package-list .ant-checkbox-wrapper { align-items: baseline; overflow-wrap: anywhere; }
+.release-package-list .ant-checkbox-wrapper > span:last-child { min-width: 0; }
+.release-package-review { padding: 10px 12px; min-width: 0; border: 1px solid #d9e5f9; border-inline-start: 3px solid #2563eb; border-radius: 6px; background: #f6f9fd; overflow-wrap: anywhere; }
+.release-package-review ul { padding-inline-start: 18px; margin-block: 6px; }
+.release-package-review summary { cursor: pointer; }
+.release-package-counts { margin-block: 4px; color: #555f70; }
+@media (max-width: 600px) {
+  .release-package-modal { top: 12px; padding-bottom: 12px; }
+  .release-package-modal .ant-modal-body { max-height: calc(100dvh - 160px); }
+  .release-package-actions { gap: 6px; }
+}

@@ -67,6 +67,7 @@ app.use(cors({
 }));
 // Large estimate requests are bounded separately; unrelated JSON routes keep the default limit.
 app.use('/api/v2/projects/:projectId/bom', bodyParser.json({ limit: '4mb' }));
+app.use('/api/v2/projects/:projectId/revisions/:revisionId/package', bodyParser.json({ limit: '256kb' }));
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use('/api/health',createHealthRouter(readiness));

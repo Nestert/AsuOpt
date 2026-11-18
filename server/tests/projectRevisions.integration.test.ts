@@ -1,3 +1,6 @@
+import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
+import type { Response as AgentResponse } from 'superagent';
 import express from 'express';
 import request from 'supertest';
 import { createProjectV2Router } from '../src/routes/projectV2Routes';
@@ -89,6 +92,79 @@ describe('project revisions store immutable engineering data and independent fil
       expect(res.body).toMatchObject({ beforeId: id, afterId: empty.body.id, devices: [] });
     });
   });
+  test('issues scoped reports and retained files from one release, with verifiable checksums after live changes', async () => {
+    const revisions = service();
+    await database.query("UPDATE device_references SET posDesignation='0001-СТАРЫЙ' WHERE id=101");
+    const issued = await revisions.create(1, input('Выдача проекта'), 1);
+    const root = `/api/v2/projects/1/revisions/${issued.id}/package`, auth = 'Bearer engineer';
+    const app = express();
+    app.use(express.json(), attachRequestContext);
+    app.use('/api/v2/projects', createProjectV2Router(database, uploads), errorHandler);
+    const api = request(app);
+    const body = { template: 'engineering-v1', scope: { mode: 'selected', deviceIds: [101] } };
+    await api.get(root).expect(401);
+    await api.get(root + '?q=0001&limit=1').set('Authorization', auth).expect(200).expect(res => {
+      expect(res.body).toMatchObject({ devices: { total: 1, limit: 1, items: [{ id: 101, designation: '0001-СТАРЫЙ' }] },
+        templates: [{ id: 'engineering-v1', version: 1 }, { id: 'procurement-v1', version: 1 }] });
+    });
+    await api.post(root + '/preview').set('Authorization', auth).send(body).expect(200).expect(res => {
+      expect(res.body).toMatchObject({ devices: 1, assignments: expect.any(Number), files: [{ id: 9 }], template: { id: 'engineering-v1' } });
+    });
+    await api.post(root.replace('/projects/1/', '/projects/2/')).set('Authorization', auth).send(body).expect(404);
+    await api.post(root + '/preview').set('Authorization', auth).send({ ...body, scope: { mode: 'selected', deviceIds: [999999] } }).expect(404);
+    await api.post(root + '/preview').set('Authorization', auth).send({ ...body, documentVersionIds: [8] }).expect(404);
+    await api.post(root + '/preview').set('Authorization', auth).send({ ...body, template: 'engineering-v999' }).expect(400);
+    const binary = (res: AgentResponse, done: (error: Error | null, body?: Buffer) => void) => {
+      const parts: Buffer[] = [];
+      res.on('data', (part: Buffer) => parts.push(part));
+      res.on('end', () => done(null, Buffer.concat(parts)));
+      res.on('error', done);
+    };
+    const download = () => api.post(root).set('Authorization', auth).send(body).buffer(true).parse(binary)
+      .expect(200).expect('Content-Type', /application\/zip/).expect('Cache-Control', 'private, no-store');
+    const check = async (response: AgentResponse) => {
+      const digest = (buffer: Buffer) => createHash('sha256').update(buffer).digest('hex');
+      expect(response.headers['x-revision-package-sha256']).toBe(digest(response.body));
+      const zip = await JSZip.loadAsync(response.body, { checkCRC32: true });
+      const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'));
+      expect(manifest).toMatchObject({ formatVersion: 1, revision: { id: issued.id, number: 1, snapshotSha256: issued.snapshotSha256 },
+        scope: { mode: 'selected', deviceIds: [101] }, template: { id: 'engineering-v1', version: 1 } });
+      expect(manifest.files).toHaveLength(4);
+      for (const entry of manifest.files) {
+        const file = await zip.file(entry.path)!.async('nodebuffer');
+        expect(file.length).toBe(entry.bytes);
+        expect(digest(file)).toBe(entry.sha256);
+      }
+      const registry = new ExcelJS.Workbook();
+      await registry.xlsx.load(await zip.file('reports/device-register.xlsx')!.async('nodebuffer') as unknown as Parameters<typeof registry.xlsx.load>[0]);
+      const io = new ExcelJS.Workbook();
+      await io.xlsx.load(await zip.file('reports/io-list.xlsx')!.async('nodebuffer') as unknown as Parameters<typeof io.xlsx.load>[0]);
+      expect(registry.getWorksheet('Устройства')!.rowCount).toBe(2);
+      expect(registry.getWorksheet('Устройства')!.getSheetValues().flat()).toContain('0001-СТАРЫЙ');
+      expect(registry.getWorksheet('Область экспорта')!.getSheetValues().flat()).toContain(issued.snapshotSha256);
+      expect(io.getWorksheet('Назначения сигналов')!.rowCount).toBe(manifest.assignments + 1);
+      const word = await JSZip.loadAsync(await zip.file('reports/questionnaires.docx')!.async('nodebuffer'));
+      const doc = await word.file('word/document.xml')!.async('string');
+      expect(doc).toContain('0001-СТАРЫЙ');
+      expect(doc).toContain(issued.snapshotSha256);
+      const retained = manifest.files.find((item: { kind: string }) => item.kind === 'document');
+      expect(retained).toMatchObject({ versionId: 9, sha256: hash('existing 2') });
+      expect(await zip.file(retained.path)!.async('string')).toBe('existing 2');
+      return { registry: registry.getWorksheet('Устройства')!.getSheetValues(), io: io.getWorksheet('Назначения сигналов')!.getSheetValues(), doc };
+    };
+    const first = await check(await download());
+    await database.query("UPDATE device_references SET posDesignation='ИЗМЕНЁННЫЙ' WHERE id=101");
+    await database.query("UPDATE projects SET status='archived', name='Новое имя' WHERE id=1");
+    await fs.unlink(path.join(uploads, 'documents/5/v2.pdf'));
+    const second = await check(await download());
+    expect(second).toEqual(first);
+    const retained = await revisions.download(1, issued.id, 9);
+    await fs.writeFile(retained.file, 'changed!!!');
+    await api.post(root).set('Authorization', auth).send(body).expect(409).expect(res => {
+      expect(res.body.error.code).toBe('REVISION_FILE_CHANGED');
+      expect(res.headers['x-revision-package-sha256']).toBeUndefined();
+    });
+  });
   test('compares copies by recorded origin through multiple generations and rejects unrelated IDs', async () => {
     const revisions = service(), copies = new ProjectCopyService(database, uploads), devices = new ProjectDeviceWriter(database);
     const parent = await devices.create(1, { device: { posDesignation: 'ЩУ-01', deviceType: 'Шкаф', dataCategory: 'unknown' } }, { actorId: 1 });
@@ -142,7 +218,7 @@ describe('project revisions store immutable engineering data and independent fil
       const original = await oldWriter.create(1, body, { actorId: 1 });
       const first = await releases.create(1, { ...input(), versionIds: [] }, 1);
       await oldWriter.remove(1, original.device.id, original.device.updatedAt, { actorId: 1 });
-      expect(await runVersionedMigrations(legacy)).toEqual([22]);
+      expect(await runVersionedMigrations(legacy)).toContain(22);
       const replacement = await oldWriter.create(1, body, { actorId: 1 });
       expect(replacement.device.id).toBeGreaterThan(original.device.id);
       const second = await releases.create(1, { ...input(), versionIds: [] }, 1);

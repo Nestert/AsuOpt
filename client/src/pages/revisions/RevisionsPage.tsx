@@ -14,6 +14,7 @@ import { readRevisionDraft, removeRevisionDraft, revisionDraftKey, saveRevisionD
 import RevisionCompare from './RevisionCompare';
 import RelatedReleasePicker from './RelatedReleasePicker';
 import RevisionCreateForm from './RevisionCreateForm';
+import { ReleasePackageAction } from './ReleasePackage';
 import './revisions.css';
 
 const limit = 25;
@@ -175,6 +176,7 @@ export default function RevisionsPage() {
       <div className="revision-meta">{date(detail.data.createdAt)} · {detail.data.author.name}</div>
       {detail.data.comment && <Typography.Paragraph className="revision-comment">{detail.data.comment}</Typography.Paragraph>}
       <details className="revision-checksum"><summary>Контрольная сумма выпуска</summary><code>{detail.data.snapshotSha256}</code></details>
+      <ReleasePackageAction key={detail.data.id} revision={detail.data} />
       <Typography.Title level={5}>Документы выпуска ({detail.data.fileCount})</Typography.Title>
       {detail.data.files.length === 0 ? <Typography.Text type="secondary">В этот выпуск файлы не включены.</Typography.Text>
         : <ul className="revision-files">{detail.data.files.map(file => <li key={file.id}>

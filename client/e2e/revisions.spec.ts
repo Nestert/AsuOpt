@@ -143,3 +143,58 @@ test('selects a recorded copy and opens its release comparison by URL', async ({
   expect(compared.length).toBeGreaterThanOrEqual(2);
   expect(state.errors).toEqual([]);
 });
+
+test('reviews and downloads a release package with a snapshot selection in archive', async ({ page, state }) => {
+  await mockRevisions(page);
+  await page.route('**/api/projects', route => route.fulfill({ json: [{ id: 1, code: 'P1', name: 'Контрольный проект', status: 'archived' }] }));
+  const template = { id: 'engineering-v1', name: 'Инженерный комплект', version: 1, questionnaireFormat: 'docx' };
+  const selected = '0001-ДЛИННОЕ-ОБОЗНАЧЕНИЕ-ДАТЧИКА-В-ВЫПУСКЕ';
+  const calls: Array<{ activity: string; input: unknown }> = [];
+  await page.route(/\/api\/v2\/projects\/1\/revisions\/[^/]+\/package(?:\/preview|\?|$)/, async route => {
+    const request = route.request(), url = new URL(request.url());
+    if (request.method() === 'GET') {
+      const q = url.searchParams.get('q') ?? '';
+      await route.fulfill({ json: { templates: [template],
+        devices: { items: q ? [{ id: 101, designation: selected, deviceType: 'Датчик', category: 'kip', systemCode: '00' }] : [],
+          total: q ? 1 : 0, limit: 10, offset: 0 },
+      } });
+    } else if (url.pathname.endsWith('/preview')) {
+      const input = request.postDataJSON();
+      calls.push({ activity: 'preview', input });
+      await route.fulfill({ json: { template, scope: input.scope, devices: 1, assignments: 2, signalCounts: { AI: 2, AO: 0, DI: 0, DO: 0 }, files: [] } });
+    } else {
+      calls.push({ activity: 'download', input: request.postDataJSON() });
+      await route.fulfill({ body: 'zip', headers: { 'Content-Type': 'application/zip',
+        'Content-Disposition': 'attachment; filename="release-P1-rev1-engineering-v1.zip"', 'X-Revision-Package-Sha256': 'c'.repeat(64) } });
+    }
+  });
+  await page.goto('/projects/1/revisions/' + first);
+  await expect(page.getByRole('button', { name: 'Создать выпуск', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Пакет выдачи', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Пакет выдачи' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('radio', { name: 'Выбранные позиции' }).check();
+  const query = dialog.getByLabel('Поиск позиций выпуска');
+  await query.fill('0001');
+  await query.press('Enter');
+  await dialog.getByRole('checkbox', { name: selected }).check();
+  await dialog.getByRole('radio', { name: 'Выбрать документы' }).check();
+  await expect(dialog.getByRole('button', { name: 'Скачать ZIP' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Проверить комплект' }).click();
+  await expect(dialog.getByText('Позиций: 1', { exact: true })).toBeVisible();
+  await dialog.getByRole('checkbox', { name: new RegExp(filename) }).check();
+  await expect(dialog.getByRole('button', { name: 'Скачать ZIP' })).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: new RegExp(filename) }).uncheck();
+  await dialog.getByRole('button', { name: 'Проверить комплект' }).click();
+  const pending = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Скачать ZIP' }).click();
+  expect((await pending).suggestedFilename()).toBe('release-P1-rev1-engineering-v1.zip');
+  await expect(dialog.getByText('ZIP передан браузеру', { exact: true })).toBeVisible();
+  const input = { template: template.id, scope: { mode: 'selected', deviceIds: [101] }, documentVersionIds: [] };
+  expect(calls).toEqual([{ activity: 'preview', input }, { activity: 'preview', input }, { activity: 'download', input }]);
+  for (const width of [1440, 1280, 1024, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => dialog.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  expect(state.errors).toEqual([]);
+});
