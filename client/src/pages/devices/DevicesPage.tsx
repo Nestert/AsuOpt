@@ -15,14 +15,18 @@ import { deviceFacetSchema, engineeringConditionsSchema, engineeringFilterLabels
 import DeviceCard from './DeviceCard';
 import BatchEditor from './BatchEditor';
 import ExportPanel, { exportFilter } from '../exchange/ExportPanel';
-import { defaultColumns, deviceListState, readViews, type SavedView } from './state';
+import { defaultColumns, deviceListState, devicePageSize, readViews, type SavedView } from './state';
+import { useAccountProfile } from '../account/api';
 export default function DevicesPage() {
   const { currentProjectId, currentProject } = useProject(); const projectId = currentProjectId!;
   const { user } = useAuth(); const { message } = App.useApp();
   const client = useQueryClient(); const navigate = useNavigate(); const { deviceId: deviceParam } = useParams();
   const [params, setParams] = useSearchParams();
-  const filters = useMemo(() => deviceListState(params), [params]);
-  const query = useQuery({ queryKey: [...projectKey(projectId), 'devices', filters], queryFn: ({ signal }) => workspaceApi.list(projectId, filters, signal) });
+  const profile = useAccountProfile();
+  const defaultSize = profile.data?.preferences.devicePageSize;
+  const filters = useMemo(() => deviceListState(params, defaultSize), [params, defaultSize]);
+  const waitingForDefault = devicePageSize(params) === undefined && profile.isPending && profile.fetchStatus === 'fetching';
+  const query = useQuery({ queryKey: [...projectKey(projectId), 'devices', filters], queryFn: ({ signal }) => workspaceApi.list(projectId, filters, signal), enabled: !waitingForDefault });
   const summary = useQuery({ queryKey: [...projectKey(projectId), 'summary'], queryFn: ({ signal }) => workspaceApi.summary(projectId, signal) });
   const groups = useQuery({ queryKey: [...projectKey(projectId), 'groups'], queryFn: ({ signal }) => workspaceApi.groups(projectId, signal) });
   const catalog = useQuery({ queryKey: ['signal-catalog'], queryFn: ({ signal }) => workspaceApi.signals(signal) });

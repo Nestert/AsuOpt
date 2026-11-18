@@ -34,6 +34,9 @@ export const test = base.extend<{ state: State }>({
       const contentType=req.headers()['content-type']??''; const body = req.postData() ? contentType.includes('multipart/form-data')?multipartFields(req.postData()!,contentType):req.postDataJSON() : undefined; state.requests.push({ path, method, body });
       let result: unknown; let status = 200;
       if (path === '/api/auth/me') result = { ...user, role: state.role };
+      else if (path === '/api/auth/logout' && method === 'POST') result = { message: 'Выход выполнен успешно' };
+      else if (path === '/api/v2/account') result = { user: { ...user, role: state.role }, preferences: { startSection: 'devices', devicePageSize: 50, updatedAt: null } };
+      else if (path === '/api/v2/account/sessions') result = { items: [], total: 0, limit: Number(url.searchParams.get('limit') ?? 10), offset: 0 };
       else if (path === '/api/auth/config') result = { publicRegistration: false };
       else if (path === '/api/documents') result = [{id:5,projectId:1,name:'PDF 0001',description:'Документ с частичным извлечением',createdAt:timestamp,updatedAt:timestamp,latestVersion:{id:9,versionNumber:2,filename:'чертёж.pdf',fileSize:100,createdAt:timestamp}}];
       else if (path === '/api/documents/5/versions') result = [{id:9,documentId:5,versionNumber:2,filename:'чертёж.pdf',fileSize:100,createdAt:timestamp,comparisonId:5,comparisonStatus:'PARTIAL'}];

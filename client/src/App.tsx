@@ -27,18 +27,25 @@ const QualityPage = lazy(() => import('./pages/quality/QualityPage'));
 const QualityOverview = lazy(() => import('./pages/quality/QualityOverview'));
 import { workspaceApi } from './workspace/api';
 import { authService } from './services/api';
+import { defaultAccountPreferences } from '../../server/src/contracts/accounts';
+import { useAccountProfile } from './pages/account/api';
 import { Loading, NoData, QueryError } from './workspace/QueryState';
+const AccountLayout = lazy(() => import('./pages/account/AccountLayout'));
+const AccountPage = lazy(() => import('./pages/account/AccountPage'));
+const AdminUsersPage = lazy(() => import('./pages/account/AdminUsersPage'));
 const DevicesPage = lazy(() => import('./pages/devices/DevicesPage'));
 import './App.css';
 const titles: Record<string, string> = { overview: 'Обзор', devices: 'Устройства', signals: 'Сигналы', 'signal-instances': 'Отдельные сигналы', io: 'Размещение I/O', wiring: 'Проводка', documents: 'Документы', revisions: 'Выпуски', bom: 'Спецификация', quality: 'Качество проекта', typical: 'Типовые решения', exchange: 'Импорт и экспорт', jobs: 'Центр заданий', settings: 'Настройки', admin: 'Обслуживание базы' };
 function ProjectEntry() {
   const query = useQuery({ queryKey: ['projects'], queryFn: ({ signal }) => workspaceApi.projects(signal) });
+  const profile = useAccountProfile();
   if (query.isPending) return <Loading />;
   if (query.isError) return <QueryError error={query.error} retry={query.refetch} />;
   if (!query.data.length) return <Navigate to="/projects" replace />;
   const saved = Number(localStorage.getItem('currentProjectId'));
   const project = query.data.find((item) => item.id === saved) ?? query.data.find((item) => item.code === 'DEFAULT') ?? query.data[0];
-  return <Navigate to={`/projects/${project.id}/devices`} replace />;
+  if (profile.isPending && profile.fetchStatus === 'fetching') return <Loading />;
+  return <Navigate to={`/projects/${project.id}/${profile.data?.preferences.startSection ?? defaultAccountPreferences.startSection}`} replace />;
 }
 function WorkspaceShell() {
   const { user } = useAuth();
@@ -56,7 +63,10 @@ function WorkspaceShell() {
     </Layout.Sider>
     <Layout className="workspace-main">
       <Layout.Header className="workspace-header"><div className="project-control"><span className="eyebrow">Проект</span><Select aria-label="Текущий проект" value={currentProjectId ?? undefined} loading={loading} showSearch optionFilterProp="label" options={projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} onChange={setCurrentProjectId} /></div>
-        <Space>{currentProjectId && <JobNotificationBell key={currentProjectId} project={currentProjectId} />}{currentProject?.status === 'archived' && <Tag>Архив · чтение</Tag>}<Dropdown trigger={['click']} menu={{ items: [{ key: 'info', disabled: true, label: user?.email }, { key: 'logout', label: 'Выйти', icon: <LogoutOutlined />, onClick: () => { void navigate('/logout'); } }] }}><Button className="workspace-account" aria-label={user?.username} type="text" icon={<UserOutlined />}><span className="workspace-account-name">{user?.username}</span></Button></Dropdown></Space>
+        <Space>{currentProjectId && <JobNotificationBell key={currentProjectId} project={currentProjectId} />}{currentProject?.status === 'archived' && <Tag>Архив · чтение</Tag>}<Dropdown trigger={['click']} menu={{ items: [{ key: 'info', disabled: true, label: user?.email },
+          { key: 'account', label: 'Аккаунт', onClick: () => { void navigate('/account'); } },
+          ...(user?.role === 'admin' ? [{ key: 'users', label: 'Пользователи', onClick: () => { void navigate('/admin/users'); } }] : []),
+          { key: 'logout', label: 'Выйти', icon: <LogoutOutlined />, onClick: () => { void navigate('/logout'); } }] }}><Button className="workspace-account" aria-label={user?.username} type="text" icon={<UserOutlined />}><span className="workspace-account-name">{user?.username}</span></Button></Dropdown></Space>
       </Layout.Header>
       <Layout.Content className="workspace-content">
         {loading ? <Loading /> : query.isError ? <QueryError error={query.error} retry={query.refetch} /> : !currentProject ? <NoData description="Проект не найден. Выберите другой проект" /> : <Outlet key={currentProject.id} />}
@@ -101,8 +111,14 @@ function LogoutPage() {
     setAttempt(value => value + 1);
   }} /></main> : <Loading />;
 }
+function ProjectStart() {
+  const profile = useAccountProfile();
+  if (profile.isPending && profile.fetchStatus === 'fetching') return <Loading />;
+  return <Navigate to={profile.data?.preferences.startSection ?? defaultAccountPreferences.startSection} replace />;
+}
 function ProjectRoot() { return <ProjectProvider><WorkspaceShell /></ProjectProvider>; }
-const routes = [{ path: '/logout', element: <LogoutPage /> }, { path: '/', element: <ProjectEntry /> }, { path: '/projects', element: <ProjectsPage /> }, { path: '/projects/:projectId', element: <ProjectRoot />, children: [{ index: true, element: <Navigate to="devices" replace /> }, { path: 'devices/:deviceId?', element: <DevicesPage /> }, { path: 'overview', element: <Overview /> }, { path: 'quality', element: <QualityPage /> }, { path: 'typical/:templateId?', element: <TypicalPage /> }, { path: 'signals', element: <SignalsPage /> }, { path: 'signal-instances/:instanceId?', element: <SignalInstancesPage /> }, { path: 'io/:channelId?', element: <IoPlacementPage /> }, { path: 'wiring/:kind?/:entityId?', element: <WiringPage /> }, { path: 'documents/:documentId?', element: <DocumentsPage /> }, { path: 'revisions/:revisionId?', element: <RevisionsPage /> }, { path: 'bom', element: <BomPage /> }, { path: 'exchange', element: <ExchangePage /> }, { path: 'exchange/import/:sessionId', element: <ExchangePage /> }, { path: 'jobs/:jobId?', element: <JobsPage /> }, { path: 'settings', element: <SettingsPage /> }, { path: 'admin', element: <AdminPage /> }] }, { path: '*', element: <Navigate to="/" replace /> }];
+const routes = [{ path: '/logout', element: <LogoutPage /> }, { path: '/', element: <ProjectEntry /> }, { path: '/projects', element: <ProjectsPage /> },
+  { element: <AccountLayout />, children: [{ path: '/account', element: <AccountPage /> }, { path: '/admin/users', element: <AdminUsersPage /> }] }, { path: '/projects/:projectId', element: <ProjectRoot />, children: [{ index: true, element: <ProjectStart /> }, { path: 'devices/:deviceId?', element: <DevicesPage /> }, { path: 'overview', element: <Overview /> }, { path: 'quality', element: <QualityPage /> }, { path: 'typical/:templateId?', element: <TypicalPage /> }, { path: 'signals', element: <SignalsPage /> }, { path: 'signal-instances/:instanceId?', element: <SignalInstancesPage /> }, { path: 'io/:channelId?', element: <IoPlacementPage /> }, { path: 'wiring/:kind?/:entityId?', element: <WiringPage /> }, { path: 'documents/:documentId?', element: <DocumentsPage /> }, { path: 'revisions/:revisionId?', element: <RevisionsPage /> }, { path: 'bom', element: <BomPage /> }, { path: 'exchange', element: <ExchangePage /> }, { path: 'exchange/import/:sessionId', element: <ExchangePage /> }, { path: 'jobs/:jobId?', element: <JobsPage /> }, { path: 'settings', element: <SettingsPage /> }, { path: 'admin', element: <AdminPage /> }] }, { path: '*', element: <Navigate to="/" replace /> }];
 let browserRouter: ReturnType<typeof createBrowserRouter> | undefined;
 function getBrowserRouter() { browserRouter ??= createBrowserRouter(routes); return browserRouter; }
 function AuthorizedWorkspace() {

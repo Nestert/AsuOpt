@@ -1,3 +1,4 @@
+body:has(.login-page) { min-width: 0; }
 .workspace-shell { height: 100dvh; overflow: hidden; }
 .workspace-nav { border-right: 1px solid #e6eaf0; position: relative; }
 .brand { height: 88px; display: flex; align-items: center; gap: 9px; padding: 18px 14px; font-weight: 650; white-space: nowrap; font-size: 14px; }

@@ -35,15 +35,16 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
   };
 
   return (
-    <div style={{
+    <div className="login-page" style={{
       display: 'flex',
       justifyContent: 'center',
       alignItems: 'center',
       minHeight: '100vh',
+      padding: 16,
       background: '#f0f2f5'
     }}>
       <Card
-        style={{ width: 400, boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+        style={{ width: '100%', maxWidth: 400, boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
         styles={{ body: { padding: '32px' } }}
       >
         <Space direction="vertical" size="large" style={{ width: '100%', textAlign: 'center' }}>

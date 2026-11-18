@@ -1,8 +1,13 @@
+import { defaultAccountPreferences, type AccountPreferences } from '../../../../server/src/contracts/accounts';
 import type { DeviceFilters } from '../../workspace/api';
 import { deviceFacetSchema, engineeringConditionsSchema } from '../../../../server/src/contracts/deviceFilters';
 const sorts = ['posDesignation', 'deviceType', 'description', 'systemCode', 'updatedAt'];
-export function deviceListState(params: URLSearchParams): DeviceFilters {
-  const limit = [50, 100, 200].includes(Number(params.get('limit'))) ? Number(params.get('limit')) : 50;
+const pageSizes = [50, 100, 200] as const;
+export function devicePageSize(params: URLSearchParams) {
+  return pageSizes.find(size => size === Number(params.get('limit')));
+}
+export function deviceListState(params: URLSearchParams, defaultSize: AccountPreferences['devicePageSize'] = defaultAccountPreferences.devicePageSize): DeviceFilters {
+  const limit = devicePageSize(params) ?? defaultSize;
   const page = Math.max(1, Math.min(1000000, Number(params.get('page')) || 1));
   const filters: DeviceFilters = { limit, offset: (Math.floor(page) - 1) * limit, sort: sorts.includes(params.get('sort') ?? '') ? params.get('sort')! : 'posDesignation', order: params.get('order') === 'DESC' ? 'DESC' : 'ASC' };
   for (const key of ['q', 'deviceType', 'dataCategory', 'systemCode'] as const) {

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { CopyOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
-import { useBlocker, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { copyProjectSchema, createProjectSchema, updateProjectSchema, type ProjectDTO, type CreateProjectInput, type UpdateProjectInput } from '../../../../server/src/contracts/projects';
 import { useProject } from '../../contexts/ProjectContext';
@@ -60,7 +60,7 @@ export default function ProjectsPage({ currentProjectId }: { currentProjectId?: 
     setError(undefined); save.mutate(result.data);
   };
   const actions = (project: ProjectDTO) => <Space wrap>
-    <Button size="small" onClick={() => { void navigate(`/projects/${project.id}/devices`); }}>Открыть</Button>
+    <Button size="small" onClick={() => { void navigate(`/projects/${project.id}`); }}>Открыть</Button>
     <Button size="small" aria-label={`Копировать ${project.code}`} icon={<CopyOutlined aria-hidden />} onClick={() => openEditor({ kind: 'copy', project })}>Копировать</Button>
     {project.status === 'template' && <Button size="small" onClick={() => openEditor({ kind: 'template', project })}>Из шаблона</Button>}
     {project.status !== 'archived' && <Button size="small" aria-label={`Настроить ${project.code}`} icon={<EditOutlined aria-hidden />} onClick={() => openEditor({ kind: 'edit', project })}>Настроить</Button>}
@@ -76,7 +76,7 @@ export default function ProjectsPage({ currentProjectId }: { currentProjectId?: 
   ];
   const editing = editor?.kind === 'edit'; const copying = editor?.kind === 'copy' || editor?.kind === 'template';
   const title = editing ? 'Настройки проекта' : editor?.kind === 'copy' ? 'Копировать проект' : editor?.kind === 'template' ? 'Создать из шаблона' : 'Создать проект';
-  return <div className="page projects-page"><div className="projects-title"><div className="page-title"><Typography.Title level={3}>{currentProjectId ? 'Настройки и проекты' : 'Проекты'}</Typography.Title><Typography.Text type="secondary">Параметры проекта, копии и шаблоны</Typography.Text></div><Button type="primary" aria-label="Создать проект" icon={<PlusOutlined aria-hidden />} onClick={() => openEditor({ kind: 'create' })}>Создать проект</Button></div>
+  return <div className="page projects-page"><div className="projects-title"><div className="page-title"><Typography.Title level={3}>{currentProjectId ? 'Настройки и проекты' : 'Проекты'}</Typography.Title><Typography.Text type="secondary">Параметры проекта, копии и шаблоны</Typography.Text></div><Space wrap>{!currentProjectId && <Link to="/account">Аккаунт</Link>}<Button type="primary" aria-label="Создать проект" icon={<PlusOutlined aria-hidden />} onClick={() => openEditor({ kind: 'create' })}>Создать проект</Button></Space></div>
     {currentProjectId && (detail.isError ? <QueryError error={detail.error} retry={detail.refetch} /> : detail.isPending ? <Loading /> : <Card title="Текущий проект" className="project-details"><Descriptions column={{ xs: 1, sm: 2, md: 3 }} items={[{ key: 'name', label: 'Название', children: detail.data.name }, { key: 'code', label: 'Код', children: detail.data.code }, { key: 'status', label: 'Статус', children: statuses[detail.data.status] }, { key: 'description', label: 'Описание', children: detail.data.description || '—', span: 3 }]} />{detail.data.status === 'archived' && <Alert type="info" message="Архивный проект доступен для чтения. Для редактирования восстановите его." showIcon />}{actions(detail.data)}</Card>)}
     <Card title="Все проекты" className="projects-surface"><div className="projects-toolbar"><Input.Search aria-label="Поиск проектов" placeholder="Код, название, описание" value={search} allowClear onChange={(event) => { setSearch(event.target.value); if (!event.target.value) change({ q: undefined }); }} onSearch={(value) => change({ q: value.trim() || undefined })} /><Select aria-label="Статус проектов" allowClear placeholder="Все статусы" value={status ?? undefined} options={Object.entries(statuses).map(([value, label]) => ({ value, label }))} onChange={(value) => change({ status: value })} /></div>
       {list.isError ? <QueryError error={list.error} retry={list.refetch} /> : <Table<ProjectDTO> className="projects-table" rowKey="id" columns={columns} dataSource={list.data?.items ?? []} loading={list.isPending} scroll={{ x: 970 }} pagination={{ current: page, pageSize: 25, total: list.data?.total ?? 0, showSizeChanger: false, showTotal: (total) => `Всего проектов: ${total}` }} locale={{ emptyText: q || status ? 'Проекты по заданным условиям не найдены' : 'Создайте первый проект' }} onChange={(pagination) => change({ page: String(pagination.current ?? 1) })} />}
