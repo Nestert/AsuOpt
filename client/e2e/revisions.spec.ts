@@ -117,3 +117,29 @@ test('guards unsaved changes and keeps an archived release readable', async ({ p
   await expect(page.getByRole('button', { name: 'Скачать ' + filename })).toBeEnabled();
   expect(state.errors).toEqual([]);
 });
+
+test('selects a recorded copy and opens its release comparison by URL', async ({ page, state }) => {
+  await mockRevisions(page);
+  await page.route('**/api/v2/projects/1/revisions/related-projects', route => route.fulfill({ json: [{ id: 2, code: 'P2', name: 'Копия' }] }));
+  await page.route('**/api/v2/projects/2/revisions?**', route => route.fulfill({ json: { items: [{ ...latest, projectId: 2 }], total: 1, offset: 0, limit: 25 } }));
+  await page.route('**/api/v2/projects/2/revisions/' + second, route => route.fulfill({ json: { ...latest, projectId: 2, files: [] } }));
+  const compared: string[] = [];
+  await page.route('**/api/v2/projects/1/revisions/' + first + '/compare/' + second + '?targetProjectId=2', route => {
+    compared.push(route.request().url());
+    return route.fulfill({ json: { beforeId: first, afterId: second, match: 'copyOrigin', devices: [] } });
+  });
+  await page.goto('/projects/1/revisions');
+  await page.getByRole('button', { name: 'Выбрать исходный выпуск №1' }).click();
+  await page.getByRole('button', { name: 'Выбрать выпуск в другом проекте' }).click({ timeout: 5000 });
+  const modal = page.getByRole('dialog', { name: 'Выпуск связанного проекта' });
+  await modal.getByRole('combobox', { name: 'Связанный проект' }).click();
+  await page.getByText('P2 · Копия', { exact: true }).click();
+  await modal.getByRole('button', { name: 'Сравнить с выпуском №2' }).click();
+  await expect(page).toHaveURL(/targetProject=2/);
+  await expect(page.getByText('Устройства сопоставлены по происхождению при копировании.')).toBeVisible();
+  await expect(page.getByText('P2 · №2 · В монтаж')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Устройства в выпусках совпадают')).toBeVisible();
+  expect(compared.length).toBeGreaterThanOrEqual(2);
+  expect(state.errors).toEqual([]);
+});

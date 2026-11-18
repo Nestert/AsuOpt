@@ -12,6 +12,7 @@ import { saveDownload } from '../documents/api';
 import { revisionsApi, type CreateRevisionInput, type RevisionFileDto, type RevisionSummaryDto } from './api';
 import { readRevisionDraft, removeRevisionDraft, revisionDraftKey, saveRevisionDraft } from './draft';
 import RevisionCompare from './RevisionCompare';
+import RelatedReleasePicker from './RelatedReleasePicker';
 import RevisionCreateForm from './RevisionCreateForm';
 import './revisions.css';
 
@@ -30,6 +31,7 @@ function Registry({ items, active, selected, onUse, onCompare, project, url }: {
 }) {
   const search = new URLSearchParams(url);
   search.delete('compare');
+  search.delete('targetProject');
   return <ul className="revision-registry">
     {items.map(item => <li key={item.id} className={active === item.id ? 'revision-registry-active' : undefined}>
       <div className="revision-registry-name">
@@ -44,7 +46,7 @@ function Registry({ items, active, selected, onUse, onCompare, project, url }: {
 }
 
 export default function RevisionsPage() {
-  const { currentProjectId, currentProject } = useProject();
+  const { currentProjectId, currentProject, projects } = useProject();
   const { user } = useAuth();
   const project = currentProjectId!, archived = currentProject?.status === 'archived';
   const storageKey = revisionDraftKey(project, user!.id);
@@ -52,12 +54,17 @@ export default function RevisionsPage() {
   const [url, setUrl] = useSearchParams();
   const detailId = asId(rawId), selected = asId(url.get('base'));
   const comparison = asId(url.get('compare')), target = comparison === detailId ? undefined : comparison;
+  const rawTargetProject = url.get('targetProject'), targetNumber = Number(rawTargetProject);
+  const validTargetProject = rawTargetProject !== null && /^\d+$/.test(rawTargetProject) && Number.isSafeInteger(targetNumber) && targetNumber > 0 && targetNumber !== project;
+  const targetProjectId = validTargetProject ? targetNumber : undefined;
+  const invalidTargetProject = rawTargetProject !== null && !validTargetProject;
   const pageValue = Number(url.get('page'));
   const page = Number.isSafeInteger(pageValue) && pageValue >= 1 && pageValue <= 1000000 ? pageValue : 1;
   const navigate = useNavigate(), cache = useQueryClient(), { message } = App.useApp();
   const [editing, setEditing] = useState(false), [dirty, setDirty] = useState(false), [error, setError] = useState<WorkspaceError>();
   const [pending, setPending] = useState(() => readRevisionDraft(storageKey));
   const [canAbandon, setCanAbandon] = useState(false), [confirmClose, setConfirmClose] = useState(false), [discardReceipt, setDiscardReceipt] = useState(false);
+  const [picker, setPicker] = useState(false);
   const [fileBusy, setFileBusy] = useState<number>();
   const controller = useRef<AbortController | null>(null), fileController = useRef<AbortController | null>(null), confirmed = useRef(false);
 
@@ -68,18 +75,23 @@ export default function RevisionsPage() {
   const entries = useQuery({ queryKey: [...key, 'list', page], queryFn: ({ signal }) => revisionsApi.list(project, limit, (page - 1) * limit, signal) });
   const detail = useQuery({ queryKey: [...key, 'detail', detailId], queryFn: ({ signal }) => revisionsApi.detail(project, detailId!, signal), enabled: Boolean(detailId) });
   const selection = useQuery({ queryKey: [...key, 'detail', selected], queryFn: ({ signal }) => revisionsApi.detail(project, selected!, signal), enabled: Boolean(selected) });
-  const comparisonTarget = useQuery({ queryKey: [...key, 'detail', target], queryFn: ({ signal }) => revisionsApi.detail(project, target!, signal), enabled: Boolean(detailId && target) });
-  const changes = useQuery({ queryKey: [...key, 'compare', detailId, target], queryFn: ({ signal }) => revisionsApi.compare(project, detailId!, target!, signal), enabled: Boolean(detailId && target) });
+  const targetScope = targetProjectId ?? project;
+  const canCompare = Boolean(detailId && target && !invalidTargetProject);
+  const changes = useQuery({ queryKey: [...key, 'compare', detailId, targetScope, target], queryFn: ({ signal }) => revisionsApi.compare(project, detailId!, target!, targetProjectId, signal), enabled: canCompare });
+  const comparisonTarget = useQuery({ queryKey: ['project', targetScope, 'revisions', 'detail', target], queryFn: ({ signal }) => revisionsApi.detail(targetScope, target!, signal), enabled: canCompare && (!targetProjectId || changes.isSuccess) });
 
   const update = (changes: Record<string, string | undefined>) => {
     const next = new URLSearchParams(url);
     for (const [name, value] of Object.entries(changes)) if (value) next.set(name, value); else next.delete(name);
     setUrl(next);
   };
-  const compareWith = (afterId: string) => {
+  const compareWith = (afterId: string, nextProject?: number) => {
     if (!selected || selected === afterId || selection.isError) return;
     const search = new URLSearchParams(url);
     search.set('compare', afterId);
+    if (nextProject !== undefined) search.set('targetProject', String(nextProject));
+    else search.delete('targetProject');
+    setPicker(false);
     void navigate({ pathname: `${path}/${selected}`, search: search.toString() });
   };
 
@@ -149,12 +161,14 @@ export default function RevisionsPage() {
     {pending && !editing && <Alert showIcon type="warning" message={`Сохранение не подтверждено: ${pending.name}`}
       description={error?.message ?? 'Проверьте результат. Будет отправлен тот же запрос.'}
       action={<Space wrap><Button loading={save.isPending} onClick={retry}>Проверить сохранение</Button>{canAbandon && <Button onClick={() => setDiscardReceipt(true)}>Закрыть запрос</Button>}</Space>} />}
-    {(rawId && !detailId || url.has('compare') && (!target || !detailId)) && <Alert showIcon type="error" message="Некорректная ссылка на выпуск или сравнение"
+    {(rawId && !detailId || (url.has('compare') || rawTargetProject !== null) && !canCompare) && <Alert showIcon type="error" message="Некорректная ссылка на выпуск или сравнение"
       action={<Link to={path}>К списку</Link>} />}
 
-    {detailId && target && (changes.isError ? <QueryError error={changes.error} retry={changes.refetch} /> : comparisonTarget.isError ? <QueryError error={comparisonTarget.error} retry={comparisonTarget.refetch} />
+    {canCompare && (changes.isError ? <QueryError error={changes.error} retry={changes.refetch} /> : comparisonTarget.isError ? <QueryError error={comparisonTarget.error} retry={comparisonTarget.refetch} />
       : changes.isPending || comparisonTarget.isPending || detail.isPending ? <Loading />
-      : detail.data && <RevisionCompare key={`${detailId}:${target}`} comparison={changes.data} base={detail.data} target={comparisonTarget.data} onClose={() => update({ compare: undefined })} />)}
+      : detail.data && <RevisionCompare key={`${detailId}:${targetScope}:${target}`} comparison={changes.data} base={detail.data} target={comparisonTarget.data}
+        baseCode={targetProjectId ? currentProject?.code : undefined} targetCode={targetProjectId ? projects.find(item => item.id === targetProjectId)?.code ?? `Проект ${targetProjectId}` : undefined}
+        onClose={() => update({ compare: undefined, targetProject: undefined })} />)}
 
     {detailId && (detail.isError ? <QueryError error={detail.error} retry={detail.refetch} /> : detail.isPending ? <Loading /> : <Card className="revision-section"
       title={<Typography.Title level={4}>№{detail.data.number} · {detail.data.name}</Typography.Title>} extra={<Link to={path}>Закрыть выпуск</Link>}>
@@ -172,14 +186,17 @@ export default function RevisionsPage() {
 
     <Card className="revision-section" title="Реестр выпусков">
       {selected && <Alert showIcon type="info" message={selection.data ? `Исходный выпуск: №${selection.data.number} · ${selection.data.name}` : 'Выбран исходный выпуск'}
-        description={selection.isError ? 'Исходный выпуск недоступен. Сбросьте выбор и выберите другой.' : 'Выберите второй выпуск в реестре.'} action={<Button onClick={() => update({ base: undefined, compare: undefined })}>Сбросить</Button>} />}
+        description={<>{selection.isError ? 'Исходный выпуск недоступен. Сбросьте выбор и выберите другой.' : 'Выберите второй выпуск в реестре.'}
+          <div className="revision-selection-actions"><Button disabled={selection.isError} onClick={() => setPicker(true)}>Выбрать выпуск в другом проекте</Button>
+            <Button onClick={() => update({ base: undefined, compare: undefined, targetProject: undefined })}>Сбросить</Button></div></>} />}
       {entries.isError ? <QueryError error={entries.error} retry={entries.refetch} /> : entries.isPending ? <Loading /> : entries.data.total === 0 ? <NoData description="В этом проекте ещё нет выпусков" /> : <>
         <Registry items={entries.data.items} active={detailId} project={project} url={url} selected={selected}
-          onUse={id => update({ base: selected === id ? undefined : id, compare: undefined })} onCompare={compareWith} />
+          onUse={id => update({ base: selected === id ? undefined : id, compare: undefined, targetProject: undefined })} onCompare={compareWith} />
         <Pagination current={page} pageSize={limit} total={entries.data.total} showSizeChanger={false} hideOnSinglePage onChange={next => update({ page: next > 1 ? String(next) : undefined })} />
       </>}
     </Card>
 
+    {picker && selected && <RelatedReleasePicker project={project} onChoose={(next, id) => compareWith(id, next)} onClose={() => setPicker(false)} />}
     {editing && <RevisionCreateForm project={project} locked={Boolean(pending)} busy={save.isPending} error={error}
       onChange={() => setDirty(true)} onSave={submit} onRetry={retry}
       onCancel={() => { if (blockersActive) setConfirmClose(true); else closeEditor(); }} />}

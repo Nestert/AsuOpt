@@ -63,3 +63,5 @@
 }
 .revision-compare-title { font-size: 20px; line-height: 1.4; font-weight: 600; scroll-margin-top: 12px; }
 .revision-compare-title:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; border-radius: 2px; }
+.revision-selection-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.revision-selection-actions .ant-btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }

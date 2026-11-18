@@ -8,6 +8,7 @@ import { ProjectRevisions } from '../services/ProjectRevisions';
 
 const projectParams = z.object({ projectId: numericId });
 const revisionParams = projectParams.extend({ revisionId: revisionIdSchema });
+const compareQuery = z.object({ targetProjectId: numericId.optional() }).strict();
 const compareParams = revisionParams.extend({ afterId: revisionIdSchema });
 const fileParams = revisionParams.extend({ versionId: numericId });
 const run = (action: (_req: Request, _res: Response) => Promise<void>): RequestHandler =>
@@ -24,13 +25,18 @@ export function createProjectRevisionRouter(database: Sequelize, storageRoot: st
     const { projectId } = validated(projectParams, req.params);
     res.status(201).json(await revisions.create(projectId, validated(createRevisionSchema, req.body), req.user!.id));
   }));
+  router.get(prefix + '/related-projects', run(async (req, res) => {
+    const { projectId } = validated(projectParams, req.params);
+    res.json(await revisions.relatedProjects(projectId));
+  }));
   router.get(prefix + '/:revisionId', run(async (req, res) => {
     const { projectId, revisionId } = validated(revisionParams, req.params);
     res.json(await revisions.detail(projectId, revisionId));
   }));
   router.get(prefix + '/:revisionId/compare/:afterId', run(async (req, res) => {
     const { projectId, revisionId, afterId } = validated(compareParams, req.params);
-    res.json(await revisions.compare(projectId, revisionId, afterId));
+    const { targetProjectId } = validated(compareQuery, req.query);
+    res.json(await revisions.compare(projectId, revisionId, afterId, targetProjectId));
   }));
   router.get(prefix + '/:revisionId/files/:versionId', (req, res, next) => {
     void (async () => {

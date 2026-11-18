@@ -1,3 +1,4 @@
+import { ProjectCopyOrigins } from './ProjectCopyOrigins';
 import { copyIoPlacement } from './IoPlacementCopy';
 import { copyWiring } from './WiringCopy';
 import fs from 'fs/promises';
@@ -93,6 +94,7 @@ export class ProjectCopyService {
         for (const exclusion of exclusions) await this.database.query('INSERT INTO device_signal_overrides(deviceReferenceId,signalId) VALUES(:deviceId,:signalId)', { replacements: { deviceId: deviceIds.get(exclusion.deviceReferenceId), signalId: exclusion.signalId }, transaction });
         const tables = await this.select<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table'", {}, transaction);
         const names = new Set(tables.map((table) => table.name));
+        if (names.has('project_origin_groups')) await new ProjectCopyOrigins(this.database).record(sourceProjectId, targetId, deviceIds, transaction);
         const instanceIds=new Map<string,string>();
         if(names.has('signal_instances'))for(const row of await this.select<Record<string,unknown>>('SELECT * FROM signal_instances WHERE project_id=:projectId ORDER BY id',{projectId:sourceProjectId},transaction)) {
           const deviceId=deviceIds.get(Number(row.device_id));

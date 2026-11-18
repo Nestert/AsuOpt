@@ -10,6 +10,8 @@ import { createHash, randomUUID } from 'crypto';
 import { QueryTypes, Sequelize } from 'sequelize';
 import { engineeringFixture } from './fixtures/engineering';
 import { DocumentStorage } from '../src/services/DocumentStorage';
+import { ProjectCopyService } from '../src/services/ProjectCopyService';
+import { ProjectDeviceWriter } from '../src/services/ProjectDeviceWriter';
 import { ProjectRevisions } from '../src/services/ProjectRevisions';
 import { runVersionedMigrations } from '../src/migrations/runner';
 
@@ -87,6 +89,67 @@ describe('project revisions store immutable engineering data and independent fil
       expect(res.body).toMatchObject({ beforeId: id, afterId: empty.body.id, devices: [] });
     });
   });
+  test('compares copies by recorded origin through multiple generations and rejects unrelated IDs', async () => {
+    const revisions = service(), copies = new ProjectCopyService(database, uploads), devices = new ProjectDeviceWriter(database);
+    const parent = await devices.create(1, { device: { posDesignation: 'ЩУ-01', deviceType: 'Шкаф', dataCategory: 'unknown' } }, { actorId: 1 });
+    const child = await devices.create(1, { device: { posDesignation: 'ЩУ-01-PLC', deviceType: 'ПЛК', dataCategory: 'unknown', parentDeviceReferenceId: parent.device.id } }, { actorId: 1 });
+    const nominal = await revisions.create(1, { ...input('Исходный'), versionIds: [] }, 1);
+    const copy = await copies.copy(1, { name: 'Копия', code: 'COPY' }, 1);
+    const first = await revisions.create(copy.projectId, { ...input('Первая копия'), versionIds: [] }, 1);
+    const secondCopy = await copies.copy(copy.projectId, { name: 'Копия копии', code: 'COPY2' }, 1);
+    const app = express(); app.use(express.json(), attachRequestContext);
+    app.use('/api/v2/projects', createProjectV2Router(database, uploads), errorHandler);
+    const api = request(app), auth = 'Bearer engineer', prefix = '/api/v2/projects/1/revisions';
+    const endpoint = (target: string, targetProjectId: number) => `${prefix}/${nominal.id}/compare/${target}?targetProjectId=${targetProjectId}`;
+
+    await api.get(prefix + '/related-projects').set('Authorization', auth).expect(200).expect(res => {
+      expect(res.body).toEqual([{ id: copy.projectId, name: 'Копия', code: 'COPY' }, { id: secondCopy.projectId, name: 'Копия копии', code: 'COPY2' }]);
+    });
+    await api.get(endpoint(first.id, copy.projectId)).set('Authorization', auth).expect(200).expect(res => {
+      expect(res.body).toMatchObject({ beforeId: nominal.id, afterId: first.id, match: 'copyOrigin', devices: [] });
+    });
+
+    const data = await revisions.list(secondCopy.projectId, { limit: 25, offset: 0 });
+    expect(data.total).toBe(0);
+    const [counterpart] = await database.query<{id: number}>("SELECT id FROM device_references WHERE project_id=:id AND posDesignation='ЩУ-01-PLC'", { replacements: { id: secondCopy.projectId }, type: QueryTypes.SELECT });
+    expect(counterpart.id).not.toBe(child.device.id);
+    await database.query("UPDATE device_references SET posDesignation='ЩУ-01-PLC-А',description='Монтаж' WHERE id=:id", { replacements: { id: counterpart.id } });
+    await devices.remove(1, child.device.id, child.device.updatedAt, { actorId: 1 });
+    const changed = await revisions.create(secondCopy.projectId, { ...input('В монтаж'), versionIds: [] }, 1);
+    await api.get(endpoint(changed.id, secondCopy.projectId)).set('Authorization', auth).expect(200).expect(res => {
+      expect(res.body.devices).toEqual([expect.objectContaining({
+        kind: 'renamed', beforeDeviceId: child.device.id, afterDeviceId: counterpart.id,
+        beforeDesignation: 'ЩУ-01-PLC', afterDesignation: 'ЩУ-01-PLC-А',
+      })]);
+    });
+
+    const unrelated = await revisions.create(2, { ...input('Чужой проект'), versionIds: [] }, 1);
+    await api.get(endpoint(unrelated.id, 2)).set('Authorization', auth).expect(409).expect(res => {
+      expect(res.body.error.code).toBe('REVISION_ORIGIN_UNKNOWN');
+    });
+    await api.get(endpoint(first.id, secondCopy.projectId)).set('Authorization', auth).expect(404);
+    await api.get(endpoint(first.id, copy.projectId)).expect(401);
+  });
+
+  test('reserves historical device IDs even when a pre-022 database used reusable rowids', async () => {
+    const oldFile = path.join(directory, 'pre-022.sqlite');
+    const legacy = await engineeringFixture(oldFile, 21, false);
+    try {
+      await legacy.query('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT)');
+      await legacy.query("INSERT INTO users VALUES(1,'Инженер')");
+      const oldWriter = new ProjectDeviceWriter(legacy), releases = new ProjectRevisions(legacy, uploads);
+      const body = { device: { posDesignation: 'Повтор', deviceType: 'Датчик', dataCategory: 'unknown' as const } };
+      const original = await oldWriter.create(1, body, { actorId: 1 });
+      const first = await releases.create(1, { ...input(), versionIds: [] }, 1);
+      await oldWriter.remove(1, original.device.id, original.device.updatedAt, { actorId: 1 });
+      expect(await runVersionedMigrations(legacy)).toEqual([22]);
+      const replacement = await oldWriter.create(1, body, { actorId: 1 });
+      expect(replacement.device.id).toBeGreaterThan(original.device.id);
+      const second = await releases.create(1, { ...input(), versionIds: [] }, 1);
+      expect((await releases.compare(1, first.id, second.id)).devices.map(row => row.kind)).toEqual(['removed', 'added']);
+    } finally { await legacy.close(); }
+  });
+
   test('all or nothing with a missing source; abandoned folders are removed; archived receipts still replay', async () => {
     const revisions = service(), documents = new DocumentStorage(database, uploads);
     const create = (name: string) => documents.create(1, { name, description: null, changeComment: '' }, { originalname: 'v.txt', mimetype: 'text/plain', buffer: Buffer.from(name) }, 1);

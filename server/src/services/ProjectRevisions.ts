@@ -1,3 +1,5 @@
+import { ProjectCopyOrigins } from './ProjectCopyOrigins';
+import type { RevisionComparisonDto } from '../contracts/revisions';
 import { createHash, randomUUID } from 'crypto';
 import { constants } from 'fs';
 import fs from 'fs/promises';
@@ -45,7 +47,12 @@ function grouped<T>(items: readonly T[], deviceId: (_item: T) => number) {
   return groups;
 }
 
-function comparable(data: ProjectExportSnapshot): ProjectRevisionSnapshot {
+const parameterIdentity = new Set(['id', 'deviceReferenceId', 'deviceId', 'project_id', 'createdAt', 'updatedAt']);
+const assignmentIdentity = new Set(['id', 'deviceId']);
+const instanceIdentity = new Set(['id', 'projectId', 'deviceId', 'createdBy', 'createdAt', 'updatedAt', 'reviewedBy', 'reviewedAt']);
+const without = (row: object | null, keys: Set<string>) => row && Object.fromEntries(Object.entries(row).filter(([key]) => !keys.has(key)));
+
+function comparable(data: ProjectExportSnapshot, cross = false): ProjectRevisionSnapshot {
   const assignments = grouped(data.assignments, item => item.deviceId);
   const signals = grouped(data.signalInstances, item => item.deviceId);
   return { projectId: data.project.id, devices: data.devices.map(row => {
@@ -53,8 +60,9 @@ function comparable(data: ProjectExportSnapshot): ProjectRevisionSnapshot {
     const device = Object.fromEntries(Object.entries(row.device).filter(([key]) => !excludedDeviceFields.has(key)));
     const instances = (signals.get(id) ?? []).map(({ designation: _designation, updatedAt: _updated, ...instance }) => instance).sort((a, b) => a.id.localeCompare(b.id, 'en'));
     return { id, designation: posDesignation, fields: JSON.parse(JSON.stringify({
-      ...device, kip: row.kip, zra: row.zra,
-      assignments: (assignments.get(id) ?? []).sort((a, b) => a.id - b.id), instances,
+      ...device, kip: cross ? without(row.kip, parameterIdentity) : row.kip, zra: cross ? without(row.zra, parameterIdentity) : row.zra,
+      assignments: (assignments.get(id) ?? []).sort((a, b) => cross ? a.signalId - b.signalId : a.id - b.id).map(item => cross ? without(item, assignmentIdentity) : item),
+      instances: cross ? instances.map(item => without(item, instanceIdentity)).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en')) : instances,
     })) };
   }) };
 }
@@ -99,8 +107,8 @@ export class ProjectRevisions {
 
   async detail(projectId: number, id: string) { return this.detailRow(await this.row(projectId, id)); }
 
-  async snapshot(projectId: number, id: string): Promise<ProjectExportSnapshot> {
-    const [row] = await this.select<{ snapshot_json: string; snapshot_sha256: string }>('SELECT snapshot_json,snapshot_sha256 FROM project_revisions WHERE project_id=:projectId AND id=:id', { projectId, id });
+  async snapshot(projectId: number, id: string, transaction?: Transaction): Promise<ProjectExportSnapshot> {
+    const [row] = await this.select<{ snapshot_json: string; snapshot_sha256: string }>('SELECT snapshot_json,snapshot_sha256 FROM project_revisions WHERE project_id=:projectId AND id=:id', { projectId, id }, transaction);
     if (!row) throw new ApiError(404, 'REVISION_NOT_FOUND', 'Выпуск не найден в проекте');
     if (sha(row.snapshot_json) !== row.snapshot_sha256) throw new ApiError(409, 'REVISION_SNAPSHOT_CHANGED', 'Контрольная сумма выпуска не совпадает');
     const { version, data } = JSON.parse(row.snapshot_json) as { version: number; data: ProjectExportSnapshot };
@@ -108,9 +116,21 @@ export class ProjectRevisions {
     return data;
   }
 
-  async compare(projectId: number, beforeId: string, afterId: string) {
-    const [before, after] = await Promise.all([this.snapshot(projectId, beforeId), this.snapshot(projectId, afterId)]);
-    return { beforeId, afterId, devices: compareProjectRevisionDevices(comparable(before), comparable(after)) };
+  async relatedProjects(projectId: number) {
+    await this.project(projectId);
+    return new ProjectCopyOrigins(this.database).related(projectId);
+  }
+
+  async compare(projectId: number, beforeId: string, afterId: string, targetProjectId = projectId): Promise<RevisionComparisonDto> {
+    return this.database.transaction(async transaction => {
+      const before = await this.snapshot(projectId, beforeId, transaction);
+      const after = await this.snapshot(targetProjectId, afterId, transaction);
+      if (targetProjectId === projectId) return { beforeId, afterId, devices: compareProjectRevisionDevices(comparable(before), comparable(after)) };
+      const origins = new ProjectCopyOrigins(this.database);
+      await origins.confirmFamily(projectId, targetProjectId, transaction);
+      const maps = { before: await origins.devices(projectId, transaction), after: await origins.devices(targetProjectId, transaction) };
+      return { beforeId, afterId, match: 'copyOrigin', devices: compareProjectRevisionDevices(comparable(before, true), comparable(after, true), maps) };
+    });
   }
 
   async download(projectId: number, id: string, versionId: number) {

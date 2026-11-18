@@ -42,9 +42,15 @@ export type RevisionValue = string | number | boolean | null | readonly Revision
 export type RevisionFieldChange = { field: string; before?: RevisionValue; after?: RevisionValue };
 export interface RevisionDeviceChange {
   deviceId: number;
+  beforeDeviceId?: number;
+  afterDeviceId?: number;
   kind: 'added' | 'removed' | 'renamed' | 'modified';
   beforeDesignation: string | null;
   afterDesignation: string | null;
   fields: RevisionFieldChange[];
 }
-export interface RevisionComparisonDto { beforeId: string; afterId: string; devices: RevisionDeviceChange[] }
+export interface RevisionComparisonDto {
+  beforeId: string; afterId: string; devices: RevisionDeviceChange[];
+  match?: 'copyOrigin';
+}
+export interface RelatedRevisionProject { id: number; name: string; code: string }

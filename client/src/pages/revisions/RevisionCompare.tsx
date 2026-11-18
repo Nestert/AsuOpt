@@ -21,8 +21,8 @@ const text = (value: RevisionValue | undefined) => value === undefined ? 'Пол
   : value === '' ? 'Пустая строка' : typeof value === 'boolean' ? value ? 'Да' : 'Нет'
   : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
 
-export default function RevisionCompare({ comparison, base, target, onClose }: {
-  comparison: RevisionComparisonDto; base: RevisionSummaryDto; target: RevisionSummaryDto; onClose: () => void;
+export default function RevisionCompare({ comparison, base, target, baseCode, targetCode, onClose }: {
+  comparison: RevisionComparisonDto; base: RevisionSummaryDto; target: RevisionSummaryDto; baseCode?: string; targetCode?: string; onClose: () => void;
 }) {
   const [page, setPage] = useState(1), limit = 20;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -30,13 +30,14 @@ export default function RevisionCompare({ comparison, base, target, onClose }: {
   return <Card className="revision-section" title={<h4 className="revision-compare-title" tabIndex={-1} ref={heading}>Сравнение выпусков</h4>}
     extra={<Button onClick={onClose}>Закрыть сравнение</Button>}>
     <dl className="revision-compare-head">
-      <div><dt>Было</dt><dd>№{base.number} · {base.name}</dd></div>
-      <div><dt>Стало</dt><dd>№{target.number} · {target.name}</dd></div>
+      <div><dt>Было</dt><dd>{baseCode && `${baseCode} · `}№{base.number} · {base.name}</dd></div>
+      <div><dt>Стало</dt><dd>{targetCode && `${targetCode} · `}№{target.number} · {target.name}</dd></div>
     </dl>
+    {comparison.match === 'copyOrigin' && <p className="revision-meta">Устройства сопоставлены по происхождению при копировании.</p>}
     {comparison.devices.length === 0 ? <NoData description="Устройства в выпусках совпадают" /> : <>
       <Typography.Text type="secondary">Изменений устройств: {comparison.devices.length}</Typography.Text>
       <ul className="revision-changes">
-        {comparison.devices.slice((page - 1) * limit, page * limit).map(item => <li key={item.deviceId}>
+        {comparison.devices.slice((page - 1) * limit, page * limit).map(item => <li key={`${item.kind}:${item.deviceId}`}>
           <div className="revision-change-line">
             <Tag color={labels[item.kind].color}>{labels[item.kind].text}</Tag>
             <span className="revision-wrap">{item.kind === 'renamed' ? <><del>{item.beforeDesignation}</del> → <strong>{item.afterDesignation}</strong></> : <strong>{item.afterDesignation ?? item.beforeDesignation}</strong>}</span>
