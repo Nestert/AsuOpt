@@ -37,7 +37,7 @@ export function WiringEditor({project,kind,id,parentId,readonly,requestKey,guard
  const detail=useQuery({queryKey:[...projectKey(project),'wiring','editor',kind,id],queryFn:({signal})=>api.get(project,kind,id!,signal),enabled:!!id&&!request&&!issue,staleTime:0,refetchOnMount:'always'});
  const parent=useQuery({queryKey:[...projectKey(project),'wiring','entity','cable',parentId],queryFn:({signal})=>api.get(project,'cable',parentId!,signal),enabled:kind==='core'&&!id&&!!parentId&&!request&&!issue});
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
- useEffect(()=>{if(detail.data&&!detail.isFetching&&!detail.isError&&!snapshot&&!request){setSnapshot(detail.data);form.setFieldsValue(detail.data);}},[detail.data,detail.isFetching,detail.isError,snapshot,request,form]);
+ useEffect(()=>{if(detail.data&&!detail.isFetching&&!detail.isError&&!snapshot&&!request){setSnapshot(detail.data);}},[detail.data,detail.isFetching,detail.isError,snapshot,request]);
  const hasRequest=!!request||!!issue;
  const setDirty=guard.setDirty;
  useEffect(()=>{if(hasRequest)setDirty(true);},[hasRequest,setDirty]);
@@ -71,7 +71,7 @@ export function WiringEditor({project,kind,id,parentId,readonly,requestKey,guard
  {kind==='core'&&<Typography.Paragraph>Проводник принадлежит выбранному кабелю. Связь с кабелем сохраняется при редактировании.</Typography.Paragraph>}
  {kind==='core'&&(snapshot&&'cableLabel' in snapshot?<Typography.Paragraph>Кабель: {snapshot.cableLabel}</Typography.Paragraph>:!id&&!hasRequest?parent.isError?<QueryError error={parent.error} retry={parent.refetch}/>:parent.data?<Typography.Paragraph>Кабель: {parent.data.label}</Typography.Paragraph>:<Loading/>:null)}
  {summary&&!issue&&<WiringRequestSummary kind={kind} summary={summary}/>}
- {(!request||request.action==='create'||snapshot)&&<Form form={form} layout="vertical" disabled={locked||(kind==='core'&&!id&&!parent.data)} initialValues={{label:'',kind:kind==='core'?'core':undefined,lengthM:null,sectionMm2:null,instanceIds:[],connectionIds:[],...(request?.action==='create'?request.body.content:request?.body.changes??{})}} onValuesChange={()=>{guard.setDirty(true);setFailure(undefined);}} onFinish={submit}>
+ {(!request||request.action==='create'||snapshot)&&<Form form={form} layout="vertical" disabled={locked||(kind==='core'&&!id&&!parent.data)} initialValues={{label:'',kind:kind==='core'?'core':undefined,lengthM:null,sectionMm2:null,instanceIds:[],connectionIds:[],...snapshot,...(request?.action==='create'?request.body.content:request?.body.changes??{})}} onValuesChange={()=>{guard.setDirty(true);setFailure(undefined);}} onFinish={submit}>
  {kind==='connection'?<WiringConnectionFields project={project} snapshot={snapshot} recovering={!!request} onStatus={referenceStatus}/>:kind==='circuit'?<WiringCircuitFields project={project} snapshot={snapshot} onStatus={referenceStatus}/>:kind==='strip'||kind==='point'?<WiringOwnerFields project={project} kind={kind} snapshot={snapshot} onStatus={referenceStatus}/>:<>
  <Form.Item name="label" label={kind==='cable'?'Обозначение кабеля':'Метка проводника'} rules={[{required:true,whitespace:true,message:'Введите обозначение'}]}><Input aria-label={kind==='cable'?'Обозначение кабеля':'Метка проводника'} maxLength={kind==='cable'?255:64}/></Form.Item>
  {kind==='cable'?<>
