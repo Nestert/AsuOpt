@@ -14,7 +14,7 @@ export const ProjectProvider = ({ children }: { children: ReactNode }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const section = location.pathname.split('/')[3];
-  const targetSection = ['overview', 'devices', 'signals', 'signal-instances', 'io', 'wiring', 'documents', 'exchange', 'quality', 'typical', 'jobs', 'settings', 'admin'].includes(section) ? section : 'devices';
+  const targetSection = ['overview', 'devices', 'signals', 'signal-instances', 'io', 'wiring', 'documents', 'revisions', 'exchange', 'quality', 'typical', 'jobs', 'settings', 'admin'].includes(section) ? section : 'devices';
   const client = useQueryClient();
   const id = projectId && /^\d+$/.test(projectId) ? Number(projectId) : null;
   const query = useQuery({ queryKey: ['projects'], queryFn: ({ signal }) => workspaceApi.projects(signal) });

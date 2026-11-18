@@ -37,3 +37,14 @@ export interface RevisionFileDto {
   sha256: string;
 }
 export interface RevisionDetailDto extends RevisionSummaryDto { files: RevisionFileDto[] }
+
+export type RevisionValue = string | number | boolean | null | readonly RevisionValue[] | { readonly [key: string]: RevisionValue };
+export type RevisionFieldChange = { field: string; before?: RevisionValue; after?: RevisionValue };
+export interface RevisionDeviceChange {
+  deviceId: number;
+  kind: 'added' | 'removed' | 'renamed' | 'modified';
+  beforeDesignation: string | null;
+  afterDesignation: string | null;
+  fields: RevisionFieldChange[];
+}
+export interface RevisionComparisonDto { beforeId: string; afterId: string; devices: RevisionDeviceChange[] }

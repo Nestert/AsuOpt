@@ -1,17 +1,8 @@
+import type { RevisionDeviceChange, RevisionFieldChange, RevisionValue } from '../contracts/revisions';
 import { ApiError } from '../errors/ApiError';
 
-type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
-type RevisionDevice = { id: number; designation: string; fields: Readonly<Record<string, JsonValue>> };
+type RevisionDevice = { id: number; designation: string; fields: Readonly<Record<string, RevisionValue>> };
 export type ProjectRevisionSnapshot = { projectId: number; devices: readonly RevisionDevice[] };
-type FieldChange = { field: string; before?: JsonValue; after?: JsonValue };
-type DeviceChange = {
-  deviceId: number;
-  kind: 'added' | 'removed' | 'renamed' | 'modified';
-  beforeDesignation: string | null;
-  afterDesignation: string | null;
-  fields: FieldChange[];
-};
-
 function indexDevices(devices: readonly RevisionDevice[]) {
   const result = new Map<number, RevisionDevice>();
   for (const device of devices) {
@@ -21,15 +12,15 @@ function indexDevices(devices: readonly RevisionDevice[]) {
   return result;
 }
 
-function canonical(value: JsonValue): string {
+function canonical(value: RevisionValue): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  const record = value as Readonly<Record<string, JsonValue>>;
+  const record = value as Readonly<Record<string, RevisionValue>>;
   return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonical(record[key])}`).join(',')}}`;
 }
 
-function compareFields(before: RevisionDevice['fields'], after: RevisionDevice['fields']): FieldChange[] {
-  const changes: FieldChange[] = [];
+function compareFields(before: RevisionDevice['fields'], after: RevisionDevice['fields']): RevisionFieldChange[] {
+  const changes: RevisionFieldChange[] = [];
   for (const field of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
     const hadField = Object.prototype.hasOwnProperty.call(before, field), hasField = Object.prototype.hasOwnProperty.call(after, field);
     if (hadField && hasField && canonical(before[field]) === canonical(after[field])) continue;
@@ -39,10 +30,10 @@ function compareFields(before: RevisionDevice['fields'], after: RevisionDevice['
 }
 
 /** IDs are stable only inside one project. A copy needs an explicit identity map. */
-export function compareProjectRevisionDevices(before: ProjectRevisionSnapshot, after: ProjectRevisionSnapshot): DeviceChange[] {
+export function compareProjectRevisionDevices(before: ProjectRevisionSnapshot, after: ProjectRevisionSnapshot): RevisionDeviceChange[] {
   if (before.projectId !== after.projectId) throw new ApiError(409, 'REVISION_PROJECT_MISMATCH', 'Для сравнения разных проектов нужно подтверждённое соответствие устройств');
   const earlier = indexDevices(before.devices), later = indexDevices(after.devices);
-  const changes: DeviceChange[] = [];
+  const changes: RevisionDeviceChange[] = [];
   for (const deviceId of [...new Set([...earlier.keys(), ...later.keys()])].sort((a, b) => a - b)) {
     const left = earlier.get(deviceId), right = later.get(deviceId);
     if (!left || !right) {
