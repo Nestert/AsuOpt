@@ -1,6 +1,7 @@
 import { v2ProjectAccess } from '../middleware/projectAccess';
 import { createEngineeringRangeRouter } from './engineeringRangeRoutes';
 import { createControlLoopRouter } from './controlLoopRoutes';
+import { createCommissioningRouter } from './commissioningRoutes';
 import { createProjectCollaborationRouter } from './projectCollaborationRoutes';
 import { createProjectMemberRouter } from './projectMemberRoutes';
 import { createProjectBomRouter } from './projectBomRoutes';
@@ -77,6 +78,7 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   router.use(createProjectCollaborationRouter(database));
   router.use(createEngineeringRangeRouter(database));
   router.use(createControlLoopRouter(database));
+  router.use(createCommissioningRouter(database, storageRoot));
   router.use(createQualityRouter(database));
   router.use(createDeviceTemplateRouter(database));
   router.use(createSignalRuleRouter(database));

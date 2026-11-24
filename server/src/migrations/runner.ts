@@ -1,3 +1,4 @@
+import { commissioning } from './029_commissioning';
 import { controlLoops } from './028_control_loops';
 import { engineeringParameters } from './027_engineering_parameters';
 import { projectCollaboration } from './026_project_collaboration';
@@ -25,7 +26,7 @@ import { importHistory } from './015_import_history';
 import { typicalDevices } from './014_typical_devices';
 import { VersionedMigration } from './types';
 
-export const migrations: VersionedMigration[] = [canonicalDeviceIdentity, canonicalDeviceWrites, projectStorage, backgroundJobs, documentStorage, deviceImports, maintenanceOperations, engineeringFoundation, typicalDevices, importHistory, jobCenter, signalInstances, ioPlacement, wiringConnections, wiringMaintenance, projectRevisions, projectCopyOrigins, estimateVariants, accountSessions, projectMembers, projectCollaboration, engineeringParameters, controlLoops];
+export const migrations: VersionedMigration[] = [canonicalDeviceIdentity, canonicalDeviceWrites, projectStorage, backgroundJobs, documentStorage, deviceImports, maintenanceOperations, engineeringFoundation, typicalDevices, importHistory, jobCenter, signalInstances, ioPlacement, wiringConnections, wiringMaintenance, projectRevisions, projectCopyOrigins, estimateVariants, accountSessions, projectMembers, projectCollaboration, engineeringParameters, controlLoops, commissioning];
 
 /** Dedicated offline connection only. Never run against an app-owned connection. */
 export async function runVersionedMigrations(
