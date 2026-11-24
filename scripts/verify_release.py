@@ -21,7 +21,7 @@ def verify(release):
         if not file.is_file() or sha256(file) != expected['sha256'] or file.stat().st_size != expected['size']:
             raise ValueError(f'Checksum mismatch: {relative}')
     for relative in ['client/index.html', 'server/dist/server.js', 'server/dist/scripts/migrateVersioned.js',
-                     'server/dist/routes/healthRoutes.js', 'server/dist/workers/extract_pdf_text.py',
+                     'server/dist/routes/healthRoutes.js', 'server/dist/workers/extract_pdf_text.py', 'server/dist/workers/pdf_inspection.py',
                      'server/dist/assets/fonts/DejaVuSans.ttf', 'server/dist/assets/openapi.json', 'server/package-lock.json', 'server/requirements.txt']:
         if relative not in manifest['files']:
             raise ValueError(f'Required asset missing: {relative}')

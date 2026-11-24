@@ -24,3 +24,21 @@
 @media (max-width: 800px) { .documents-title { align-items: flex-start; flex-wrap: wrap; } .documents-toolbar { align-items: flex-start; flex-wrap: wrap; } .documents-toolbar .ant-input-search { max-width: none; width: 100%; } }
 
 .pdf-viewer-frame { width: 100%; height: min(72vh, 900px); border: 1px solid #e6eaf0; margin-top: 12px; }
+
+.pdf-inspection { display: grid; gap: 12px; min-width: 0; }
+.pdf-toolbar { align-items: center; }
+.pdf-layer-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.pdf-graphic-scroll { overflow: auto; max-height: 64vh; padding: 8px; background: #eef2f6; border-radius: 6px; }
+.pdf-graphic-image { position: relative; width: fit-content; max-width: 100%; margin-inline: auto; }
+.pdf-graphic-image img { display: block; max-width: 100%; height: auto; }
+.pdf-graphic-image.actual-size, .pdf-graphic-image.actual-size img { max-width: none; }
+.pdf-change-region { position: absolute; outline: 1px dashed #253a54; pointer-events: none; }
+.pdf-overlay-key { display: flex; flex-wrap: wrap; gap: 16px; }
+.pdf-overlay-key span { display: inline-flex; align-items: center; gap: 6px; }
+.pdf-overlay-key span::before { content: ''; width: 9px; height: 9px; background: currentColor; }
+.pdf-removed { color: #ac233d; }
+.pdf-added { color: #006447; }
+.pdf-modified { color: #623597; }
+.pdf-search-hits { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; }
+.pdf-search-hits li { display: grid; justify-items: start; overflow-wrap: anywhere; padding: 6px 0; border-top: 1px solid #e6eaf0; }
+.pdf-search-hits button { padding-inline: 0; }

@@ -1,5 +1,6 @@
 import { apiClient } from '../../services/api';
 import type { Page } from '../../../../server/src/contracts/devices';
+import type { PdfGraphicsLayer, PdfGraphicsQuery, PdfGraphicsResult, PdfTextSearchQuery, PdfTextSearchResult } from '../../../../server/src/contracts/pdfInspection';
 import type { ComparisonDto, CreateDocumentInput, DocumentDto, DocumentListInput, DocumentUploadResult, DocumentVersionDto, DocumentVersionInput, ScheduledComparisonDto, UpdateDocumentInput } from '../../../../server/src/contracts/documents';
 export type { ComparisonDto, DocumentDto, DocumentVersionDto } from '../../../../server/src/contracts/documents';
 const path=(projectId:number,documentId?:number)=>`/v2/projects/${projectId}/documents${documentId===undefined?'':`/${documentId}`}`;
@@ -32,6 +33,14 @@ export const documentsApi={
   remove:async(projectId:number,id:number,expectedUpdatedAt:string|null,signal?:AbortSignal)=>(await apiClient.delete<{cleanupPending:boolean}>(path(projectId,id),{data:{expectedUpdatedAt},signal})).data,
   download:(projectId:number,id:number,versionId:number,signal?:AbortSignal)=>fetchBlob(`${path(projectId,id)}/versions/${versionId}/download`,signal),
   downloadReport:(projectId:number,id:number,comparisonId:number,signal?:AbortSignal)=>fetchBlob(`${path(projectId,id)}/comparisons/${comparisonId}/download`,signal),
+  searchPdf: async (projectId: number, documentId: number, versionId: number, params: Pick<PdfTextSearchQuery, 'q' | 'first'>, signal: AbortSignal) =>
+    (await apiClient.get<PdfTextSearchResult>(`${path(projectId, documentId)}/versions/${versionId}/text-search`, { params, signal })).data,
+  graphics: async (projectId: number, documentId: number, comparisonId: number, params: PdfGraphicsQuery, signal: AbortSignal) =>
+    (await apiClient.get<PdfGraphicsResult>(`${path(projectId, documentId)}/comparisons/${comparisonId}/graphics`, { params, signal })).data,
+  previewPage: (projectId: number, documentId: number, versionId: number, page: number, signal: AbortSignal) =>
+    fetchBlob(`${path(projectId, documentId)}/versions/${versionId}/preview/${page}`, signal),
+  graphicsImage: (projectId: number, documentId: number, comparisonId: number, page: number, layer: PdfGraphicsLayer, signal: AbortSignal) =>
+    fetchBlob(`${path(projectId, documentId)}/comparisons/${comparisonId}/graphics/${page}?layer=${layer}`, signal),
   compare:async(projectId:number,id:number,baseVersionId:number,targetVersionId:number,requestKey:string,signal?:AbortSignal)=>(await apiClient.post<ScheduledComparisonDto>(`${path(projectId,id)}/comparisons`,{baseVersionId,targetVersionId,requestKey},{signal})).data,
 };
 export function newRequestKey():string {

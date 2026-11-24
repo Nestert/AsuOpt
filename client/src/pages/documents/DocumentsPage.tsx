@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, App, Button, Card, Checkbox, Form, Input, Modal, Popconfirm, Progress, Select, Space, Table, Tag, Typography, Upload } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Form, Input, Modal, Popconfirm, Progress, Select, Space, Table, Tabs, Tag, Typography, Upload } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { UploadFile } from 'antd/es/upload/interface';
 import { CloseOutlined, DownloadOutlined, EditOutlined, HistoryOutlined, PlusOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons';
@@ -10,6 +10,7 @@ import { useProject } from '../../contexts/ProjectContext';
 import { workspaceError, type WorkspaceError } from '../../workspace/api';
 import { Loading, QueryError } from '../../workspace/QueryState';
 import { documentsApi, newRequestKey, saveDownload, type ComparisonDto, type DocumentDto, type DocumentVersionDto } from './api';
+import PdfGraphics from './PdfGraphics';
 import ComparisonReport from './ComparisonReport';
 import PdfViewer, { type PdfViewerTarget } from './PdfViewer';
 import DocumentDevices from './DocumentDevices';
@@ -30,6 +31,15 @@ export default function DocumentsPage() {
   const client=useQueryClient(),navigate=useNavigate(),{message}=App.useApp();
   const [url,setUrl]=useSearchParams(),q=url.get('q')??'',page=positive(url.get('page'),1000000)??1,versionPage=positive(url.get('versionPage'),1000000)??1,comparisonId=positive(url.get('comparison'));
   const [viewer,setViewer]=useState<PdfViewerTarget>(), [devicesOpen,setDevicesOpen]=useState(false);
+  const viewerOpener = useRef<HTMLElement>(null);
+  const openViewer = (target: PdfViewerTarget, trigger: HTMLElement) => {
+    viewerOpener.current = trigger;
+    setViewer(target);
+  };
+  const closeViewer = () => {
+    setViewer(undefined);
+    requestAnimationFrame(() => viewerOpener.current?.focus());
+  };
   const [search,setSearch]=useState(q);useEffect(()=>setSearch(q),[q]);
   const change=(changes:Record<string,string|undefined>,resetPage=false)=>{const next=new URLSearchParams(url);if(resetPage)next.delete('page');for(const [key,value]of Object.entries(changes)) {if(value)next.set(key,value);else next.delete(key);}setUrl(next);};
   const selectDocument=(id?:number)=>{const next=new URLSearchParams(url);next.delete('versionPage');next.delete('comparison');void navigate({pathname:`/projects/${projectId}/documents${id===undefined?'':`/${id}`}`,search:next.toString()});};
@@ -90,7 +100,7 @@ export default function DocumentsPage() {
     {title:'Файл и комментарий',key:'file',width:320,render:(_,version)=><div><Typography.Text>{version.filename}</Typography.Text><Typography.Paragraph type="secondary" className="document-description">{version.changeComment||'Без комментария'} · {size(version.fileSize)}</Typography.Paragraph></div>},
     {title:'Загружен',dataIndex:'createdAt',width:165,render:date},
     {title:'Сравнение',key:'comparison',width:220,render:(_,version)=><Space direction="vertical">{statusTag(version.comparisonStatus)}{version.comparisonId&&<Button size="small" aria-label={`Отчёт сравнения версии ${version.versionNumber}`} onClick={()=>change({comparison:String(version.comparisonId)})}>Отчёт сравнения</Button>}</Space>},
-    {title:'Просмотр',key:'preview',width:120,render:(_,version)=>version.filename.toLowerCase().endsWith('.pdf')&&<Button aria-label={`Просмотр PDF версии ${version.versionNumber}`} onClick={()=>setViewer({documentId:documentId!,versionId:version.id,filename:version.filename})}>PDF</Button>},
+    {title:'Просмотр',key:'preview',width:120,render:(_,version)=>version.filename.toLowerCase().endsWith('.pdf')&&<Button aria-label={`Просмотр PDF версии ${version.versionNumber}`} onClick={event=>openViewer({documentId:documentId!,versionId:version.id,filename:version.filename},event.currentTarget)}>PDF</Button>},
     {title:'',key:'download',width:70,render:(_,version)=><Button aria-label={`Скачать версию ${version.versionNumber}`} icon={<DownloadOutlined aria-hidden />} loading={downloading===`${documentId}:${version.id}`} disabled={downloading!==undefined||!detail.data} onClick={()=>{if(detail.data)void download(detail.data,version);}} />},
   ];
   const title=editor?.kind==='edit'?'Изменить документ':editor?.kind==='version'?'Загрузить новую версию':'Загрузить документ';
@@ -127,9 +137,14 @@ export default function DocumentsPage() {
     <Modal title={discardMode==='navigate'?'Есть несохранённые изменения':'Отменить изменения?'} open={discardMode!==undefined} maskClosable={false} okText={discardMode==='navigate'?'Перейти без сохранения':'Отменить изменения'} cancelText={discardMode==='navigate'?'Остаться':'Продолжить редактирование'} onCancel={()=>{setDiscardMode(undefined);if(discardMode==='navigate'&&blocker.state==='blocked')blocker.reset();}} onOk={()=>{setDiscardMode(undefined);if(discardMode==='comparison')setCompareOpen(false);else close();if(discardMode==='navigate'){setCompareOpen(false);if(blocker.state==='blocked')blocker.proceed();}}}>
       <Typography.Paragraph>{discardMode==='navigate'?'Потерять изменения документа и перейти?':'Введённые данные и выбранный файл будут потеряны.'}</Typography.Paragraph>
     </Modal>
-    {viewer&&<PdfViewer projectId={projectId} target={viewer} onClose={()=>setViewer(undefined)}/>}
+    {viewer&&<PdfViewer key={`${viewer.documentId}:${viewer.versionId}:${viewer.page ?? 1}`} projectId={projectId} target={viewer} onClose={closeViewer}/>}
     <Modal title={reportTitle} open={comparisonId!==undefined&&documentId!==undefined} onCancel={()=>change({comparison:undefined})} width={1000} footer={report.data&&['DONE','PARTIAL','UNAVAILABLE'].includes(report.data.status)?<Button icon={<DownloadOutlined aria-hidden />} loading={downloading==='report'} disabled={downloading!==undefined} onClick={()=>{void downloadReport();}}>Скачать .txt</Button>:null}>
-      {report.isError?<QueryError error={report.error} retry={report.refetch}/>:report.isPending?<Loading/>:<><ComparisonReport key={report.data.id} report={report.data}/>{report.data.job&&<Link to={`/projects/${projectId}/jobs/${report.data.job.id}`}>Открыть задание</Link>}{active(report.data.status)&&report.data.job&&<Typography.Paragraph aria-live="polite">{jobText(report.data)} · {report.data.job.completed} из {report.data.job.total||'—'}</Typography.Paragraph>}</>}
+      {report.isError?<QueryError error={report.error} retry={report.refetch}/>:report.isPending?<Loading/>:<>{report.data.baseVersion?.filename.toLowerCase().endsWith('.pdf') && report.data.targetVersion?.filename.toLowerCase().endsWith('.pdf')
+        ? <Tabs key={report.data.id} items={[
+          { key: 'text', label: 'Текст', children: <ComparisonReport report={report.data} /> },
+          { key: 'graphics', label: 'Графика', children: <PdfGraphics project={projectId} report={report.data} onOpen={openViewer} /> },
+        ]} />
+        : <ComparisonReport key={report.data.id} report={report.data} />}{report.data.job&&<Link to={`/projects/${projectId}/jobs/${report.data.job.id}`}>Открыть задание</Link>}{active(report.data.status)&&report.data.job&&<Typography.Paragraph aria-live="polite">{jobText(report.data)} · {report.data.job.completed} из {report.data.job.total||'—'}</Typography.Paragraph>}</>}
     </Modal>
   </div>;
 }

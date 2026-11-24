@@ -1,12 +1,28 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Modal, Space } from 'antd';
+import { Alert, Button, Modal, Radio, Space } from 'antd';
+import { useQuery } from '@tanstack/react-query';
 import { documentsApi, saveDownload } from './api';
-import { workspaceError } from '../../workspace/api';
-import { Loading } from '../../workspace/QueryState';
+import { projectKey, workspaceError } from '../../workspace/api';
+import { Loading, QueryError } from '../../workspace/QueryState';
+import PdfTextSearch from './PdfTextSearch';
+import { PdfPageImage } from './PdfGraphics';
 
 export interface PdfViewerTarget { documentId: number; versionId: number; filename: string; page?: number | null }
+function VersionPage({ projectId, target, page }: { projectId: number; target: PdfViewerTarget; page: number }) {
+  const image = useQuery({
+    queryKey: [...projectKey(projectId), 'pdf-version-preview', target.documentId, target.versionId, page],
+    queryFn: ({ signal }) => documentsApi.previewPage(projectId, target.documentId, target.versionId, page, signal),
+  });
+  if (image.isError) return <QueryError error={image.error} retry={image.refetch} />;
+  if (!image.data) return <Loading />;
+  return <PdfPageImage image={image.data} label={`Страница ${page} · ${target.filename}`} />;
+}
+
 export default function PdfViewer({ projectId, target, onClose }: { projectId: number; target: PdfViewerTarget; onClose: () => void }) {
   const [url, setUrl] = useState<string>(), [blob, setBlob] = useState<Blob>(), [error, setError] = useState<string>(), [attempt, setAttempt] = useState(0);
+  const [page, setPage] = useState(target.page ?? 1);
+  const [showSearch, setShowSearch] = useState(false);
+  const [mode, setMode] = useState<'page' | 'pdf'>(target.page ? 'page' : 'pdf');
   useEffect(() => {
     const controller = new AbortController(); let objectUrl: string | undefined;
     setUrl(undefined); setBlob(undefined); setError(undefined);
@@ -19,6 +35,17 @@ export default function PdfViewer({ projectId, target, onClose }: { projectId: n
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [projectId, target.documentId, target.versionId, attempt]);
   return <Modal open title={target.filename} width={Math.min(1100, window.innerWidth - 32)} onCancel={onClose} footer={<Space>{error && <Button onClick={() => setAttempt(current => current + 1)}>Повторить</Button>}<Button disabled={!blob} onClick={() => { if (blob) saveDownload(blob, target.filename); }}>Скачать PDF</Button><Button onClick={onClose}>Закрыть</Button></Space>}>
-    {error ? <Alert type="error" showIcon message={error} /> : !url ? <Loading /> : <><Alert type="info" showIcon message={`Версия загружена через авторизованный доступ${target.page ? ` · страница ${target.page}` : ''}`} description="Если встроенный просмотр недоступен в браузере, скачайте PDF." /><iframe className="pdf-viewer-frame" title={`PDF ${target.filename}`} src={`${url}#page=${target.page ?? 1}`} /></>}
+    <div className="pdf-inspection">
+      <Space wrap>
+        <Button aria-expanded={showSearch} onClick={() => setShowSearch(value => !value)}>Поиск по тексту</Button>
+        <Radio.Group aria-label="Просмотр PDF" value={mode} onChange={event => setMode(event.target.value)}
+          options={[{ value: 'page', label: 'Страница' }, { value: 'pdf', label: 'PDF целиком' }]} />
+      </Space>
+      {showSearch && <PdfTextSearch project={projectId} target={target} onPage={number => { setPage(number); setMode('page'); }} />}
+      <Alert type="info" showIcon message={`Страница ${page} · ${target.filename}`} />
+      {mode === 'page' ? <VersionPage key={page} projectId={projectId} target={target} page={page} />
+        : error ? <Alert type="error" showIcon message={error} /> : !url ? <Loading />
+        : <iframe className="pdf-viewer-frame" title={`PDF ${target.filename}`} src={`${url}#page=${page}`} />}
+    </div>
   </Modal>;
 }

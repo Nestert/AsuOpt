@@ -4,11 +4,13 @@ import { QueryTypes, Sequelize } from 'sequelize';
 import { z } from 'zod';
 import { createDocumentSchema, deleteDocumentSchema, documentListSchema, documentVersionSchema, updateDocumentSchema } from '../contracts/documents';
 import { numericId } from '../contracts/devices';
+import { pdfGraphicsImageQuerySchema, pdfGraphicsPageSchema, pdfGraphicsQuerySchema, pdfTextSearchQuerySchema } from '../contracts/pdfInspection';
 import { ApiError } from '../errors/ApiError';
 import { isReadMethod } from '../middleware/projectAccess';
 import { ProjectAccess } from '../services/ProjectAccess';
 import { validated } from '../middleware/apiValidation';
 import { documentStorage } from '../services/DocumentStorage';
+import { comparePdfGraphics, renderPdfGraphics, renderPdfPage, searchPdf } from '../services/PdfInspection';
 import { defaultStorageRoot } from '../storage/config';
 
 const memoryUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:50*1024*1024,files:1,fields:10,fieldSize:20000}}).single('file');
@@ -69,6 +71,52 @@ export function createDocumentV2Router(database:Sequelize,root=defaultStorageRoo
     res.setHeader('Cache-Control','private, no-store');res.attachment(`comparison-${comparisonId}.txt`).type('text/plain').send(comparison.reportText??'');
   }));
   if (legacy) router.get(`${prefix}/:documentId/comparisons/:comparisonId`,run(async(req,res)=>{const {projectId,documentId}=await ids(req);res.json(await storage.comparisons.get(projectId,documentId!,validated(numericId,req.params.comparisonId)));}));
+  if (!legacy) {
+    const inspect = (action: (_req: Request, _res: Response, _signal: globalThis.AbortSignal) => Promise<void>): RequestHandler =>
+      (req, res, next) => {
+        const controller = new globalThis.AbortController();
+        res.once('close', () => controller.abort());
+        res.set('Cache-Control', 'private, no-store');
+        void action(req, res, controller.signal).catch(error => { if (!controller.signal.aborted) next(error); });
+      };
+    const source = async (projectId: number, documentId: number, versionId: number) => {
+      const version = await storage.download(projectId, documentId, versionId);
+      if (!version.filename.toLowerCase().endsWith('.pdf')) throw new ApiError(409, 'PDF_VERSION_REQUIRED', 'Выберите версию PDF');
+      return version.file;
+    };
+    const pair = async (req: Request) => {
+      const { projectId, documentId } = await ids(req);
+      const comparisonId = validated(numericId, req.params.comparisonId);
+      const versions = await storage.comparisons.versionPair(projectId, documentId!, comparisonId);
+      return Promise.all([
+        source(projectId, documentId!, versions.baseVersionId),
+        source(projectId, documentId!, versions.targetVersionId),
+      ]);
+    };
+    router.get(`${prefix}/:documentId/versions/:versionId/text-search`, inspect(async (req, res, signal) => {
+      const query = validated(pdfTextSearchQuerySchema, req.query);
+      const { projectId, documentId } = await ids(req), versionId = validated(numericId, req.params.versionId);
+      res.json(await searchPdf(await source(projectId, documentId!, versionId), query, signal));
+    }));
+    router.get(`${prefix}/:documentId/versions/:versionId/preview/:page`, inspect(async (req, res, signal) => {
+      const page = validated(pdfGraphicsPageSchema, req.params.page);
+      const { projectId, documentId } = await ids(req), versionId = validated(numericId, req.params.versionId);
+      const png = await renderPdfPage(await source(projectId, documentId!, versionId), page, signal);
+      res.type('png').set('X-Content-Type-Options', 'nosniff').send(png);
+    }));
+    router.get(`${prefix}/:documentId/comparisons/:comparisonId/graphics`, inspect(async (req, res, signal) => {
+      const query = validated(pdfGraphicsQuerySchema, req.query);
+      const [base, target] = await pair(req);
+      res.json(await comparePdfGraphics(base, target, query, signal));
+    }));
+    router.get(`${prefix}/:documentId/comparisons/:comparisonId/graphics/:page`, inspect(async (req, res, signal) => {
+      const page = validated(pdfGraphicsPageSchema, req.params.page);
+      const { layer } = validated(pdfGraphicsImageQuerySchema, req.query);
+      const [base, target] = await pair(req);
+      const png = await renderPdfGraphics(base, target, page, layer, signal);
+      res.type('png').set('X-Content-Type-Options', 'nosniff').send(png);
+    }));
+  }
   router.delete(`${prefix}/:documentId`,run(async(req,res)=>{const {projectId,documentId}=await ids(req),body=validated(deleteDocumentSchema,input(req));res.json(await storage.remove(projectId,documentId!,body.expectedUpdatedAt));}));
   return router;
 }

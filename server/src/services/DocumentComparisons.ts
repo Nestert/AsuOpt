@@ -26,6 +26,10 @@ export class DocumentComparisons {
     const [row]=await this.select<ComparisonRow>('SELECT * FROM document_comparisons WHERE document_id=:documentId AND id=:id',{id,documentId},transaction);
     if (!row) throw new ApiError(404,'COMPARISON_NOT_FOUND','Сравнение не найдено в документе'); return row;
   }
+  async versionPair(projectId: number, documentId: number, id: number) {
+    const row = await this.comparison(projectId, documentId, id);
+    return { baseVersionId: row.base_version_id, targetVersionId: row.target_version_id };
+  }
   async get(projectId:number,documentId:number,id:number):Promise<ComparisonDto> { return this.database.transaction(async transaction=>{ await this.queue.ready(transaction); const result=comparisonDto(await this.comparison(projectId,documentId,id,transaction)); const [job]=await this.select<Job>("SELECT * FROM background_jobs WHERE kind='document_comparison' AND subject_id=:id ORDER BY created_at DESC LIMIT 1",{id},transaction); const versions=await this.select<Version>('SELECT * FROM document_versions WHERE document_id=:documentId AND id IN (:ids)',{documentId,ids:[result.baseVersionId,result.targetVersionId]},transaction); const version=(id:number)=>{const row=versions.find(value=>value.id===id);return row?{id:row.id,versionNumber:row.version_number,filename:row.filename}:null;}; return {...result,baseVersion:version(result.baseVersionId),targetVersion:version(result.targetVersionId),job:job?{id:job.id,status:job.state,stage:job.stage,completed:job.completed,total:job.total}:null}; }); }
   async enqueue(projectId:number,documentId:number,baseVersionId:number,targetVersionId:number,requestKey?:string,externalTransaction?:Transaction,actorId?:number):Promise<ScheduledComparisonDto> {
     const write=async(transaction:Transaction)=>{

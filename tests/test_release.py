@@ -16,7 +16,7 @@ class ReleaseTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.workspace = self.root / 'workspace'
         assets = ['server/dist/server.js', 'server/dist/scripts/migrateVersioned.js',
-                  'server/dist/routes/healthRoutes.js', 'server/dist/workers/extract_pdf_text.py',
+                  'server/dist/routes/healthRoutes.js', 'server/dist/workers/extract_pdf_text.py', 'server/dist/workers/pdf_inspection.py',
                   'server/dist/assets/fonts/DejaVuSans.ttf', 'server/dist/assets/openapi.json', 'client/dist/index.html',
                   'server/package-lock.json', 'server/requirements.txt', 'scripts/helper.py',
                   'docs/deployment.md', '.nvmrc', 'README.md']

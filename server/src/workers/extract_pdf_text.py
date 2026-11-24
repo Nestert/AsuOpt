@@ -44,6 +44,7 @@ def check_runtime():
         if sys.version_info < (3, 11):
             raise RuntimeError('Python 3.11+ required')
         import fitz
+        from pdf_inspection import compare_page
         # Exercise the native PDF engine, not just its import.
         with fitz.open() as document:
             page = document.new_page()
@@ -51,6 +52,8 @@ def check_runtime():
             with fitz.open(stream=document.tobytes(), filetype='pdf') as reopened:
                 if '30.09.2026' not in reopened[0].get_text('text'):
                     raise RuntimeError('PDF engine self-test failed')
+                if compare_page(document, reopened, 1)['status'] != 'unchanged':
+                    raise RuntimeError('PDF graphics self-test failed')
         result.update(available=True, pymupdf=fitz.VersionBind)
     except Exception:
         pass

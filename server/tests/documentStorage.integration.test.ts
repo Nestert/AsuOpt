@@ -34,6 +34,26 @@ describe('document files, versions and project boundaries (file SQLite)',()=>{
     app=express();app.use(express.json(),attachRequestContext);app.use('/api/v2/projects',createProjectV2Router(database,root));app.use('/api/documents',authenticateToken,documentCompatibility(database,root));app.use(errorHandler);
   });
   afterEach(async()=>{jest.restoreAllMocks();await service.comparisons.queue.stop();await database.close();await fs.rm(directory,{recursive:true,force:true});});
+  it('requires exact scoped PDF versions for inspection and reports unreadable files without mutating history',async()=>{
+    const before=await select('SELECT * FROM document_comparisons');
+    const prefix='/api/v2/projects/1/documents/5';
+    const authenticated=()=>request(app).get(prefix+'/versions/7/text-search').set('Authorization','Bearer user');
+    await authenticated().query({q:'24',limit:1000}).expect(400);
+    const search=await authenticated().query({q:'24'}).expect('Cache-Control','private, no-store').expect(200);
+    expect(search.body).toEqual({status:'unavailable',reason:'invalid_pdf'});
+    await request(app).get(prefix+'/versions/999/text-search?q=24').set('Authorization','Bearer user').expect(404);
+    await request(app).get(prefix+'/versions/7/text-search?q=24').expect(401);
+    await request(app).get('/api/v2/projects/2/documents/5/versions/7/text-search?q=24').set('Authorization','Bearer user').expect(404);
+    const graphics=await request(app).get(prefix+'/comparisons/1/graphics').set('Authorization','Bearer user').expect(200);
+    expect(graphics.body).toEqual({status:'unavailable',reason:'invalid_pdf'});
+    await request(app).get(prefix+'/comparisons/1/graphics/1?layer=raw').set('Authorization','Bearer user').expect(400);
+    expect(await select('SELECT * FROM document_comparisons')).toEqual(before);
+    const created=await service.create(1,create(),file(),1);
+    const stored=await service.download(1,created.document.id,created.version.id);
+    await fs.writeFile(stored.file,'tampered');
+    await request(app).get(`/api/v2/projects/1/documents/${created.document.id}/versions/${created.version.id}/text-search?q=24`)
+      .set('Authorization','Bearer user').expect(409);
+  });
   it('keeps Cyrillic names and leading zeros, reads scoped pages, and retries an upload without another version',async()=>{
     const input=create(),result=await service.create(1,input,file(),1);
     expect(result).toMatchObject({document:{name:'0001 Чертёж',versionCount:1},version:{filename:'0001 Чертёж.pdf',versionNumber:1,fileSize:file().buffer.length}});

@@ -37,7 +37,7 @@ def build(workspace, destination):
         sources['deploy'] = workspace / 'deploy'
     if (workspace / 'AGENTS.md').is_file():
         sources['AGENTS.md'] = workspace / 'AGENTS.md'
-    for relative in ['server/dist/server.js', 'server/dist/workers/extract_pdf_text.py',
+    for relative in ['server/dist/server.js', 'server/dist/workers/extract_pdf_text.py', 'server/dist/workers/pdf_inspection.py',
                      'server/dist/assets/fonts/DejaVuSans.ttf', 'server/dist/assets/openapi.json', 'client/dist/index.html']:
         if not (workspace / relative).is_file():
             raise ValueError(f'Build asset missing: {relative}')
