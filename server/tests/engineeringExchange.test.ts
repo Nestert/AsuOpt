@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import { planEngineeringExchange } from '../src/services/EngineeringExchangePlan';
 import { engineeringExchangeFile } from '../src/services/EngineeringExchangeFiles';
 
@@ -48,4 +49,22 @@ it('writes real workbook cells and independent PLCopen declarations with the sam
   expect(scada).toContain('Расход &amp; &lt;поток&gt;');
   expect(scada).not.toContain('address=');
   expect(scada).not.toContain('%IW8');
+});
+
+it('makes the TIA importer version discoverable as a text property of the XLSX package', async () => {
+  const plan = planEngineeringExchange(project, null, controller, [row(1, 'AI', '%IW008')], input);
+  const file = await engineeringExchangeFile(plan, 'tia', stamp);
+  const zip = await JSZip.loadAsync(file.buffer, { checkCRC32: true });
+  const properties = zip.file('docProps/custom.xml');
+  expect(properties).not.toBeNull();
+  expect(await properties!.async('string')).toContain('name="TIA_Version"><vt:lpwstr>1.0</vt:lpwstr>');
+  expect(await zip.file('[Content_Types].xml')!.async('string')).toContain(
+    'PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"',
+  );
+  const relationships = await zip.file('_rels/.rels')!.async('string');
+  expect(relationships).toContain(
+    'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"',
+  );
+  const ids = [...relationships.matchAll(/\bId="([^"]+)"/g)].map(match => match[1]);
+  expect(new Set(ids).size).toBe(ids.length);
 });

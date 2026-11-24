@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import type { ExchangeFormat } from '../contracts/engineeringExchange';
 import type { EngineeringExchangePlan } from './EngineeringExchangePlan';
 
@@ -24,6 +25,28 @@ function sheet(book: ExcelJS.Workbook, name: string, columns: string[], rows: Ex
   page.columns = columns.map(header => ({ header, width: header === 'Comment' ? 58 : 23 }));
   for (const row of rows) page.addRow(row);
   page.getRow(1).font = { bold: true };
+}
+
+async function addTiaVersion(workbook: Buffer): Promise<Buffer> {
+  // ExcelJS does not write custom properties. TIA reads this property from the package.
+  const zip = await JSZip.loadAsync(workbook);
+  const partName = 'docProps/custom.xml';
+  const [types, relationships] = await Promise.all([
+    zip.file('[Content_Types].xml')!.async('string'),
+    zip.file('_rels/.rels')!.async('string'),
+  ]);
+  if (!types.endsWith('</Types>') || !relationships.endsWith('</Relationships>')) {
+    throw new Error('Unexpected XLSX package metadata');
+  }
+  zip.file(partName, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">
+  <property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="TIA_Version"><vt:lpwstr>1.0</vt:lpwstr></property>
+</Properties>`);
+  zip.file('[Content_Types].xml', types.replace('</Types>',
+    `<Override PartName="/${partName}" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/></Types>`));
+  zip.file('_rels/.rels', relationships.replace('</Relationships>',
+    `<Relationship Id="rIdTiaVersion" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="${partName}"/></Relationships>`));
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
 function plcopen(plan: EngineeringExchangePlan, stamp: Date) {
@@ -73,5 +96,6 @@ export async function engineeringExchangeFile(plan: EngineeringExchangePlan, for
       [row.tag, table, tiaTypeNames[row.dataType!], row.logicalAddress, comment(row), false, false, false]));
     sheet(book, 'TagTableProperties', ['Path', 'BelongsToUnit', 'Accessibility'], [[table]]);
   }
-  return { buffer: Buffer.from(await book.xlsx.writeBuffer()), filename: filename + '.xlsx', mimeType: excelMime };
+  const workbook = Buffer.from(await book.xlsx.writeBuffer());
+  return { buffer: format === 'tia' ? await addTiaVersion(workbook) : workbook, filename: filename + '.xlsx', mimeType: excelMime };
 }
