@@ -494,6 +494,7 @@ Page содержит `fingerprint,generatedAt` и полный `total` найд
 |---|---|
 | `GET /` | Пагинированный реестр с фильтром `stage=fat|sat|commissioning` |
 | `POST /` | `{ stage, requestKey, content }` создаёт лист по указанному выпуску |
+| `GET /releases/:releaseId/signals` | Сигналы указанного выпуска с поиском `q` и пагинацией |
 | `GET /:sheetId` | Текущая версия, пункты и последние результаты. Фильтр `status=not_tested|passed|failed|retest` |
 | `GET /:sheetId/versions` | Пагинированный список сохранённых версий |
 | `POST /:sheetId/versions` | `{ expectedVersion, requestKey, content }` создаёт новую версию |

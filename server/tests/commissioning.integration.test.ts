@@ -60,8 +60,16 @@ it('marks only affected cases for retest and preserves both earlier and repeated
     expect((await api.post(stablePath).send(stableInput).expect(201)).body).toEqual(stableAttempt);
     const changedAttempt = (await api.post(changedPath).send(attempt(randomUUID())).expect(201)).body;
     const signal = await signals.get(1, signalId);
-    await signals.update(1, signalId, { expectedUpdatedAt: signal.updatedAt, changes: { rangeText: '0-20', measureUnit: 'mA' } }, 1);
+    await signals.update(1, signalId, { expectedUpdatedAt: signal.updatedAt, changes: { name: 'Новое имя', rangeText: '0-20', measureUnit: 'mA' } }, 1);
     const second = await release('Монтаж 02');
+    const sourceSignals = base + '/releases/';
+    expect((await api.get(sourceSignals + firstRelease.id + '/signals').expect(200)).body)
+      .toMatchObject({ total: 1, items: [{ id: signalId, name: null }] });
+    expect((await api.get(sourceSignals + second.id + '/signals').query({ q: 'НОВОЕ', limit: 1 }).expect(200)).body)
+      .toMatchObject({ total: 1, limit: 1, offset: 0, items: [{ id: signalId, name: 'Новое имя' }] });
+    expect((await api.get(sourceSignals + second.id + '/signals').query({ offset: 1 }).expect(200)).body)
+      .toMatchObject({ total: 1, offset: 1, items: [] });
+    await api.get('/projects/2/commissioning-sheets/releases/' + firstRelease.id + '/signals').expect(404);
     const version2 = { ...content, releaseId: second.id };
     await api.post(url + '/versions').send({ requestKey: randomUUID(), expectedVersion: 1, content: version2 }).expect(201);
     const current = (await api.get(url).expect(200)).body;

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   commissioningAttemptSchema, commissioningCreateSchema, commissioningDetailsSchema, commissioningIdSchema,
   commissioningListSchema, commissioningPageSchema, commissioningVersionNumber, commissioningVersionSchema,
+  commissioningSignalSearchSchema,
 } from '../contracts/commissioning';
 import { numericId } from '../contracts/devices';
 import { validated } from '../middleware/apiValidation';
@@ -14,6 +15,7 @@ const project = z.object({ projectId: numericId });
 const sheet = project.extend({ sheetId: commissioningIdSchema });
 const version = sheet.extend({ version: commissioningVersionNumber });
 const caseSchema = sheet.extend({ caseId: commissioningIdSchema });
+const release = project.extend({ releaseId: commissioningIdSchema });
 function handle(handler: (request: Request, response: Response) => Promise<void>): RequestHandler {
   return (request, response, next) => {
     response.set('Cache-Control', 'private, no-store');
@@ -31,6 +33,10 @@ export function createCommissioningRouter(database: Sequelize, storageRoot: stri
   router.post(base, handle(async (req, res) => {
     const { projectId } = validated(project, req.params);
     res.status(201).json(await commissioning.create(projectId, req.user!.id, validated(commissioningCreateSchema, req.body)));
+  }));
+  router.get(base + '/releases/:releaseId/signals', handle(async (req, res) => {
+    const { projectId, releaseId } = validated(release, req.params);
+    res.json(await commissioning.listReleaseSignals(projectId, req.user?.id, releaseId, validated(commissioningSignalSearchSchema, req.query)));
   }));
   router.get(base + '/:sheetId', handle(async (req, res) => {
     const { projectId, sheetId } = validated(sheet, req.params);

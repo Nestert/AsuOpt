@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
-import type { CommissioningCase, CommissioningPlanContent } from '../contracts/commissioning';
+import type { CommissioningCase, CommissioningPlanContent, CommissioningReleaseSignal, CommissioningSignalSearch } from '../contracts/commissioning';
 import type { ControlLoopContent, ControlLoopReferences } from '../contracts/controlLoops';
 import type { SignalInstanceDto } from '../contracts/signalInstances';
 import type { WiringPointDto } from '../contracts/wiring';
@@ -29,6 +29,17 @@ export class CommissioningBasis {
   constructor(private readonly database: Sequelize, storageRoot: string) {
     this.releases = new ProjectRevisions(database, storageRoot);
     this.wiring = new WiringReader(database);
+  }
+
+  async listSignals(projectId: number, releaseId: string, page: CommissioningSignalSearch, transaction: Transaction) {
+    const release = await this.releases.snapshot(projectId, releaseId, transaction);
+    const normalized = (value: string) => value.normalize('NFC').toLowerCase();
+    const query = normalized(page.q);
+    const matches = (release.signalInstances ?? []).filter(signal =>
+      !query || [signal.designation, signal.name, signal.definitionName, signal.id].some(value => value && normalized(value).includes(query)));
+    const items: CommissioningReleaseSignal[] = matches.slice(page.offset, page.offset + page.limit).map(
+      ({ id, designation, name, definitionName, ioType }) => ({ id, designation, name, definitionName, ioType }));
+    return { items, total: matches.length, limit: page.limit, offset: page.offset };
   }
 
   private async circuit(projectId: number, id: string, transaction: Transaction) {
@@ -64,7 +75,7 @@ export class CommissioningBasis {
 
   async read(projectId: number, content: CommissioningPlanContent, transaction: Transaction) {
     const release = await this.releases.snapshot(projectId, content.releaseId, transaction);
-    const signals = new Map(release.signalInstances.map(signal => [signal.id, signal]));
+    const signals = new Map((release.signalInstances ?? []).map(signal => [signal.id, signal]));
     const circuits = new Map<string, Awaited<ReturnType<CommissioningBasis['circuit']>>>();
     const result: Array<{snapshot: CommissioningBasisCase; fingerprint: string}> = [];
     for (const item of content.cases) {

@@ -1,0 +1,33 @@
+.commissioning-page { min-width: 0; max-width: 1200px; gap: 14px; overflow-wrap: anywhere; }
+.commissioning-line { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.commissioning-line .ant-typography, .commissioning-drawer h5.ant-typography, .commissioning-case h5.ant-typography { margin: 0; }
+.commissioning-filters { display: flex; margin: 0 0 10px; }
+.commissioning-filters > .ant-select { min-width: min(100%, 230px); }
+.commissioning-register, .commissioning-attempts { list-style: none; margin: 0; padding: 0; }
+.commissioning-register li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 18px; padding: 10px 0; border-bottom: 1px solid #e6eaf0; }
+.commissioning-register li:last-child, .commissioning-attempts li:last-child { border-bottom: 0; }
+.commissioning-register-cases li { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(132px, auto); }
+.commissioning-register li > div:first-child a { font-weight: 600; }
+.commissioning-register li > div:first-child > .ant-typography { display: block; }
+.commissioning-register .ant-tag, .commissioning-case .ant-tag { width: fit-content; margin-inline-end: 0; }
+.commissioning-excerpt { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: pre-line; }
+.commissioning-drawer, .commissioning-case { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.commissioning-case section > .ant-typography { margin: 0 0 5px; }
+.commissioning-result { padding: 8px 0; }
+.commissioning-writeup { white-space: pre-wrap; overflow-wrap: anywhere; }
+.commissioning-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 16px; margin: 7px 0 0; }
+.commissioning-facts dt { color: #4e6180; }
+.commissioning-facts dd { margin: 0; }
+.commissioning-links { padding: 8px 0 12px; border-bottom: 1px solid #e6eaf0; }
+.commissioning-evidence.ant-btn { height: auto; max-width: 100%; padding: 0; white-space: normal; text-align: start; }
+.commissioning-evidence.ant-btn > span { overflow-wrap: anywhere; }
+.commissioning-attempts li { padding: 8px 0; border-bottom: 1px solid #e6eaf0; }
+.commissioning-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr)); gap: 0 12px; }
+.commissioning-form-grid > *, .commissioning-form-grid .ant-select { min-width: 0; }
+.commissioning-editor-item { margin-bottom: 14px; padding: 12px 14px 0; border: 1px solid #dce4f0; border-radius: 7px; }
+@media (max-width: 639px) {
+  .commissioning-page { padding: 13px; }
+  .commissioning-register li, .commissioning-register-cases li, .commissioning-facts { grid-template-columns: minmax(0, 1fr); }
+  .commissioning-register-cases li > div:empty { display: none; }
+  .commissioning-editor-item { padding-inline: 9px; }
+}

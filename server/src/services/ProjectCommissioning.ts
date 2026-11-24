@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { QueryTypes, Transaction, type Sequelize } from 'sequelize';
-import type { CommissioningCaseStatus, CommissioningStage, CreateCommissioning, ListCommissioning, RecordCommissioningAttempt,
+import type { CommissioningAttemptDto, CommissioningCaseStatus, CommissioningSheetDto, CommissioningSheetSummary,
+  CommissioningSignalSearch, CommissioningStage, CreateCommissioning, ListCommissioning, RecordCommissioningAttempt,
   ReviseCommissioning } from '../contracts/commissioning';
 import { ApiError } from '../errors/ApiError';
 import { CommissioningBasis, type CommissioningBasisCase } from './CommissioningBasis';
@@ -24,11 +25,11 @@ type AttemptRow = {
   actor_id: number; recorded_at: string; request_hash: string;
 };
 
-const versionDto = (row: VersionRow) => ({
+const versionDto = (row: VersionRow): CommissioningSheetSummary => ({
   id: row.id, projectId: row.project_id, sheetId: row.sheet_id, stage: row.stage, version: row.version, name: row.name,
   release: { id: row.release_id, name: row.release_name, number: row.release_number }, actorId: row.actor_id, createdAt: row.created_at,
 });
-const attemptDto = (row: AttemptRow) => ({
+const attemptDto = (row: AttemptRow): CommissioningAttemptDto => ({
   id: row.id, sheetId: row.sheet_id, sheetVersion: row.version, caseId: row.case_id,
   sequence: row.sequence, outcome: row.outcome, actual: row.actual, performedAt: row.performed_at,
   performer: { id: row.performer_id, name: row.performer_name },
@@ -99,7 +100,14 @@ export class ProjectCommissioning {
     });
   }
 
-  private async detail(row: VersionRow, transaction: Transaction, filter?: CommissioningCaseStatus['status']) {
+  async listReleaseSignals(projectId: number, actorId: number | undefined, releaseId: string, page: CommissioningSignalSearch) {
+    return this.database.transaction(async transaction => {
+      await this.access.require(projectId, actorId, 'read', transaction);
+      return this.basis.listSignals(projectId, releaseId, page, transaction);
+    });
+  }
+
+  private async detail(row: VersionRow, transaction: Transaction, filter?: CommissioningCaseStatus['status']): Promise<CommissioningSheetDto> {
     const cases = (await this.cases(row, transaction)).map(entry => ({
       id: entry.id, basis: JSON.parse(entry.snapshot_json) as CommissioningBasisCase, ...state(entry, row.version),
     })).filter(entry => !filter || entry.status === filter);
