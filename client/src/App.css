@@ -36,7 +36,6 @@ body:has(.login-page) { min-width: 0; }
 .quiet-count { color: #8793a3; font-size: 11px; font-weight: 400; margin-left: 5px; }
 .device-table-panel { min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 0 12px; overflow: auto; }
 .table-heading { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 14px 0; flex-wrap: wrap; }
-.view-select { width: 140px; }
 .selection-bar { padding: 9px 10px; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-radius: 6px; background: #edf4ff; font-size: 12px; }
 .devices-table { min-height: 0; flex: 1; }
 .position-link { padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: left; font-size: 12px; font-weight: 600; height: auto; }

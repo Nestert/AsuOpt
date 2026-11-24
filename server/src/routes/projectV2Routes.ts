@@ -1,6 +1,7 @@
 import { v2ProjectAccess } from '../middleware/projectAccess';
 import { createEngineeringRangeRouter } from './engineeringRangeRoutes';
 import { createControlLoopRouter } from './controlLoopRoutes';
+import { createSavedDeviceViewRouter } from './savedDeviceViewRoutes';
 import { createCommissioningRouter } from './commissioningRoutes';
 import { createProjectCollaborationRouter } from './projectCollaborationRoutes';
 import { createProjectMemberRouter } from './projectMemberRoutes';
@@ -28,7 +29,7 @@ import { authenticateToken } from '../middleware/auth';
 import { ProjectDeviceReader } from '../services/ProjectDeviceReader';
 import { ProjectDeviceWriter } from '../services/ProjectDeviceWriter';
 import { assignSignalSchema, autoAssignSchema, batchApplySchema, batchPreviewSchema, createDeviceSchema, deleteDeviceSchema, numericId, updateDeviceSchema, signalListOptionsSchema } from '../contracts/devices';
-import { deviceFacetFieldSchema, deviceFilterSchema, queryFacetSchema, queryBooleanSchema, queryConditionsSchema, validSystemFilter } from '../contracts/deviceFilters';
+import { deviceFacetFieldSchema, deviceFilterSchema, deviceTableSortSchema, queryFacetSchema, queryBooleanSchema, queryConditionsSchema, validSystemFilter } from '../contracts/deviceFilters';
 import { createDeviceDocumentRouter } from './deviceDocumentRoutes';
 import { createDeviceAuditRouter } from './deviceAuditRoutes';
 import { createQualityRouter } from './qualityRoutes';
@@ -39,7 +40,7 @@ const idSchema = numericId;
 const listSchema = deviceFilterSchema.extend({
   limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),
-  sort: z.enum(['posDesignation', 'deviceType', 'description', 'systemCode', 'updatedAt']).default('posDesignation'),
+  sort: deviceTableSortSchema.default('posDesignation'),
   order: z.enum(['ASC', 'DESC', 'asc', 'desc']).default('ASC').transform((value) => value.toUpperCase() as 'ASC' | 'DESC'),
   q: z.string().trim().max(255).optional(),
   deviceType: z.string().max(255).optional(),
@@ -75,6 +76,7 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   router.use(createProjectRemovalRouter(database, storageRoot));
   router.use('/:projectId', v2ProjectAccess(database));
   router.use(createProjectMemberRouter(database));
+  router.use(createSavedDeviceViewRouter(database));
   router.use(createProjectCollaborationRouter(database));
   router.use(createEngineeringRangeRouter(database));
   router.use(createControlLoopRouter(database));

@@ -1,4 +1,4 @@
-import { deviceListState, readViews } from './state';
+import { deviceListState, deviceViewConfiguration, deviceViewParams, readViews } from './state';
 describe('device URL state', () => {
   it('restores server paging and filters from a direct URL', () => {
     expect(deviceListState(new URLSearchParams('q=0001&deviceType=Клапан&noSystem=true&page=3&limit=100&sort=updatedAt&order=DESC'))).toEqual({ q: '0001', deviceType: 'Клапан', noSystem: true, limit: 100, offset: 200, sort: 'updatedAt', order: 'DESC' });
@@ -17,5 +17,25 @@ describe('device URL state', () => {
   });
   it('retains invalid criteria for server rejection instead of silently widening the selection', () => {
     expect(deviceListState(new URLSearchParams('conditions=bad&facet=bad'))).toMatchObject({ conditions: 'bad', facet: 'bad' });
+  });
+});
+
+describe('server device view configuration', () => {
+  it('round-trips list filters and columns without saving current pagination', () => {
+    const start = new URLSearchParams({
+      q: '0001', deviceType: 'Расходомер', hasSignals: 'false', hasDocuments: 'true',
+      conditions: JSON.stringify([{ field: 'kip.article', operator: 'equals', value: '00123' }]),
+      facet: JSON.stringify({ field: 'cabinet', value: null }), page: '3', sort: 'updatedAt', order: 'DESC',
+    });
+    const configuration = deviceViewConfiguration(start, ['posDesignation', 'kip.article'], 200);
+    expect(configuration.success).toBe(true);
+    if (!configuration.success) throw configuration.error;
+    expect(configuration.data.columns).toEqual(['posDesignation', 'kip.article']);
+    expect(deviceListState(deviceViewParams(configuration.data))).toEqual({ ...deviceListState(start, 200), offset: 0 });
+  });
+
+  it('keeps unsupported legacy configurations out of server saves', () => {
+    expect(deviceViewConfiguration(new URLSearchParams('conditions=bad'), ['posDesignation']).success).toBe(false);
+    expect(deviceViewConfiguration(new URLSearchParams(), ['posDesignation', 'unknown']).success).toBe(false);
   });
 });

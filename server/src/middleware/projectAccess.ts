@@ -9,6 +9,8 @@ export const isReadMethod = (method: string) => method === 'GET' || method === '
 // Express has already consumed the project ID in the middleware mount.
 export function v2ProjectPermission(req: Request): ProjectPermission {
   if (isReadMethod(req.method)) return 'read';
+  // Saved views authorize personal and shared mutations separately in their transaction.
+  if (/^\/device-views(?:\/[^/]+)?\/?$/i.test(req.path)) return 'read';
   if (/^\/?$|^\/members(?:\/|$)/i.test(req.path)) return 'owner';
   if (req.method === 'POST' && /^\/(?:exports(?:\/preview)?|(?:io|wiring)\/export(?:\/preview)?|bom\/(?:materials\/lookup|estimate(?:\/(?:export|compare))?)|revisions\/[^/]+\/package(?:\/preview)?|job-notifications\/[^/]+\/read)\/?$/i.test(req.path)) {
     return 'read';

@@ -21,7 +21,7 @@ describe('020 wiring maintenance receipt capability', () => {
     const tables = await database.query<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('schema_migrations','sqlite_sequence')", { type: QueryTypes.SELECT }), before = new Map<string, unknown>();
     for (const table of tables) before.set(table.name, await rows('SELECT * FROM "' + table.name + '" ORDER BY rowid'));
     const objects = await rows("SELECT name,sql FROM sqlite_master WHERE name IN ('old_maintenance_actor','old_maintenance_probe') ORDER BY name");
-    expect(await runVersionedMigrations(database)).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
+    expect(await runVersionedMigrations(database)).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]);
     for (const table of tables) expect(await rows('SELECT * FROM "' + table.name + '" ORDER BY rowid')).toEqual(before.get(table.name));
     expect(await rows("SELECT name,sql FROM sqlite_master WHERE name IN ('old_maintenance_actor','old_maintenance_probe') ORDER BY name")).toEqual(objects);
     await database.query("INSERT INTO maintenance_operations(id,action,project_id,actor_id,fingerprint,result,created_at) VALUES(:id,'project_wiring',1,1,'key','{}','stamp')", { replacements: { id: randomUUID() } });
@@ -30,7 +30,7 @@ describe('020 wiring maintenance receipt capability', () => {
   });
   test('readiness requires the new migration and its actual action constraint', async () => {
     expect(await canonicalSchemaCheck(database)).toMatchObject({ ready: false, code: 'MIGRATIONS_REQUIRED' });
-    await runVersionedMigrations(database); expect(await canonicalSchemaCheck(database)).toMatchObject({ ready: true, details: { version: 29 } });
+    await runVersionedMigrations(database); expect(await canonicalSchemaCheck(database)).toMatchObject({ ready: true, details: { version: 30 } });
     await database.transaction(async transaction => extendSqliteTable({ database, transaction }, 'maintenance_operations', [], false, definition => /^action\s/i.test(definition) ? "action TEXT NOT NULL CHECK(action IN ('project_devices','project_assignments','project_delete','unused_signals'))" : definition));
     expect(await canonicalSchemaCheck(database)).toMatchObject({ ready: false, code: 'SCHEMA_CHECK_MISSING' });
   });

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Alert, App, Button, Checkbox, Drawer, Dropdown, Input, Modal, Select, Space, Splitter, Table, Tag, Tooltip, Typography, Grid } from 'antd';
+import { Alert, App, Button, Checkbox, Drawer, Dropdown, Input, Modal, Select, Space, Splitter, Table, Tag, Typography, Grid } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { AppstoreOutlined, DownloadOutlined, FilterOutlined, PlusOutlined, SaveOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, DownloadOutlined, FilterOutlined, PlusOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProject } from '../../contexts/ProjectContext';
@@ -15,8 +15,9 @@ import { deviceFacetSchema, engineeringConditionsSchema, engineeringFilterLabels
 import DeviceCard from './DeviceCard';
 import BatchEditor from './BatchEditor';
 import ExportPanel, { exportFilter } from '../exchange/ExportPanel';
-import { defaultColumns, deviceListState, devicePageSize, readViews, type SavedView } from './state';
+import { defaultColumns, deviceListState, devicePageSize, deviceViewConfiguration } from './state';
 import { useAccountProfile } from '../account/api';
+import { SavedDeviceViewsPanel } from './SavedDeviceViewsPanel';
 export default function DevicesPage() {
   const { currentProjectId, currentProject } = useProject(); const projectId = currentProjectId!;
   const { user } = useAuth(); const { message } = App.useApp();
@@ -43,8 +44,12 @@ export default function DevicesPage() {
   const [columns, setColumns] = useState<string[]>(() => {
     try { const stored = JSON.parse(localStorage.getItem(`${storageKey}:columns`) ?? 'null'); return Array.isArray(stored) && stored.every((item) => typeof item === 'string') ? [...new Set(['posDesignation', ...stored])] : defaultColumns; } catch { return defaultColumns; }
   });
-  const [views, setViews] = useState<SavedView[]>(() => readViews(storageKey));
-  const [saveView, setSaveView] = useState(false); const [viewName, setViewName] = useState('');
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const viewsButton = useRef<HTMLButtonElement>(null);
+  const closeViews = () => {
+    setViewsOpen(false);
+    requestAnimationFrame(() => viewsButton.current?.focus());
+  };
   const [autoOpen, setAutoOpen] = useState(false); const [signalCategory, setSignalCategory] = useState<string>();
   const readonly = currentProject?.status === 'archived' || currentProject?.role === 'reader';
   const deviceId = deviceParam === 'new' ? 'new' : deviceParam && /^\d+$/.test(deviceParam) ? Number(deviceParam) : undefined;
@@ -68,7 +73,7 @@ export default function DevicesPage() {
   const visibleColumns = allColumns.filter((column) => columns.includes(String(column.key))).map((column) => ({ ...column, sortOrder: column.key === filters.sort ? (filters.order === 'DESC' ? 'descend' as const : 'ascend' as const) : undefined }));
   const tree = <DeviceTreePanel projectId={projectId} selectedId={typeof deviceId === 'number' ? deviceId : undefined} onOpen={(id) => { open(id); setTreeOpen(false); }} onFilter={(value) => { patch({ deviceType: undefined, noSystem: undefined, systemCode: undefined, facet: undefined, ...value }); setTreeOpen(false); }} />;
   const card = deviceId !== undefined ? <DeviceCard key={`${projectId}:${deviceId}`} projectId={projectId} deviceId={deviceId} readonly={readonly} onClose={close} onCreated={open} /> : null;
-  const table = <div className="device-table-panel" ref={panelRef}><div className="table-heading" ref={headingRef}><Typography.Text strong>Позиции <span className="quiet-count">{query.data?.total ?? '…'}</span></Typography.Text><Space><Select aria-label="Сохранённое представление" className="view-select" placeholder="Представления" value={null} options={views.map((view) => ({ value: view.name, label: view.name }))} onChange={(name) => { const view = views.find((item) => item.name === name); if (view) { setColumns([...new Set(['posDesignation', ...view.columns])]); setParams(new URLSearchParams(view.search)); } }} /><Tooltip title="Сохранить представление"><Button aria-label="Сохранить представление" icon={<SaveOutlined />} onClick={() => setSaveView(true)} /></Tooltip><Dropdown trigger={['click']} dropdownRender={() => <div className="column-picker"><Typography.Text strong>Колонки таблицы</Typography.Text>{allColumns.map((column) => <Checkbox key={String(column.key)} checked={columns.includes(String(column.key))} disabled={column.key === 'posDesignation'} onChange={({ target }) => setColumns((current) => target.checked ? [...current, String(column.key)] : current.filter((key) => key !== column.key))}>{column.title as string}</Checkbox>)}</div>}><Button aria-label="Колонки таблицы" icon={<SettingOutlined />} /></Dropdown></Space></div>
+  const table = <div className="device-table-panel" ref={panelRef}><div className="table-heading" ref={headingRef}><Typography.Text strong>Позиции <span className="quiet-count">{query.data?.total ?? '…'}</span></Typography.Text><Space><Button ref={viewsButton} onClick={() => setViewsOpen(true)}>Представления</Button><Dropdown trigger={['click']} dropdownRender={() => <div className="column-picker"><Typography.Text strong>Колонки таблицы</Typography.Text>{allColumns.map((column) => <Checkbox key={String(column.key)} checked={columns.includes(String(column.key))} disabled={column.key === 'posDesignation'} onChange={({ target }) => setColumns((current) => target.checked ? [...current, String(column.key)] : current.filter((key) => key !== column.key))}>{column.title as string}</Checkbox>)}</div>}><Button aria-label="Колонки таблицы" icon={<SettingOutlined />} /></Dropdown></Space></div>
     {selected.length > 0 && <div className="selection-bar" ref={selectionRef}><Typography.Text>Выбрано: <strong>{selected.length}</strong></Typography.Text><Space wrap><Button size="small" onClick={() => setSelected([])}>Снять выбор</Button><Button size="small" disabled={readonly || selected.length > 500} onClick={() => setBatch(true)}>Редактировать</Button><Button size="small" icon={<ThunderboltOutlined />} disabled={readonly || selected.length > 500} onClick={() => setAutoOpen(true)}>Назначить сигналы</Button></Space>{selected.length > 500 && <Typography.Text type="warning">Лимит операции: 500 позиций</Typography.Text>}</div>}
     {query.isError ? <QueryError error={query.error} retry={query.refetch} /> : <Table<DeviceDTO> className="devices-table" rowKey="id" loading={query.isPending || query.isFetching} columns={visibleColumns} dataSource={query.data?.items ?? []} size="middle" rowSelection={{ selectedRowKeys: selected, preserveSelectedRowKeys: true, onChange: (keys) => setSelected(keys.map(Number)), columnWidth: 42 }} rowClassName={(row) => row.id === deviceId ? 'active-device-row' : ''} scroll={{ x: visibleColumns.reduce((sum, column) => sum + Number(column.width), 42), y: tableHeight }} pagination={{ current: Number(filters.offset) / Number(filters.limit) + 1, pageSize: Number(filters.limit), total: query.data?.total ?? 0, pageSizeOptions: [50, 100, 200], showSizeChanger: true, showTotal: (total, range) => `${range[0]}–${range[1]} из ${total}`, onChange: (page, limit) => patch({ page: String(page), limit: String(limit) }, false) }} onChange={(_, __, sort, extra) => { if (extra.action === 'sort') { const sorter = Array.isArray(sort) ? sort[0] : sort; patch({ sort: sorter.order ? String(sorter.columnKey) : undefined, order: sorter.order === 'descend' ? 'DESC' : undefined }); } }} locale={{ emptyText: activeFilters ? 'По этим условиям устройства не найдены' : 'Добавьте устройство или импортируйте таблицу' }} />}
   </div>;
@@ -85,7 +90,11 @@ export default function DevicesPage() {
     {engineeringOpen && <EngineeringFilters initial={{ conditions: engineering.success ? engineering.data : [], hasSignals: typeof filters.hasSignals === 'boolean' ? filters.hasSignals : undefined, hasDocuments: typeof filters.hasDocuments === 'boolean' ? filters.hasDocuments : undefined }} onClose={() => setEngineeringOpen(false)} onApply={values => { patch({ conditions: values.conditions.length ? JSON.stringify(values.conditions) : undefined, hasSignals: values.hasSignals === undefined ? undefined : String(values.hasSignals), hasDocuments: values.hasDocuments === undefined ? undefined : String(values.hasDocuments) }); setEngineeringOpen(false); }} />}
     {batch && <BatchEditor projectId={projectId} ids={selected} onClose={() => setBatch(false)} />}
     <Modal open={exportOpen} title="Экспорт проекта" width={860} footer={null} onCancel={() => setExportOpen(false)} destroyOnClose>{exportOpen && <ExportPanel projectId={projectId} initialFilter={exportFilter(filters)} initialSelection={selected} initialMode={selected.length?'selected':'filter'} readonly={readonly}/>}</Modal>
-    <Modal open={saveView} title="Сохранить представление" okText="Сохранить" cancelText="Отмена" onCancel={() => setSaveView(false)} onOk={() => { const name = viewName.trim(); if (!name) return; const next = [...views.filter((view) => view.name !== name), { name, search: params.toString(), columns }]; localStorage.setItem(storageKey, JSON.stringify(next)); setViews(next); setSaveView(false); setViewName(''); }}><Input aria-label="Название представления" placeholder="Например: КИП участка 1" maxLength={100} value={viewName} onChange={(event) => setViewName(event.target.value)} /></Modal>
+    {viewsOpen && user && <SavedDeviceViewsPanel project={projectId} userId={user.id} storageKey={storageKey}
+      archived={currentProject?.status === 'archived'} canShare={currentProject?.role === 'owner' || currentProject?.role === 'editor'}
+      current={deviceViewConfiguration(params, columns, defaultSize)} defaultSize={defaultSize}
+      onApply={(next, nextColumns) => { setColumns(nextColumns); setParams(next); setSelected([]); closeViews(); }}
+      onClose={closeViews} />}
     <Modal open={autoOpen} title={`Автоматическое назначение · ${selected.length} позиций`} okText="Назначить" cancelText="Отмена" confirmLoading={auto.isPending} okButtonProps={{ disabled: !signalCategory }} onCancel={() => { if (!auto.isPending) setAutoOpen(false); }} onOk={() => auto.mutate()}><Alert showIcon type="info" message="Ручные количества и исключения сохраняются." description="Сопоставление выполняется по типу устройства, схеме подключения КИП или категории ЗРА и выбранной категории сигналов." /><Select className="full-width spaced" aria-label="Категория сигналов" placeholder="Категория из справочника" value={signalCategory} loading={catalog.isPending} onChange={setSignalCategory} options={[...new Set(catalog.data?.map((signal) => signal.category).filter((value): value is string => !!value))].map((value) => ({ value, label: value }))} />{catalog.isError && <QueryError error={catalog.error} retry={catalog.refetch} />}</Modal>
   </div>;
 }

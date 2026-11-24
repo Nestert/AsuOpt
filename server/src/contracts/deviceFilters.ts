@@ -52,3 +52,5 @@ export const queryFacetSchema = z.preprocess((input: unknown) => {
   if (typeof input !== 'string') return input;
   try { return JSON.parse(input) as unknown; } catch { return input; }
 }, deviceFacetSchema.optional());
+
+export const deviceTableSortSchema = z.enum(['posDesignation', 'deviceType', 'description', 'systemCode', 'updatedAt']);
