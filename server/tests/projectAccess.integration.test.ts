@@ -68,7 +68,7 @@ describe('project participants and independent copies', () => {
   const rows = (sql: string) => db.query(sql, { type: QueryTypes.SELECT });
 
   it('assigns the active original creator or an active recovery administrator, without modifying historical authorship', async () => {
-    expect(await runVersionedMigrations(db)).toEqual([25, 26]);
+    expect(await runVersionedMigrations(db)).toEqual([25, 26, 27]);
     expect(await rows('SELECT project_id,user_id,role FROM project_members ORDER BY project_id')).toEqual([
       { project_id: 1, user_id: 2, role: 'owner' }, { project_id: 2, user_id: 1, role: 'owner' },
     ]);

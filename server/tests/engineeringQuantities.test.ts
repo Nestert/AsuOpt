@@ -30,3 +30,9 @@ describe('engineering range preview', () => {
     expect(previewEngineeringRange({ ...entered, numericMin: null })).toMatchObject({ status: 'incomplete_range' });
   });
 });
+
+test('recognizes the explicit bar unit without guessing a qualified pressure reference', () => {
+  expect(previewEngineeringRange({ rangeText: '0-16', unitText: 'бар' }))
+    .toMatchObject({ status: 'candidate', value: { unit: 'bar', siUnit: 'Pa', siMax: 1600000 } });
+  expect(previewEngineeringRange({ rangeText: '0-16', unitText: 'бар (изб.)' })).toMatchObject({ status: 'unknown_unit' });
+});

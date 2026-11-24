@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, ConfigProvider, Form, Input, InputNumber, Popconfirm, Select, Tabs, Tag, Typography } from 'antd';
 import { CloseOutlined, EditOutlined, SaveOutlined } from '@ant-design/icons';
-import { Link,useBlocker } from 'react-router-dom';
+import { Link, useBlocker, useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createDeviceSchema, updateDeviceSchema, deviceShape, kipShape, zraShape, deviceLabels, kipLabels, zraLabels } from '../../../../server/src/contracts/devices';
 import { projectKey, workspaceApi, workspaceError, type DeviceDetail, type CreateDeviceInput, type UpdateDeviceInput, type DataCategory } from '../../workspace/api';
@@ -17,7 +17,7 @@ const selectKnown = (shape: Record<string, unknown>, values: object | null) => O
 interface FormValues { device: Record<string, string | number | null>; kip?: Record<string, string | number | null>; zra?: Record<string, string | number | null> }
 export default function DeviceCard({ projectId, deviceId, readonly, onClose, onCreated }: { projectId: number; deviceId: number | 'new'; readonly: boolean; onClose: () => void; onCreated: (id: number) => void }) {
   const { modal, message } = App.useApp();
-  const client = useQueryClient();
+  const client = useQueryClient(), location = useLocation();
   const [form] = Form.useForm();
   const isNew = deviceId === 'new';
   const [activeTab, setActiveTab] = useState('general');
@@ -76,6 +76,8 @@ export default function DeviceCard({ projectId, deviceId, readonly, onClose, onC
     <div className="card-meta"><Tag>{({ kip: 'КИП', zra: 'ЗРА', unknown: 'Без категории' })[category]}</Tag>{hasChanges && <Tag color="gold">Не сохранено</Tag>}{!isNew && !editing && !readonly && <Button size="small" icon={<EditOutlined />} disabled={hasChanges} onClick={() => { resetForm(detail); setEditing(true); }}>Редактировать</Button>}</div>
     {!isNew && detail && <Link to={`/projects/${projectId}/wiring?wireTab=points&wireDeviceId=${detail.device.id}`}>Проводка устройства</Link>}
     {!isNew && detail && <Link className="device-remarks-link" to={`/projects/${projectId}/team?view=remarks&targetKind=device&targetId=${detail.device.id}`}>Замечания к устройству</Link>}
+    {detail && (detail.kip && detail.device.dataCategory === 'kip' || detail.zra && detail.device.dataCategory === 'zra') &&
+      <Link className="device-remarks-link" state={{ backSearch: location.search }} to={`/projects/${projectId}/engineering/${detail.device.dataCategory}/${detail.device.id}`}>Инженерные параметры</Link>}
     {!isNew && <TemplateBinding projectId={projectId} deviceId={deviceId as number} />}
     {error && <Alert type="error" showIcon message={error} />}
     <Form component={false} form={form} layout="vertical" disabled={readonly || mutation.isPending} onValuesChange={() => setDirty(true)} onFinish={submit} preserve>

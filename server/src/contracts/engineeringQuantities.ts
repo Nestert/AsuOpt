@@ -7,6 +7,8 @@ const engineeringUnits = {
   Pa: { quantity: 'pressure', si: 'Pa', factor: 1, offset: 0 },
   kPa: { quantity: 'pressure', si: 'Pa', factor: 1000, offset: 0 },
   MPa: { quantity: 'pressure', si: 'Pa', factor: 1000000, offset: 0 },
+  bar: { quantity: 'pressure', si: 'Pa', factor: 100000, offset: 0 },
+  mbar: { quantity: 'pressure', si: 'Pa', factor: 100, offset: 0 },
   'm³/s': { quantity: 'volumeFlow', si: 'm³/s', factor: 1, offset: 0 },
   'm³/h': { quantity: 'volumeFlow', si: 'm³/s', factor: 1 / 3600, offset: 0 },
   'kg/m³': { quantity: 'massPerVolume', si: 'kg/m³', factor: 1, offset: 0 },
@@ -17,9 +19,10 @@ const engineeringUnits = {
   mA: { quantity: 'current', si: 'A', factor: 0.001, offset: 0 },
   '%': { quantity: 'fraction', si: '1', factor: 0.01, offset: 0 },
 } as const;
-type Unit = keyof typeof engineeringUnits;
-const aliases = new Map<string, Unit>([
-  ['м', 'm'], ['мм', 'mm'], ['Па', 'Pa'], ['кПа', 'kPa'], ['МПа', 'MPa'],
+export type EngineeringUnit = keyof typeof engineeringUnits;
+export const supportedEngineeringUnits = Object.keys(engineeringUnits) as EngineeringUnit[];
+const aliases = new Map<string, EngineeringUnit>([
+  ['м', 'm'], ['мм', 'mm'], ['Па', 'Pa'], ['кПа', 'kPa'], ['МПа', 'MPa'], ['бар', 'bar'], ['мбар', 'mbar'],
   ['m3/s', 'm³/s'], ['м³/с', 'm³/s'], ['м3/с', 'm³/s'],
   ['m3/h', 'm³/h'], ['м³/ч', 'm³/h'], ['м3/ч', 'm³/h'],
   ['kg/m3', 'kg/m³'], ['кг/м³', 'kg/m³'], ['кг/м3', 'kg/m³'],
@@ -27,23 +30,32 @@ const aliases = new Map<string, Unit>([
   ['°С', '°C'], ['А', 'A'], ['мА', 'mA'],
 ]);
 
-type Source = { rangeText: string | null; unitText: string | null; numericMin: number | null; numericMax: number | null };
-type Value = {
-  min: number; max: number; unit: Unit;
-  quantity: typeof engineeringUnits[Unit]['quantity']; siUnit: typeof engineeringUnits[Unit]['si'];
+export type EngineeringRangeSource = { rangeText: string | null; unitText: string | null; numericMin: number | null; numericMax: number | null };
+export type EngineeringRangeValue = {
+  min: number; max: number; unit: EngineeringUnit;
+  quantity: typeof engineeringUnits[EngineeringUnit]['quantity']; siUnit: typeof engineeringUnits[EngineeringUnit]['si'];
   siMin: number; siMax: number;
 };
 type Failure = 'missing_range' | 'ambiguous_range' | 'incomplete_range' | 'source_conflict' | 'invalid_range' | 'unknown_unit';
-export type EngineeringRangePreview = { status: 'candidate'; source: Source; value: Value } | { status: Failure; source: Source };
+export type EngineeringRangePreview = { status: 'candidate'; source: EngineeringRangeSource; value: EngineeringRangeValue } | { status: Failure; source: EngineeringRangeSource };
 
 const numeric = '([+-]?\\d+(?:[.,]\\d+)?)';
 const rangeExpression = new RegExp(`^${numeric}\\s*(?:[-–—…]|\\.{2,3})\\s*${numeric}$`);
 
-function explicitUnit(value: string): value is Unit {
+function explicitUnit(value: string): value is EngineeringUnit {
   return Object.prototype.hasOwnProperty.call(engineeringUnits, value);
 }
 
-export function previewEngineeringRange(input: Pick<Source, 'rangeText' | 'unitText'> & Partial<Source>): EngineeringRangePreview {
+export const engineeringUnitSchema = z.custom<EngineeringUnit>(value => typeof value === 'string' && explicitUnit(value), 'Выберите известную единицу');
+
+export function normalizedEngineeringRange(min: number, max: number, unit: EngineeringUnit): EngineeringRangeValue | undefined {
+  const { quantity, si, factor, offset } = engineeringUnits[unit];
+  const siMin = min * factor + offset, siMax = max * factor + offset;
+  if (min > max || !Number.isFinite(siMin) || !Number.isFinite(siMax) || (quantity === 'temperature' && siMin < 0)) return undefined;
+  return { min, max, unit, quantity, siUnit: si, siMin, siMax };
+}
+
+export function previewEngineeringRange(input: Pick<EngineeringRangeSource, 'rangeText' | 'unitText'> & Partial<EngineeringRangeSource>): EngineeringRangePreview {
   const source = { rangeText: input.rangeText, unitText: input.unitText,
     numericMin: input.numericMin ?? null, numericMax: input.numericMax ?? null };
   const text = source.rangeText?.trim().replace(/−/g, '-') ?? '';
@@ -60,10 +72,8 @@ export function previewEngineeringRange(input: Pick<Source, 'rangeText' | 'unitT
   const symbol = source.unitText?.trim().normalize('NFC') ?? '';
   const unit = explicitUnit(symbol) ? symbol : aliases.get(symbol);
   if (!unit) return { status: 'unknown_unit', source };
-  const { quantity, si, factor, offset } = engineeringUnits[unit];
-  const siMin = min * factor + offset, siMax = max * factor + offset;
-  if (!Number.isFinite(siMin) || !Number.isFinite(siMax) || (quantity === 'temperature' && siMin < 0)) return { status: 'invalid_range', source };
-  return { status: 'candidate', source, value: { min, max, unit, quantity, siUnit: si, siMin, siMax } };
+  const value = normalizedEngineeringRange(min, max, unit);
+  return value ? { status: 'candidate', source, value } : { status: 'invalid_range', source };
 }
 
 export const engineeringRangeSubjectSchema = z.discriminatedUnion('kind', [

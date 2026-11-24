@@ -12,6 +12,7 @@ import { randomUUID } from 'crypto';
 import { QueryTypes, Sequelize } from 'sequelize';
 import { runVersionedMigrations } from '../src/migrations/runner';
 import { projectFixture } from './fixtures/projects';
+import { ProjectEngineeringParameters } from '../src/services/ProjectEngineeringParameters';
 import { ProjectCopyService } from '../src/services/ProjectCopyService';
 import { fileHash } from '../src/storage/files';
 
@@ -63,6 +64,25 @@ describe('complete project copy and recoverable files (file SQLite)', () => {
     expect(await select('SELECT COUNT(*) AS total FROM devices')).toEqual([{total:1}]);
     expect(await select('PRAGMA foreign_key_check')).toEqual([]);
     expect(await select('SELECT state,result_project_id FROM storage_operations')).toEqual([{state:'committed',result_project_id:result.projectId}]);
+  });
+  it('copies the current engineering values to remapped devices for a fresh review', async () => {
+    await database.query("ALTER TABLE kips ADD COLUMN scale TEXT");
+    await database.query("UPDATE kips SET scale='0-20' WHERE deviceReferenceId=101");
+    const parameters = new ProjectEngineeringParameters(database);
+    const subject = { kind: 'kip', id: 101 } as const;
+    const preview = await parameters.get(1, 1, subject);
+    const initial = await parameters.confirm(1, 1, subject, {
+      requestKey: randomUUID(), expectedRevision: 0, sourceToken: preview.sourceToken,
+      decision: { method: 'manual_range', min: 4, max: 20, unit: 'mA', note: 'Паспорт' },
+    });
+    const result = await service.copy(1, target, 2);
+    const [mapped] = await select<{ id: number }>(`SELECT id FROM device_references WHERE project_id=${result.projectId}`);
+    const copied = await parameters.get(result.projectId, 2, { kind: 'kip', id: mapped.id });
+    expect(copied).toMatchObject({ state: 'needs_review', record: { revision: 1, method: 'copied',
+      actorId: 2, source: initial.source, value: initial.value, note: 'Паспорт' } });
+    expect(copied.record?.id).not.toBe(initial.id);
+    expect(await parameters.get(1, 1, subject)).toMatchObject({ state: 'confirmed', record: initial });
+    expect(await select('PRAGMA foreign_key_check')).toEqual([]);
   });
   it('uses the same complete mechanism for template projects and permits copying an archived source', async () => {
     await expect(service.copy(1,target,1,true)).rejects.toMatchObject({ code:'PROJECT_NOT_TEMPLATE' });

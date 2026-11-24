@@ -12,6 +12,7 @@ import { ApiError } from '../errors/ApiError';
 import { quoteIdentifier } from '../migrations/sqliteTable';
 import { ensureOperationParent, fileHash, operationDirectory, storedFile } from '../storage/files';
 import { DeviceAudit } from './DeviceAudit';
+import { ProjectEngineeringParameters } from './ProjectEngineeringParameters';
 import { ProjectAccess } from './ProjectAccess';
 import { ensureProjectCodeAvailable } from './projectCodes';
 
@@ -106,6 +107,9 @@ export class ProjectCopyService {
           if(deviceId===undefined)throw new ApiError(409,'PROJECT_COPY_INVALID_SIGNAL','Экземпляр сигнала не принадлежит исходному проекту');
           const instanceId=randomUUID();instanceIds.set(String(row.id),instanceId);
           await this.insert('signal_instances',{...row,id:instanceId,project_id:targetId,device_id:deviceId,review:'unchecked',reviewed_by:null,reviewed_at:null,created_by:userId,created_at:timestamp,updated_at:timestamp},transaction);
+        }
+        if (names.has('engineering_parameter_revisions')) {
+          await new ProjectEngineeringParameters(this.database).copyLatest(sourceProjectId, targetId, deviceIds, instanceIds, userId, timestamp, transaction);
         }
         const ioIds=names.has('io_assignments')?await copyIoPlacement(this.database,sourceProjectId,targetId,instanceIds,userId,timestamp,transaction):new Map<string,Map<string,string>>();
         for (const table of ['device_type_signals','signal_generation_profiles']) if (names.has(table)) {

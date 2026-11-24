@@ -14,6 +14,7 @@ const RevisionsPage = lazy(() => import('./pages/revisions/RevisionsPage'));
 const DocumentsPage = lazy(() => import('./pages/documents/DocumentsPage'));
 const IoPlacementPage = lazy(() => import('./pages/ioPlacement/IoPlacementPage'));
 const WiringPage = lazy(() => import('./pages/wiring/WiringPage'));
+const EngineeringParametersPage = lazy(() => import('./pages/engineeringParameters/EngineeringParametersPage'));
 const SignalInstancesPage = lazy(() => import('./pages/signalInstances/SignalInstancesPage'));
 const SignalsPage = lazy(() => import('./pages/signals/SignalsPage'));
 const ProjectsPage = lazy(() => import('./pages/projects/ProjectsPage'));
@@ -59,7 +60,7 @@ function WorkspaceShell() {
   return <Layout className="workspace-shell" data-section={section}>
     <Layout.Sider theme="light" width={206} collapsedWidth={64} collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} className="workspace-nav">
       <div className="brand" title="АСУ-Оптимизация"><span className="brand-mark">АО</span>{!collapsed && <span>АСУ-Оптимизация<small>Рабочее место инженера</small></span>}</div>
-      <Menu mode={['revisions', 'bom', 'team'].includes(section) ? 'inline' : undefined} selectedKeys={[section]} items={entries.map((entry) => ({ ...entry, label: titles[entry.key] }))} onClick={({ key }) => { void navigate(`/projects/${currentProjectId}/${key}`); }} />
+      <Menu mode={['revisions', 'bom', 'team', 'engineering'].includes(section) ? 'inline' : undefined} selectedKeys={[section === 'engineering' ? location.pathname.split('/')[4] === 'signal' ? 'signal-instances' : 'devices' : section]} items={entries.map((entry) => ({ ...entry, label: titles[entry.key] }))} onClick={({ key }) => { void navigate(`/projects/${currentProjectId}/${key}`); }} />
       <div className="nav-footer"><Button type="text" aria-label={collapsed ? 'Развернуть меню' : 'Свернуть меню'} icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={() => setCollapsed(!collapsed)} /></div>
     </Layout.Sider>
     <Layout className="workspace-main">
@@ -119,7 +120,7 @@ function ProjectStart() {
 }
 function ProjectRoot() { return <ProjectProvider><WorkspaceShell /></ProjectProvider>; }
 const routes = [{ path: '/logout', element: <LogoutPage /> }, { path: '/', element: <ProjectEntry /> }, { path: '/projects', element: <ProjectsPage /> },
-  { element: <AccountLayout />, children: [{ path: '/account', element: <AccountPage /> }, { path: '/admin/users', element: <AdminUsersPage /> }] }, { path: '/projects/:projectId', element: <ProjectRoot />, children: [{ index: true, element: <ProjectStart /> }, { path: 'devices/:deviceId?', element: <DevicesPage /> }, { path: 'overview', element: <Overview /> }, { path: 'quality', element: <QualityPage /> }, { path: 'typical/:templateId?', element: <TypicalPage /> }, { path: 'signals', element: <SignalsPage /> }, { path: 'signal-instances/:instanceId?', element: <SignalInstancesPage /> }, { path: 'io/:channelId?', element: <IoPlacementPage /> }, { path: 'wiring/:kind?/:entityId?', element: <WiringPage /> }, { path: 'documents/:documentId?', element: <DocumentsPage /> }, { path: 'revisions/:revisionId?', element: <RevisionsPage /> }, { path: 'bom', element: <BomPage /> }, { path: 'exchange', element: <ExchangePage /> }, { path: 'exchange/import/:sessionId', element: <ExchangePage /> }, { path: 'jobs/:jobId?', element: <JobsPage /> }, { path: 'team', element: <CollaborationPage /> }, { path: 'settings', element: <SettingsPage /> }, { path: 'admin', element: <AdminPage /> }] }, { path: '*', element: <Navigate to="/" replace /> }];
+  { element: <AccountLayout />, children: [{ path: '/account', element: <AccountPage /> }, { path: '/admin/users', element: <AdminUsersPage /> }] }, { path: '/projects/:projectId', element: <ProjectRoot />, children: [{ index: true, element: <ProjectStart /> }, { path: 'devices/:deviceId?', element: <DevicesPage /> }, { path: 'overview', element: <Overview /> }, { path: 'quality', element: <QualityPage /> }, { path: 'typical/:templateId?', element: <TypicalPage /> }, { path: 'signals', element: <SignalsPage /> }, { path: 'signal-instances/:instanceId?', element: <SignalInstancesPage /> }, { path: 'engineering/:kind/:subjectId', element: <EngineeringParametersPage /> }, { path: 'io/:channelId?', element: <IoPlacementPage /> }, { path: 'wiring/:kind?/:entityId?', element: <WiringPage /> }, { path: 'documents/:documentId?', element: <DocumentsPage /> }, { path: 'revisions/:revisionId?', element: <RevisionsPage /> }, { path: 'bom', element: <BomPage /> }, { path: 'exchange', element: <ExchangePage /> }, { path: 'exchange/import/:sessionId', element: <ExchangePage /> }, { path: 'jobs/:jobId?', element: <JobsPage /> }, { path: 'team', element: <CollaborationPage /> }, { path: 'settings', element: <SettingsPage /> }, { path: 'admin', element: <AdminPage /> }] }, { path: '*', element: <Navigate to="/" replace /> }];
 let browserRouter: ReturnType<typeof createBrowserRouter> | undefined;
 function getBrowserRouter() { browserRouter ??= createBrowserRouter(routes); return browserRouter; }
 function AuthorizedWorkspace() {

@@ -1,32 +1,48 @@
-import { Router } from 'express';
-import { QueryTypes, type Sequelize } from 'sequelize';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
+import type { Sequelize } from 'sequelize';
+import { z } from 'zod';
 import { numericId } from '../contracts/devices';
-import { engineeringRangeSubjectSchema, previewEngineeringRange } from '../contracts/engineeringQuantities';
-import { ApiError } from '../errors/ApiError';
+import { confirmEngineeringParameterSchema, engineeringSubjectSchema } from '../contracts/engineeringParameters';
+import { engineeringRangeSubjectSchema } from '../contracts/engineeringQuantities';
 import { validated } from '../middleware/apiValidation';
-import { ProjectAccess } from '../services/ProjectAccess';
+import { ProjectEngineeringParameters } from '../services/ProjectEngineeringParameters';
 
-type RangeSeed = Parameters<typeof previewEngineeringRange>[0];
+const pageSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  offset: z.coerce.number().int().nonnegative().default(0),
+});
+const compareSchema = z.object({ leftKind: z.string(), leftId: z.string(), rightKind: z.string(), rightId: z.string() }).strict();
+const project = (request: Request) => validated(numericId, request.params.projectId);
+function handle(handler: (request: Request, response: Response)=>Promise<void>): RequestHandler {
+  return (request, response, next) => {
+    response.set('Cache-Control', 'private, no-store');
+    void handler(request, response).catch(next);
+  };
+}
 
 export function createEngineeringRangeRouter(database: Sequelize) {
-  const router = Router(), access = new ProjectAccess(database);
-  router.get('/:projectId/engineering/range-preview', async (req, res, next) => {
-    try {
-      const projectId = validated(numericId, req.params.projectId);
-      const subject = validated(engineeringRangeSubjectSchema, req.query);
-      const preview = await database.transaction(async transaction => {
-        await access.require(projectId, req.user?.id, 'read', transaction);
-        const sql = subject.kind === 'kip'
-          ? `SELECT k.scale AS rangeText,k.measureUnit AS unitText FROM kips k
-              JOIN device_references r ON r.id=k.deviceReferenceId WHERE r.project_id=:projectId AND r.id=:id`
-          : `SELECT range_text AS rangeText,measure_unit AS unitText,range_min AS numericMin,range_max AS numericMax
-              FROM signal_instances WHERE project_id=:projectId AND id=:id`;
-        const [source] = await database.query<RangeSeed>(sql, { type: QueryTypes.SELECT, replacements: { projectId, id: subject.id }, transaction });
-        if (!source) throw new ApiError(404, 'RANGE_SUBJECT_NOT_FOUND', 'Данные объекта не найдены в проекте');
-        return previewEngineeringRange(source);
-      });
-      res.set('Cache-Control', 'private, no-store').json(preview);
-    } catch (error) { next(error); }
-  });
+  const router = Router(), parameters = new ProjectEngineeringParameters(database);
+  const prefix = '/:projectId/engineering';
+  router.get(prefix + '/range-preview', handle(async (req, res) => {
+    res.json(await parameters.rangePreview(project(req), req.user?.id, validated(engineeringRangeSubjectSchema, req.query)));
+  }));
+  router.get(prefix + '/parameters', handle(async (req, res) => {
+    res.json(await parameters.get(project(req), req.user?.id, validated(engineeringSubjectSchema, req.query)));
+  }));
+  router.post(prefix + '/parameters', handle(async (req, res) => {
+    res.json(await parameters.confirm(project(req), req.user!.id, validated(engineeringSubjectSchema, req.query),
+      validated(confirmEngineeringParameterSchema, req.body)));
+  }));
+  router.get(prefix + '/parameters/compare', handle(async (req, res) => {
+    const { leftKind, leftId, rightKind, rightId } = validated(compareSchema, req.query);
+    const left = validated(engineeringSubjectSchema, { kind: leftKind, id: leftId });
+    const right = validated(engineeringSubjectSchema, { kind: rightKind, id: rightId });
+    res.json(await parameters.compare(project(req), req.user?.id, left, right));
+  }));
+  router.get(prefix + '/parameters/history', handle(async (req, res) => {
+    const { limit, offset, ...subject } = req.query;
+    const page = validated(pageSchema, { limit, offset });
+    res.json(await parameters.history(project(req), req.user?.id, validated(engineeringSubjectSchema, subject), page.limit, page.offset));
+  }));
   return router;
 }
