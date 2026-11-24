@@ -1,3 +1,4 @@
+import { createEngineeringExchangeRouter } from './engineeringExchangeRoutes';
 import { v2ProjectAccess } from '../middleware/projectAccess';
 import { createEngineeringRangeRouter } from './engineeringRangeRoutes';
 import { createControlLoopRouter } from './controlLoopRoutes';
@@ -90,6 +91,7 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   router.use(createImportV2Router(database));
   router.use(createDocumentV2Router(database, storageRoot));
   router.use(createProjectRevisionRouter(database, storageRoot));
+  router.use(createEngineeringExchangeRouter(database, storageRoot));
   router.use(createProjectBomRouter(database));
   const comparisonParams = z.object({ projectId: numericId, documentId: numericId, comparisonId: numericId });
   router.post('/:projectId/documents/:documentId/comparisons', async (req,res,next) => {

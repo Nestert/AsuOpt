@@ -1,0 +1,16 @@
+.engineering-exchange { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.engineering-exchange-form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; max-width: 1000px; }
+.engineering-exchange-form > * { grid-column: span 2; margin-bottom: 0; }
+.engineering-exchange-form > .engineering-exchange-wide { grid-column: span 3; }
+.engineering-exchange-summary { display: flex; flex-wrap: wrap; gap: 12px 20px; padding: 12px; background: #f6f8fb; border: 1px solid #e6eaf0; border-radius: 6px; }
+.engineering-exchange-tag { overflow-wrap: anywhere; }
+@media (max-width: 768px) {
+  .engineering-exchange-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .engineering-exchange-form > * { grid-column: span 1; }
+  .engineering-exchange-form > .engineering-exchange-wide { grid-column: span 2; }
+}
+@media (max-width: 480px) {
+  .exchange-page[data-exchange-tab="engineering"] { padding: 16px; }
+  .engineering-exchange-form { grid-template-columns: minmax(0, 1fr); }
+  .engineering-exchange-form > .engineering-exchange-wide { grid-column: auto; }
+}

@@ -89,10 +89,10 @@ body:has(.login-page) { min-width: 0; }
 @media (max-width: 800px) { .projects-page { padding: 16px; } .projects-surface .ant-card-body, .project-details .ant-card-body { padding: 16px; } }
 
 @media (max-width: 639px) {
-  body:has(.workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"], [data-section="engineering"], [data-section="control-loops"], [data-section="commissioning-sheets"])) { min-width: 0; }
-  .workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"], [data-section="engineering"], [data-section="control-loops"], [data-section="commissioning-sheets"]) .workspace-header { gap: 7px; padding-inline: 8px; }
-  .workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"], [data-section="engineering"], [data-section="control-loops"], [data-section="commissioning-sheets"]) .project-control { flex: 1; min-width: 0; }
-  .workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"], [data-section="engineering"], [data-section="control-loops"], [data-section="commissioning-sheets"]) .workspace-account { padding-inline: 6px; }
-  .workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"], [data-section="engineering"], [data-section="control-loops"], [data-section="commissioning-sheets"]) .workspace-account-name { display: inline-block; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
-  .workspace-shell:is([data-section="revisions"], [data-section="bom"], [data-section="team"], [data-section="engineering"], [data-section="control-loops"], [data-section="commissioning-sheets"]) .brand { overflow: hidden; }
+  body:has(.workspace-shell[data-mobile-layout]) { min-width: 0; }
+  .workspace-shell[data-mobile-layout] .workspace-header { gap: 7px; padding-inline: 8px; }
+  .workspace-shell[data-mobile-layout] .project-control { flex: 1; min-width: 0; }
+  .workspace-shell[data-mobile-layout] .workspace-account { padding-inline: 6px; }
+  .workspace-shell[data-mobile-layout] .workspace-account-name { display: inline-block; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
+  .workspace-shell[data-mobile-layout] .brand { overflow: hidden; }
 }

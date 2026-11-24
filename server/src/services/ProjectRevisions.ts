@@ -1,3 +1,4 @@
+import { readExchangeIo, type EngineeringExchangeIo } from './EngineeringExchangeSource';
 import { ProjectAccess } from './ProjectAccess';
 import { ProjectCopyOrigins } from './ProjectCopyOrigins';
 import type { RevisionComparisonDto } from '../contracts/revisions';
@@ -12,6 +13,7 @@ import { ensureOperationParent, fileHash, operationDirectory, storedFile } from 
 import { ProjectDeviceReader, ProjectExportSnapshot } from './ProjectDeviceReader';
 import { compareProjectRevisionDevices, ProjectRevisionSnapshot } from './ProjectRevisionDiff';
 
+type SnapshotData = ProjectExportSnapshot & { engineeringIo?: EngineeringExchangeIo };
 type RevisionRow = { id: string; project_id: number; number: number; name: string; comment: string; author_id: number; author_name: string; created_at: string; snapshot_sha256: string; fingerprint?: string; file_count?: number };
 type FileRow = { version_id: number; document_id: number; document_name: string; version_number: number; filename: string; storage_path: string; file_size: number | null; sha256: string | null };
 type RetainedFile = FileRow & { file_size: number; sha256: string };
@@ -108,11 +110,11 @@ export class ProjectRevisions {
 
   async detail(projectId: number, id: string) { return this.detailRow(await this.row(projectId, id)); }
 
-  async snapshot(projectId: number, id: string, transaction?: Transaction): Promise<ProjectExportSnapshot> {
+  async snapshot(projectId: number, id: string, transaction?: Transaction): Promise<SnapshotData> {
     const [row] = await this.select<{ snapshot_json: string; snapshot_sha256: string }>('SELECT snapshot_json,snapshot_sha256 FROM project_revisions WHERE project_id=:projectId AND id=:id', { projectId, id }, transaction);
     if (!row) throw new ApiError(404, 'REVISION_NOT_FOUND', 'Выпуск не найден в проекте');
     if (sha(row.snapshot_json) !== row.snapshot_sha256) throw new ApiError(409, 'REVISION_SNAPSHOT_CHANGED', 'Контрольная сумма выпуска не совпадает');
-    const { version, data } = JSON.parse(row.snapshot_json) as { version: number; data: ProjectExportSnapshot };
+    const { version, data } = JSON.parse(row.snapshot_json) as { version: number; data: SnapshotData };
     if (version !== 1 || data?.project?.id !== projectId) throw new ApiError(409, 'REVISION_SNAPSHOT_INVALID', 'Формат выпуска не поддерживается');
     return data;
   }
@@ -215,7 +217,9 @@ export class ProjectRevisions {
         const [actor] = await this.select<{ username: string }>('SELECT username FROM users WHERE id=:authorId', { authorId }, transaction);
         if (!actor) throw new ApiError(401, 'REVISION_AUTHOR_NOT_FOUND', 'Войдите в систему заново');
         const [sequence] = await this.select<{ number: number }>('SELECT COALESCE(MAX(number),0)+1 AS number FROM project_revisions WHERE project_id=:projectId', { projectId }, transaction);
-        const snapshot = JSON.stringify({ version: 1, data: await this.reader.exportSnapshot(projectId, { mode: 'all' }, transaction) });
+        const data: SnapshotData = await this.reader.exportSnapshot(projectId, { mode: 'all' }, transaction);
+        data.engineeringIo = await readExchangeIo(this.database, projectId, transaction);
+        const snapshot = JSON.stringify({ version: 1, data });
         const sources = await this.sources(projectId, versionIds, transaction);
         if (sources.length) {
           await ensureOperationParent(this.storageRoot, namespace);

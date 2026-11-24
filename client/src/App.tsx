@@ -41,6 +41,7 @@ const AdminUsersPage = lazy(() => import('./pages/account/AdminUsersPage'));
 const DevicesPage = lazy(() => import('./pages/devices/DevicesPage'));
 import './App.css';
 const titles: Record<string, string> = { overview: 'Обзор', devices: 'Устройства', signals: 'Сигналы', 'signal-instances': 'Отдельные сигналы', io: 'Размещение I/O', wiring: 'Проводка', 'control-loops': 'Контуры', 'commissioning-sheets': 'Испытания', documents: 'Документы', revisions: 'Выпуски', bom: 'Спецификация', quality: 'Качество проекта', typical: 'Типовые решения', exchange: 'Импорт и экспорт', jobs: 'Центр заданий', team: 'Команда проекта', settings: 'Настройки', admin: 'Обслуживание базы' };
+const mobileSections = new Set(['revisions', 'bom', 'team', 'engineering', 'control-loops', 'commissioning-sheets']);
 function ProjectEntry() {
   const query = useQuery({ queryKey: ['projects'], queryFn: ({ signal }) => workspaceApi.projects(signal) });
   const profile = useAccountProfile();
@@ -59,8 +60,10 @@ function WorkspaceShell() {
   const location = useLocation(); const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const section = location.pathname.split('/')[3] || 'devices';
+  const mobileLayout = mobileSections.has(section) ||
+    (section === 'exchange' && new URLSearchParams(location.search).get('tab') === 'engineering');
   const entries = [{ key: 'overview', icon: <DashboardOutlined /> }, { key: 'devices', icon: <TableOutlined /> }, { key: 'signals', icon: <ThunderboltOutlined /> }, { key: 'signal-instances', icon: <ThunderboltOutlined /> }, { key: 'io', icon: <DatabaseOutlined /> }, { key: 'wiring', icon: <DatabaseOutlined /> }, { key: 'control-loops', icon: <ThunderboltOutlined /> }, { key: 'commissioning-sheets', icon: <FileDoneOutlined /> }, { key: 'documents', icon: <FileTextOutlined /> }, { key: 'revisions', icon: <FileDoneOutlined /> }, { key: 'bom', icon: <TableOutlined /> }, { key: 'quality', icon: <SettingOutlined /> }, { key: 'typical', icon: <DatabaseOutlined /> }, { key: 'exchange', icon: <ImportOutlined /> }, { key: 'jobs', icon: <ImportOutlined /> }, { key: 'team', icon: <TeamOutlined /> }, { key: 'settings', icon: <SettingOutlined /> }, ...(user?.role === 'admin' ? [{ key: 'admin', icon: <DatabaseOutlined /> }] : [])];
-  return <Layout className="workspace-shell" data-section={section}>
+  return <Layout className="workspace-shell" data-section={section} data-mobile-layout={mobileLayout || undefined}>
     <Layout.Sider theme="light" width={206} collapsedWidth={64} collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} className="workspace-nav">
       <div className="brand" title="АСУ-Оптимизация"><span className="brand-mark">АО</span>{!collapsed && <span>АСУ-Оптимизация<small>Рабочее место инженера</small></span>}</div>
       <Menu mode={['revisions', 'bom', 'team', 'engineering'].includes(section) ? 'inline' : undefined} selectedKeys={[section === 'engineering' ? location.pathname.split('/')[4] === 'signal' ? 'signal-instances' : 'devices' : section]} items={entries.map((entry) => ({ ...entry, label: titles[entry.key] }))} onClick={({ key }) => { void navigate(`/projects/${currentProjectId}/${key}`); }} />

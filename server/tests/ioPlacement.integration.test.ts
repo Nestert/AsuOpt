@@ -10,7 +10,8 @@ import { DatabaseMaintenance } from '../src/services/DatabaseMaintenance';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
+import { ProjectRevisions } from '../src/services/ProjectRevisions';
 import { QueryTypes,Sequelize } from 'sequelize';
 import { engineeringFixture } from './fixtures/engineering';
 import { IoPlacementStructure } from '../src/services/IoPlacementStructure';
@@ -49,4 +50,56 @@ describe('project-scoped I/O structure and atomic channel assignments',()=>{
   it('exports current distribution with strict all/filter/selected device scope and explicit project hardware context',async()=>{const setup=await install(),i=await instance(),a=await assign(i.id,setup.rows[0].id,'00001'),exports=new IoPlacementExports(database);await database.query("INSERT INTO device_references(id,posDesignation,deviceType,project_id,dataCategory) VALUES(102,'0002-Другое','Датчик',1,'unknown')");await database.query("INSERT INTO device_signals(deviceReferenceId,signalId,count,project_id,source) VALUES(102,11,7,1,'manual')");const copied=await new ProjectCopyService(database,path.join(dir,'uploads')).copy(1,{name:'Other project',code:'EXPORTCOPY'},2),foreign=(await channels.list(copied.projectId,channelListSchema.parse({state:'occupied'}))).items[0].assignment!;for(const scope of [{mode:'selected' as const,deviceIds:[101]},{mode:'filter' as const,filter:{q:'0001',sort:'posDesignation' as const,order:'ASC' as const,noSystem:false}}]){const preview=await exports.preview(1,{scope});expect(preview).toMatchObject({devices:1,connections:1,undetailed:5,hardwareScope:'connected'});const output=await exports.generate(1,{scope}),wb=new ExcelJS.Workbook();await wb.xlsx.load(output.buffer as never);expect(wb.getWorksheet('Распределение')!.getCell('A2').value).toBe(a.result.id);expect(wb.getWorksheet('Распределение')!.getCell('M2').value).toBe('00001');expect(wb.getWorksheet('Распределение')!.getCell('C2').value).toBe('0001');expect(wb.getWorksheet('Канонические количества')!.getCell('B2').value).toBe(4);expect(wb.getWorksheet('Резерв контроллеров')).toBeUndefined();expect(wb.getWorksheet('Свободные каналы')).toBeUndefined();expect(wb.getWorksheet('Неопределённая потребность')!.getCell('E2').value).toBe(3);expect(wb.getWorksheet('Распределение')!.rowCount).toBe(2);}
     const output=await exports.generate(1,{scope:{mode:'all'}}),wb=new ExcelJS.Workbook();await wb.xlsx.load(output.buffer as never);expect(wb.getWorksheet('Канонические количества')!.getCell('B2').value).toBe(11);expect(wb.getWorksheet('Свободные каналы')!.rowCount).toBe(2);expect(wb.getWorksheet('Резерв контроллеров')!.getCell('J2').value).toBe('Не задан');expect(wb.getWorksheet('Характеристики модулей')!.getCell('H2').value).toBe('001');await expect(exports.preview(1,{scope:{mode:'selected',deviceIds:[9999]}})).rejects.toMatchObject({code:'EXPORT_DEVICE_NOT_FOUND'});expect(foreign.id).not.toBe(a.result.id);});
   it('keeps optimistic signal stamps newer than both copied metadata and its device during rapid placement edits',async()=>{const setup=await install(),i=await instance();await database.query("UPDATE device_references SET updatedAt='2099-01-01T00:00:00.000Z' WHERE id=101");await database.query("UPDATE signal_instances SET updated_at='2099-01-01T00:00:01.000Z' WHERE id=:id",{replacements:{id:i.id}});const a=await assign(i.id,setup.rows[0].id),placed=await signals.get(1,i.id),device=await new ProjectDeviceReader(database).detail(1,101);expect(Date.parse(placed.updatedAt)).toBeGreaterThan(Date.parse('2099-01-01T00:00:01.000Z'));expect(placed.updatedAt).toBe(device.device.updatedAt);const edited=await signals.update(1,i.id,{expectedUpdatedAt:placed.updatedAt,changes:{purpose:'Fresh edit'}},1);expect(Date.parse(edited.updatedAt)).toBeGreaterThan(Date.parse(placed.updatedAt));await expect(signals.update(1,i.id,{expectedUpdatedAt:placed.updatedAt,changes:{purpose:'Old draft'}},1)).rejects.toMatchObject({code:'SIGNAL_INSTANCE_CHANGED'});await channels.unassign(1,a.result.id,{expectedUpdatedAt:a.result.updatedAt,confirmation:'ОСВОБОДИТЬ КАНАЛ',requestKey:randomUUID()},1);const released=await signals.get(1,i.id);expect(Date.parse(released.updatedAt)).toBeGreaterThan(Date.parse(edited.updatedAt));expect(released.updatedAt).toBe((await new ProjectDeviceReader(database).detail(1,101)).device.updatedAt);});
+  it('previews exact I/O and downloads three formats from the same immutable release', async () => {
+    const setup = await install(), signal = await instance();
+    const placed = await assign(signal.id, setup.rows[0].id, '%IW0008');
+    const slot = (await structure.slots(1, setup.station.id)).items[1];
+    const moduleInput = { definitionVersionId: setup.catalog.version.id, slotIds: [slot.id], name: 'Модуль 002' };
+    const modulePreview = await structure.previewInstall(1, moduleInput);
+    const module = await structure.install(1, { ...moduleInput, previewToken: modulePreview.previewToken, requestKey: randomUUID() }, 1);
+    const second = (await channels.list(1, channelListSchema.parse({ moduleId: module.id }))).items[0];
+    await assign((await instance()).id, second.id, null);
+    await instance(); // Counted as unassigned, with no inferred controller.
+    const controllerId = placed.result.controllerId;
+    const settings = { controllerId, family: 's7_1200', wordType: 'INT', dwordType: 'REAL' };
+    const revisions = new ProjectRevisions(database, path.join(dir, 'uploads'));
+    const release = await revisions.create(1, { name: 'Выдача I/O', comment: '', versionIds: [], requestKey: randomUUID() }, 1);
+    const { engineeringIo: _capturedIo, ...oldData } = await revisions.snapshot(1, release.id);
+    const oldId = randomUUID(), oldJson = JSON.stringify({ version: 1, data: oldData });
+    await database.query(`INSERT INTO project_revisions
+      (id,project_id,number,name,comment,author_id,author_name,created_at,request_key,fingerprint,snapshot_json,snapshot_sha256)
+      SELECT :id,project_id,number+1,'Старый выпуск',comment,author_id,author_name,created_at,:id,fingerprint,:json,:sha
+      FROM project_revisions WHERE id=:releaseId`,
+    { replacements: { id: oldId, releaseId: release.id, json: oldJson, sha: createHash('sha256').update(oldJson).digest('hex') } });
+
+    const app = express();
+    app.use('/api/v2/projects', createProjectV2Router(database, path.join(dir, 'uploads')), errorHandler);
+    const prefix = '/api/v2/projects/1/engineering-exchange';
+    const get = (path = '') => request(app).get(prefix + path).set('Authorization', 'Bearer engineer');
+    await request(app).get(prefix).expect(401);
+    await get().query({ revisionId: oldId }).expect(409);
+    await get().query({ revisionId: release.id }).expect(200).expect(response => {
+      expect(response.body).toMatchObject({ total: 1, items: [{ id: controllerId }], projectUnassigned: 1 });
+    });
+    const preview = (await get('/preview').query({ ...settings, limit: 1 }).expect(200)).body;
+    expect(preview).toMatchObject({ total: 2, exportable: 1, excluded: 1, unreviewed: 2, limit: 1 });
+    await get('/download').query({ ...settings, format: 'tia', fingerprint: preview.fingerprint }).expect(409);
+    await get('/download').query({ ...settings, format: 'tia', fingerprint: preview.fingerprint, allowPartial: 'true' })
+      .expect('Cache-Control', 'private, no-store').expect(200);
+    const frozenSettings = { ...settings, revisionId: release.id };
+    const frozen = (await get('/preview').query(frozenSettings).expect(200)).body;
+    await database.query("UPDATE io_assignments SET address='%IW16' WHERE id=:id", { replacements: { id: placed.result.id } });
+    await get('/download').query({ ...settings, format: 'tia', fingerprint: preview.fingerprint, allowPartial: 'true' }).expect(409);
+    const unchanged = (await get('/preview').query(frozenSettings).expect(200)).body;
+    expect(unchanged.fingerprint).toBe(frozen.fingerprint);
+    expect(unchanged.items.map((row: { logicalAddress: string | null }) => row.logicalAddress)).toContain('%IW8');
+    for (const format of ['eplan', 'tia', 'masterscada']) {
+      await get('/download').query({ ...frozenSettings, format, fingerprint: frozen.fingerprint, allowPartial: 'true' }).expect(200);
+    }
+    await request(app).get(prefix.replace('/1/', '/2/') + '/preview').set('Authorization', 'Bearer engineer').query(frozenSettings).expect(404);
+    await database.query("UPDATE projects SET status='archived' WHERE id=1");
+    await get('/download').query({ ...frozenSettings, format: 'masterscada', fingerprint: frozen.fingerprint, allowPartial: 'true' }).expect(200);
+    expect(await select('PRAGMA foreign_key_check')).toEqual([]);
+  });
+
 });
