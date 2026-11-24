@@ -1,0 +1,19 @@
+.operations-columns { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 14px; align-items: start; }
+.operations-column { display: grid; gap: 14px; min-width: 0; }
+.operations-page { overflow-wrap: anywhere; }
+.operations-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 10px; }
+.operations-line .ant-tag, .operations-checks .ant-tag { margin-inline-end: 0; white-space: normal; }
+.operations-time { margin: 0; color: #536074; font-size: 13px; }
+.operations-checks { list-style: none; margin: 0; padding: 0; }
+.operations-checks li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 5px 10px; padding: 8px 0; border-top: 1px solid #e6eaf0; }
+.operations-checks code { display: block; color: #a8291e; font-size: .82em; overflow-wrap: anywhere; }
+.operations-backup-record { padding: 8px 0; border-top: 1px solid #e6eaf0; }
+.operations-backup-record h3 { margin: 0; font-size: 14px; }
+.operations-backup-record dl, .operations-job-counts { margin: 6px 0 0; }
+.operations-backup-record dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 4px 10px; padding-block: 3px; }
+.operations-backup-record dt, .operations-job-counts dt { color: #536074; }
+.operations-backup-record dd, .operations-job-counts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.operations-job-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+.operations-job-counts dd { font-size: 22px; font-weight: 650; }
+@media (max-width: 760px) { .operations-columns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 440px) { .operations-job-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

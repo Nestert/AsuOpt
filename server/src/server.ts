@@ -34,6 +34,7 @@ import { ServerReadiness } from './services/ServerReadiness';
 import { canonicalSchemaCheck } from './services/CanonicalSchema';
 import { backgroundQueue } from './services/BackgroundQueue';
 import { createHealthRouter } from './routes/healthRoutes';
+import { createOperationsRouter } from './routes/operationsRoutes';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 
 const app = express();
@@ -116,6 +117,7 @@ app.use('/api/v2/projects', projectV2Routes);
 app.use('/api/v2/signals', signalV2Routes);
 app.use('/api/v2/account', createAccountRouter(sequelize));
 app.use('/api/v2/admin/users', createAdminUsersRouter(sequelize));
+app.use('/api/v2/admin/operations', createOperationsRouter(sequelize, readiness));
 app.use('/api/v2/admin', createMaintenanceRouter());
 app.use('/api/signals', signalRoutes);
 app.use('/api/devices', deviceRoutes);

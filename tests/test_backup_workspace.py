@@ -3,6 +3,7 @@ import importlib.util
 import json
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -105,6 +106,44 @@ class WorkspaceBackupTests(unittest.TestCase):
         module.backup(self.workspace, self.snapshot)
         with self.assertRaises(FileExistsError):
             module.backup(self.workspace, self.snapshot)
+
+    def test_operations_report_tracks_verified_backup_and_restore_without_paths(self):
+        module.backup(self.workspace, self.snapshot)
+        restored = self.root / 'restored'
+        module.restore(self.snapshot, restored)
+        output = self.root / 'ops-status.json'
+        script = Path(__file__).resolve().parents[1] / 'scripts/report_backup_status.py'
+        command = [sys.executable, str(script), str(self.snapshot), '--output', str(output)]
+        subprocess.run([*command, '--restored', str(restored)], check=True, capture_output=True)
+        original = json.loads(output.read_text())
+        self.assertEqual(original['snapshot']['status'], 'verified')
+        self.assertEqual(original['restore']['status'], 'verified')
+        self.assertEqual(original['snapshot']['id'], original['restore']['snapshotId'])
+        self.assertNotIn(str(self.root), output.read_text())
+        subprocess.run(command, check=True, capture_output=True)
+        self.assertEqual(json.loads(output.read_text())['restore'], original['restore'])
+
+        target = restored / 'server/uploads/documents/5/чертёж.pdf'
+        target.write_bytes(b'restore changed')
+        failed = subprocess.run([*command, '--restored', str(restored)], capture_output=True)
+        self.assertNotEqual(failed.returncode, 0)
+        record = json.loads(output.read_text())
+        self.assertEqual(record['snapshot']['status'], 'verified')
+        self.assertEqual(record['restore']['status'], 'failed')
+
+    def test_operations_report_refuses_overwrite_and_captures_backup_failure(self):
+        module.backup(self.workspace, self.snapshot)
+        output = self.root / 'operator-file.txt'
+        output.write_text('operator content')
+        script = Path(__file__).resolve().parents[1] / 'scripts/report_backup_status.py'
+        argv = [sys.executable, str(script), str(self.snapshot), '--output', str(output)]
+        self.assertNotEqual(subprocess.run(argv, capture_output=True).returncode, 0)
+        self.assertEqual(output.read_text(), 'operator content')
+        output = self.root / 'ops-failed.json'
+        (self.snapshot / 'server/uploads/documents/5/чертёж.pdf').write_bytes(b'bad')
+        outcome = subprocess.run([*argv[:-1], str(output)], capture_output=True)
+        self.assertNotEqual(outcome.returncode, 0)
+        self.assertEqual(json.loads(output.read_text())['snapshot']['status'], 'failed')
 
 
 if __name__ == '__main__':

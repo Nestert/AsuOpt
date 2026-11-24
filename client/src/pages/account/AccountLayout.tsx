@@ -15,6 +15,7 @@ export default function AccountLayout() {
     <div className="account-area">
       {user?.role === 'admin' && <nav className="account-navigation" aria-label="Настройки аккаунта">
         <NavLink to="/account" end>Аккаунт</NavLink><NavLink to="/admin/users">Пользователи</NavLink>
+        <NavLink to="/admin/operations">Состояние сервиса</NavLink>
       </nav>}
       <Outlet />
     </div>

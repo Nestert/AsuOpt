@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Input, Modal, Space, Table, Tag, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Navigate, useBlocker, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useBlocker, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useProject } from '../../contexts/ProjectContext';
 import { Loading, QueryError } from '../../workspace/QueryState';
@@ -39,7 +39,7 @@ export default function AdminPage(){
   useEffect(()=>{if(projectMismatch&&!apply.isPending){previewAbort.current?.abort();setScope(undefined);setPreview(undefined);setConfirmation('');setFailure(undefined);}},[projectMismatch,apply.isPending]);
   const close=()=>{if(!apply.isPending){previewAbort.current?.abort();setScope(undefined);}};
   if(!allowed)return <Navigate to="../devices" replace/>;
-  return <div className="page admin-page"><div className="page-title"><Typography.Title level={3}>Обслуживание базы</Typography.Title><Typography.Text type="secondary">Администратор · {currentProject?.code} · {currentProject?.name}</Typography.Text></div>
+  return <div className="page admin-page"><div className="page-title"><Typography.Title level={3}>Обслуживание базы</Typography.Title><Space wrap><Typography.Text type="secondary">Администратор · {currentProject?.code} · {currentProject?.name}</Typography.Text><Link to="/admin/operations">Состояние сервиса</Link></Space></div>
     {receipt&&<Alert type="success" showIcon message={receipt}/>}
     {overview.isError?<QueryError error={overview.error} retry={overview.refetch}/>:overview.isPending?<Loading/>:<>
       <Card title="Состояние" extra={<Button loading={overview.isFetching} onClick={()=>{void overview.refetch();}}>Обновить состояние</Button>}><div className="admin-status"><Tag color={overview.data.integrity.length===1&&overview.data.integrity[0]==='ok'?'green':'red'}>SQLite: {overview.data.integrity.join(', ')}</Tag><Tag color={overview.data.foreignKeyViolations?'red':'green'}>Ошибки связей: {overview.data.foreignKeyViolations}</Tag><Tag>В очереди: {overview.data.queuedJobs}</Tag><Tag>Выполняется: {overview.data.runningJobs}</Tag><Tag>Ошибки заданий: {overview.data.failedJobs}</Tag><Tag>Очистка файлов: {overview.data.pendingFileDeletions}</Tag></div>{overview.data.pendingFileDeletions>0&&<Button loading={recover.isPending} onClick={()=>recover.mutate()}>Повторить очистку файлов</Button>}</Card>
