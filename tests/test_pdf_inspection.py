@@ -98,6 +98,38 @@ class PdfInspectionTests(unittest.TestCase):
         self.assertIsNone(next_result['nextPage'])
         self.assertEqual(next_result['hits'], [])
 
+    def test_assistant_retains_labelled_values_and_their_pages_even_with_a_partial_scan(self):
+        with fitz.open() as pdf:
+            page = pdf.new_page()
+            page.insert_font(fontname='fixture', fontbuffer=CYRILLIC_FONT)
+            page.insert_text((40, 50), 'Производитель: Завод № 02\nАртикул: 00017 АБ-01', fontname='fixture')
+            page.insert_text((40, 120), 'Серийный номер: 00318\nКод заказа:\n99012', fontname='fixture')
+            page = pdf.new_page()
+            page.insert_text((40, 50), 'Order code: 00019-B\nExtended order code: 9044C')
+            pdf.new_page().draw_rect(fitz.Rect(20, 25, 300, 200))
+            pdf.save(self.base)
+        result = self.worker('assistant', [self.base], first=1, limit=3)
+        self.assertEqual(result['status'], 'partial')
+        self.assertEqual(result['unreadablePages'], [3])
+        self.assertEqual(result['candidates'], [
+            {'field': 'manufacturer', 'value': 'Завод № 02', 'page': 1, 'evidence': 'Производитель: Завод № 02'},
+            {'field': 'article', 'value': '00017 АБ-01', 'page': 1, 'evidence': 'Артикул: 00017 АБ-01'},
+            {'field': 'article', 'value': '00019-B', 'page': 2, 'evidence': 'Order code: 00019-B'},
+        ])
+        self.assertEqual(self.worker('assistant', [self.base], first=2, limit=1)['nextPage'], 3)
+        self.assertEqual(self.worker('assistant', [self.base], first=4, limit=1), {'status': 'page_missing'})
+
+    def test_assistant_marks_truncated_instead_of_hiding_extra_candidates(self):
+        with fitz.open() as pdf:
+            page = pdf.new_page()
+            for index in range(52):
+                page.insert_text((40, 30 + index * 12), f'Part number: {index:05}')
+            pdf.save(self.base)
+        result = self.worker('assistant', [self.base], first=1, limit=1)
+        self.assertEqual(result['status'], 'partial')
+        self.assertTrue(result['truncated'])
+        self.assertEqual(len(result['candidates']), 50)
+
     def test_raster_only_graphic_edit_and_unavailable_pdf(self):
         self.engineering_pair()
         for source in [self.base, self.target]:

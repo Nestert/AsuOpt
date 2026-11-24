@@ -3,6 +3,15 @@ import { ApiError } from '../errors/ApiError';
 import { deviceDocumentSchema, DeviceDocumentInput, DeviceDocumentLink, DocumentDeviceLink } from '../contracts/deviceDocuments';
 import type { Page } from '../contracts/devices';
 
+const linkRows = `SELECT l.id,l.project_id AS projectId,l.device_id AS deviceId,l.document_id AS documentId,
+  l.version_id AS versionId,l.role,l.page,l.created_at AS createdAt,l.updated_at AS updatedAt,d.name AS documentName,
+  v.id AS resolvedVersionId,v.version_number AS resolvedVersionNumber,v.filename,v.mime_type AS mimeType
+  FROM device_document_links l
+  JOIN documents d ON d.id=l.document_id AND d.project_id=l.project_id
+  LEFT JOIN document_versions v ON v.document_id=l.document_id AND v.id=COALESCE(l.version_id,
+    (SELECT id FROM document_versions WHERE document_id=l.document_id ORDER BY version_number DESC,id DESC LIMIT 1))
+  WHERE l.project_id=:projectId AND l.device_id=:deviceId`;
+
 export class DeviceDocuments {
   constructor(private readonly database: Sequelize) {}
   private select<T extends object>(sql: string, replacements: Record<string, unknown>, transaction: Transaction) { return this.database.query<T>(sql, { replacements, transaction, type: QueryTypes.SELECT }); }
@@ -19,8 +28,16 @@ export class DeviceDocuments {
     return this.database.transaction(async transaction => {
       await this.device(projectId, deviceId, transaction);
       const filters = { projectId, deviceId, limit, offset }, [{ total }] = await this.select<{ total: number }>('SELECT COUNT(*) AS total FROM device_document_links WHERE project_id=:projectId AND device_id=:deviceId', filters, transaction);
-      const items = await this.select<DeviceDocumentLink>(`SELECT l.id,l.project_id AS projectId,l.device_id AS deviceId,l.document_id AS documentId,l.version_id AS versionId,l.role,l.page,l.created_at AS createdAt,l.updated_at AS updatedAt,d.name AS documentName,v.id AS resolvedVersionId,v.version_number AS resolvedVersionNumber,v.filename,v.mime_type AS mimeType FROM device_document_links l JOIN documents d ON d.id=l.document_id AND d.project_id=l.project_id LEFT JOIN document_versions v ON v.id=COALESCE(l.version_id,(SELECT id FROM document_versions WHERE document_id=l.document_id ORDER BY version_number DESC,id DESC LIMIT 1)) WHERE l.project_id=:projectId AND l.device_id=:deviceId ORDER BY l.id DESC LIMIT :limit OFFSET :offset`, filters, transaction);
+      const items = await this.select<DeviceDocumentLink>(linkRows + ' ORDER BY l.id DESC LIMIT :limit OFFSET :offset', filters, transaction);
       return { items, total, limit, offset };
+    });
+  }
+  async get(projectId: number, deviceId: number, linkId: number) {
+    return this.database.transaction(async transaction => {
+      await this.device(projectId, deviceId, transaction);
+      const [link] = await this.select<DeviceDocumentLink>(linkRows + ' AND l.id=:linkId', { projectId, deviceId, linkId }, transaction);
+      if (!link) throw new ApiError(404, 'DOCUMENT_LINK_NOT_FOUND', 'Связь не найдена у выбранного устройства');
+      return link;
     });
   }
   async add(projectId: number, deviceId: number, raw: DeviceDocumentInput, actorId: number) {

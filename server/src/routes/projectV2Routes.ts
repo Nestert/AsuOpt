@@ -86,7 +86,7 @@ export function createProjectV2Router(database: Sequelize = sequelize, storageRo
   router.use(createDeviceTemplateRouter(database));
   router.use(createSignalRuleRouter(database));
   router.use(createDeviceAuditRouter(database));
-  router.use(createDeviceDocumentRouter(database));
+  router.use(createDeviceDocumentRouter(database, storageRoot));
   router.use(createExportV2Router(database));
   router.use(createImportV2Router(database));
   router.use(createDocumentV2Router(database, storageRoot));

@@ -10,6 +10,7 @@ import DeviceSignals from './DeviceSignals';
 import TemplateBinding from '../typical/TemplateBinding';
 import DeviceHistory from './DeviceHistory';
 import DeviceDocuments from './DeviceDocuments';
+import type { StageDocumentFields } from './DocumentFieldAssistant';
 import ParentDeviceSelect, { ParentDeviceLabel } from './ParentDeviceSelect';
 const numericFields = new Set(['parentDeviceReferenceId', 'controlPoints', 'fittingsCount']);
 const multilineFields = new Set(['description', 'note', 'environmentCharacteristics', 'signalPurpose', 'completeness', 'deviceDescription', 'operation']);
@@ -66,6 +67,19 @@ export default function DeviceCard({ projectId, deviceId, readonly, onClose, onC
     }
     setError(undefined); mutation.mutate(validated.data);
   };
+  const stageDocumentFields: StageDocumentFields = (values, updatedAt) => {
+    if (!detail || detail.device.dataCategory !== 'kip' || readonly || editing || dirty.current ||
+      mutation.isPending || detail.device.updatedAt !== updatedAt) {
+      void query.refetch();
+      return false;
+    }
+    resetForm(detail);
+    for (const [field, value] of Object.entries(values)) form.setFieldValue(['kip', field], value);
+    setEditing(true);
+    setDirty(true);
+    setActiveTab('parameters');
+    return true;
+  };
   const fields = (section: 'device' | 'kip' | 'zra', labels: Record<string, string>) => <div className="card-fields">{Object.entries(labels).map(([key, label]) => <Form.Item key={key} name={[section, key]} label={label} rules={section === 'device' && ['posDesignation', 'deviceType', 'dataCategory'].includes(key) ? [{ required: true, message: 'Обязательное поле' }] : undefined}>
     {key === 'parentDeviceReferenceId' ? <ParentDeviceSelect projectId={projectId} deviceId={deviceId} disabled={readonly || mutation.isPending} /> : key === 'dataCategory' ? <Select aria-label={label} options={[{ value: 'kip', label: 'КИП' }, { value: 'zra', label: 'ЗРА' }, { value: 'unknown', label: 'Не определена' }]} /> : numericFields.has(key) ? <InputNumber aria-label={label} min={key === 'parentDeviceReferenceId' ? 1 : 0} max={key === 'parentDeviceReferenceId' ? Number.MAX_SAFE_INTEGER : 1000000} precision={0} className="full-width" /> : multilineFields.has(key) ? <Input.TextArea aria-label={label} autoSize={{ minRows: 2, maxRows: 6 }} /> : <Input aria-label={label} allowClear maxLength={255} />}
   </Form.Item>)}</div>;
@@ -81,7 +95,9 @@ export default function DeviceCard({ projectId, deviceId, readonly, onClose, onC
     {!isNew && <TemplateBinding projectId={projectId} deviceId={deviceId as number} />}
     {error && <Alert type="error" showIcon message={error} />}
     <Form component={false} form={form} layout="vertical" disabled={readonly || mutation.isPending} onValuesChange={() => setDirty(true)} onFinish={submit} preserve>
-      <ConfigProvider theme={{ components: { Tabs: { titleFontSize: 12, horizontalItemGutter: 6 } } }}><Tabs activeKey={activeTab} onChange={setActiveTab} onTabClick={setActiveTab} destroyInactiveTabPane={false} items={[{ key: 'general', label: 'Общее', forceRender: true, children: editing ? fields('device', deviceLabels) : view(deviceLabels, detail?.device) }, { key: 'parameters', label: <span aria-label={category === 'kip' ? 'Параметры КИП' : category === 'zra' ? 'Параметры ЗРА' : 'Параметры'} title={category === 'kip' ? 'Параметры КИП' : category === 'zra' ? 'Параметры ЗРА' : 'Параметры'}>{category === 'kip' ? 'КИП' : category === 'zra' ? 'ЗРА' : 'Параметры'}</span>, forceRender: true, children: category === 'unknown' ? <Typography.Text type="secondary">Для специальных параметров выберите категорию КИП или ЗРА.</Typography.Text> : editing ? fields(category, category === 'kip' ? kipLabels : zraLabels) : view(category === 'kip' ? kipLabels : zraLabels, category === 'kip' ? detail?.kip : detail?.zra) }, ...(!isNew ? [{ key: 'signals', label: `Сигналы · ${detail?.signals.length ?? 0}`, children: detail && (editing ? <Alert type="info" message="Сохраните или отмените изменения перед редактированием назначений." /> : <DeviceSignals projectId={projectId} detail={detail} readonly={readonly} changed={changed} onDirtyChange={setDirty} />) }, { key: 'documents', label: 'Документы', children: <DeviceDocuments projectId={projectId} deviceId={deviceId as number} readonly={readonly} onDirtyChange={setDirty} /> }, { key: 'history', label: 'История', children: <DeviceHistory projectId={projectId} deviceId={deviceId as number} readonly={readonly} /> }] : [])]} /></ConfigProvider>
+      <ConfigProvider theme={{ components: { Tabs: { titleFontSize: 12, horizontalItemGutter: 6 } } }}><Tabs activeKey={activeTab} onChange={setActiveTab} onTabClick={setActiveTab} destroyInactiveTabPane={false} items={[{ key: 'general', label: 'Общее', forceRender: true, children: editing ? fields('device', deviceLabels) : view(deviceLabels, detail?.device) }, { key: 'parameters', label: <span aria-label={category === 'kip' ? 'Параметры КИП' : category === 'zra' ? 'Параметры ЗРА' : 'Параметры'} title={category === 'kip' ? 'Параметры КИП' : category === 'zra' ? 'Параметры ЗРА' : 'Параметры'}>{category === 'kip' ? 'КИП' : category === 'zra' ? 'ЗРА' : 'Параметры'}</span>, forceRender: true, children: category === 'unknown' ? <Typography.Text type="secondary">Для специальных параметров выберите категорию КИП или ЗРА.</Typography.Text> : editing ? fields(category, category === 'kip' ? kipLabels : zraLabels) : view(category === 'kip' ? kipLabels : zraLabels, category === 'kip' ? detail?.kip : detail?.zra) }, ...(!isNew ? [{ key: 'signals', label: `Сигналы · ${detail?.signals.length ?? 0}`, children: detail && (editing ? <Alert type="info" message="Сохраните или отмените изменения перед редактированием назначений." /> : <DeviceSignals projectId={projectId} detail={detail} readonly={readonly} changed={changed} onDirtyChange={setDirty} />) }, { key: 'documents', label: 'Документы', children: <DeviceDocuments projectId={projectId} deviceId={deviceId as number}
+    readonly={readonly} isKip={detail?.device.dataCategory === 'kip'}
+    onStage={readonly || editing || hasChanges ? undefined : stageDocumentFields} onDirtyChange={setDirty} /> }, { key: 'history', label: 'История', children: <DeviceHistory projectId={projectId} deviceId={deviceId as number} readonly={readonly} /> }] : [])]} /></ConfigProvider>
       {editing && <div className="card-actions"><Button type="primary" aria-label="Сохранить" icon={<SaveOutlined aria-hidden />} onClick={() => form.submit()} loading={mutation.isPending} disabled={readonly || (!isNew && !hasChanges)}>Сохранить</Button><Button disabled={mutation.isPending} onClick={() => { resetForm(detail); setDirty(false); setError(undefined); if (isNew) onClose(); else setEditing(false); }}>Отмена</Button></div>}
     </Form>
     {!isNew && !editing && !readonly && <div className="card-delete"><Popconfirm title="Удалить устройство?" description={`Параметры, назначения и связи с документами (${detail?.documentLinkCount ?? 0}) этой позиции будут удалены. Документы останутся в проекте.`} onConfirm={async () => { try { await workspaceApi.remove(projectId, deviceId, detail?.device.updatedAt ?? null); await changed(); onClose(); } catch (failure) { void message.error(workspaceError(failure).message); } }}><Button type="text" danger size="small">Удалить устройство</Button></Popconfirm></div>}

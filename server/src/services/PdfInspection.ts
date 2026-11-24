@@ -8,13 +8,14 @@ import {
   type PdfGraphicsLayer, type PdfGraphicsQuery, type PdfTextSearchQuery,
 } from '../contracts/pdfInspection';
 import { ApiError } from '../errors/ApiError';
+import { documentFieldInspectionSchema } from '../contracts/documentFieldAssistant';
 
 const outputLimit = 15 * 1024 * 1024;
 const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 let running = 0;
 
 async function inspect<T>(
-  mode: 'search' | 'graphics' | 'image' | 'preview', files: string[], input: object, schema: ZodType<T>, signal: globalThis.AbortSignal,
+  mode: 'search' | 'assistant' | 'graphics' | 'image' | 'preview', files: string[], input: object, schema: ZodType<T>, signal: globalThis.AbortSignal,
 ): Promise<T> {
   if (running >= 2) throw new ApiError(429, 'PDF_INSPECTION_BUSY', 'Обработка PDF занята. Повторите через несколько секунд');
   running += 1;
@@ -44,6 +45,10 @@ async function inspect<T>(
 
 export function searchPdf(file: string, options: PdfTextSearchQuery, signal: globalThis.AbortSignal) {
   return inspect('search', [file], options, pdfTextSearchResultSchema, signal);
+}
+
+export function inspectDocumentFields(file: string, first: number, limit: number, signal: globalThis.AbortSignal) {
+  return inspect('assistant', [file], { first, limit }, documentFieldInspectionSchema, signal);
 }
 
 export function comparePdfGraphics(base: string, target: string, options: PdfGraphicsQuery, signal: globalThis.AbortSignal) {

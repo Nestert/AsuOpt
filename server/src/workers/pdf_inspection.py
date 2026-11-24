@@ -4,6 +4,7 @@ import base64
 from contextlib import ExitStack
 import json
 import math
+import re
 import sys
 import unicodedata
 
@@ -15,6 +16,14 @@ MAX_SCALE = 2
 CHANNEL_THRESHOLD = 24
 REGION_TILE = 24
 REGION_LIMIT = 40
+ASSISTANT_LIMIT = 50
+ASSISTANT_LABELS = {
+    'производитель': 'manufacturer', 'изготовитель': 'manufacturer', 'manufacturer': 'manufacturer',
+    'артикул': 'article', 'код заказа': 'article', 'order code': 'article', 'order number': 'article',
+    'part number': 'article', 'article number': 'article',
+}
+ARTICLE_CODE = re.compile(r'[\w()+./\-–]+(?: [\w()+./\-–]+){0,3}')
+UNKNOWN_VALUE = re.compile(r'[—–\-_.]+|n/?a|не указан[оа]?|не задан[оа]?|нет', re.IGNORECASE)
 REMOVED = bytes((204, 46, 66))
 ADDED = bytes((0, 120, 88))
 MODIFIED = bytes((112, 67, 172))
@@ -72,6 +81,46 @@ def search(document, first, limit, q):
     return {'status': 'partial' if unreadable else 'available', 'pageCount': len(document),
             'firstPage': first, 'nextPage': last + 1 if last < len(document) else None,
             'hits': hits, 'unreadablePages': unreadable}
+
+
+def assistant(document, first, limit):
+    if first > len(document):
+        return {'status': 'page_missing'}
+    last = min(len(document), first + limit - 1)
+    candidates, unreadable, seen = [], [], set()
+    truncated = False
+    for number in range(first, last + 1):
+        try:
+            page = document[number - 1]
+            text = page.get_text('text')
+            if page.get_image_info() or (not text.strip() and page.get_drawings()):
+                unreadable.append(number)
+        except (RuntimeError, ValueError):
+            unreadable.append(number)
+            continue
+        for raw in text.splitlines():
+            line = normalized_text(raw)
+            label, separator, value = line.partition(':')
+            field = ASSISTANT_LABELS.get(label.rstrip().casefold())
+            value = value.strip()
+            if not separator or not field or not 1 <= len(value) <= 255 or len(line) > 300:
+                continue
+            if UNKNOWN_VALUE.fullmatch(value) or re.search(r'[:\ufffd]', value):
+                continue
+            if field == 'article' and not ARTICLE_CODE.fullmatch(value):
+                continue
+            evidence_key = field, value, number
+            if evidence_key in seen:
+                continue
+            if len(candidates) == ASSISTANT_LIMIT:
+                truncated = True
+                break
+            seen.add(evidence_key)
+            candidates.append({'field': field, 'value': value, 'page': number, 'evidence': line})
+    return {'status': 'partial' if unreadable or truncated else 'available',
+            'pageCount': len(document), 'firstPage': first,
+            'nextPage': last + 1 if last < len(document) else None,
+            'candidates': candidates, 'unreadablePages': unreadable, 'truncated': truncated}
 
 
 def point_size(page):
@@ -231,7 +280,8 @@ def main():
     try:
         with ExitStack() as stack:
             documents = [open_pdf(stack, filename) for filename in paths]
-            result = {'search': search, 'graphics': graphics, 'image': image, 'preview': preview}[mode](*documents, **options)
+            result = {'search': search, 'assistant': assistant, 'graphics': graphics,
+                      'image': image, 'preview': preview}[mode](*documents, **options)
     except UnavailablePdf as error:
         result = {'status': 'unavailable', 'reason': str(error)}
     with open(output, 'w', encoding='utf-8') as target:

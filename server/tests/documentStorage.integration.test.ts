@@ -54,6 +54,31 @@ describe('document files, versions and project boundaries (file SQLite)',()=>{
     await request(app).get(`/api/v2/projects/1/documents/${created.document.id}/versions/${created.version.id}/text-search?q=24`)
       .set('Authorization','Bearer user').expect(409);
   });
+  it('inspects only the resolved PDF and page of a scoped device link without writing device history', async () => {
+    const headers = { Authorization: 'Bearer user' };
+    const root = '/api/v2/projects/1/devices';
+    const [device] = await select<{ id: number; updatedAt: string }>(
+      'SELECT id,updatedAt FROM device_references WHERE id=101',
+    );
+    const linked = await request(app).post(`${root}/${device.id}/documents`).set(headers).send({
+      documentId: 5, versionId: 7, role: 'passport', page: 1,
+    }).expect(201);
+    const endpoint = `${root}/${device.id}/documents/${linked.body.id}/field-assistant`;
+    const before = await select('SELECT * FROM device_audit_events');
+    const reply = await request(app).get(endpoint).set(headers).query({ versionId: 7 })
+      .expect('Cache-Control', 'private, no-store').expect(200);
+    expect(reply.body).toMatchObject({
+      source: { documentId: 5, versionId: 7, lockedPage: 1 }, deviceUpdatedAt: device.updatedAt,
+      inspection: { status: 'unavailable', reason: 'invalid_pdf' },
+    });
+    await request(app).get(endpoint).set(headers).query({ versionId: 7, first: 2 }).expect(409);
+    await request(app).get(endpoint).set(headers).query({ versionId: 9 }).expect(409);
+    await request(app).get(endpoint.replace('/projects/1/', '/projects/2/')).set(headers).query({ versionId: 7 }).expect(404);
+    await request(app).get(endpoint).query({ versionId: 7 }).expect(401);
+    await database.query("UPDATE projects SET status='archived' WHERE id=1");
+    await request(app).get(endpoint).set(headers).query({ versionId: 7 }).expect(200);
+    expect(await select('SELECT * FROM device_audit_events')).toEqual(before);
+  });
   it('keeps Cyrillic names and leading zeros, reads scoped pages, and retries an upload without another version',async()=>{
     const input=create(),result=await service.create(1,input,file(),1);
     expect(result).toMatchObject({document:{name:'0001 Чертёж',versionCount:1},version:{filename:'0001 Чертёж.pdf',versionNumber:1,fileSize:file().buffer.length}});
