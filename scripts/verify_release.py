@@ -6,6 +6,9 @@ import re
 from pathlib import Path
 from build_release import sha256
 
+FONT = 'server/dist/assets/fonts/DejaVuSans.ttf'
+FONT_LICENSE = 'server/dist/assets/fonts/DejaVu-LICENSE.txt'
+
 
 def verify(release):
     if (release / 'INCOMPLETE').exists():
@@ -22,9 +25,12 @@ def verify(release):
             raise ValueError(f'Checksum mismatch: {relative}')
     for relative in ['client/index.html', 'server/dist/server.js', 'server/dist/scripts/migrateVersioned.js',
                      'server/dist/routes/healthRoutes.js', 'server/dist/workers/extract_pdf_text.py', 'server/dist/workers/pdf_inspection.py',
-                     'server/dist/assets/fonts/DejaVuSans.ttf', 'server/dist/assets/openapi.json', 'server/package-lock.json', 'server/requirements.txt']:
+                     FONT, FONT_LICENSE, 'server/dist/assets/openapi.json', 'server/package-lock.json', 'server/requirements.txt']:
         if relative not in manifest['files']:
             raise ValueError(f'Required asset missing: {relative}')
+    with (release / FONT).open('rb') as font:
+        if font.read(4) != b'\x00\x01\x00\x00':
+            raise ValueError('Invalid packaged TrueType font')
     if any(relative.startswith('server/dist/assets/') and relative.endswith('.html') for relative in manifest['files']):
         raise ValueError('Unexpected client HTML in server assets')
     package = json.loads((release / 'server/package.json').read_text())

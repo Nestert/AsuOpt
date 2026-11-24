@@ -15,6 +15,8 @@ python3 scripts/verify_release.py /absolute/releases/candidate
 
 `server/dist` содержит JavaScript, Python worker и шрифт кириллицы. `client` содержит статическую сборку Vite. Документация, README и, при наличии в checkout, `AGENTS.md` входят в пакет, чтобы ссылки на правила оставались доступны. `release-manifest.json` фиксирует SHA-256 и размер каждого включённого файла. Существующий каталог не перезаписывается; изменение сборки при копировании останавливает упаковку. База, uploads, node_modules и `.env` не включаются. Рабочие данные хранятся отдельно от каталога выпуска и сохраняются при его замене.
 
+Для PDF включены DejaVu Sans 2.37 и лицензия из официального архива. Проверка пакета сверяет заголовок TrueType и наличие лицензии. [Выпуск DejaVu Fonts 2.37](https://dejavu-fonts.github.io/Download.html)
+
 ## Зависимости и данные
 
 Требуются Node.js **24**, Python **3.11+** с зависимостями из `server/requirements.txt` и установленный Chromium с системными библиотеками. SQLite, ExcelJS/DOCX и Puppeteer устанавливаются из серверного lock-файла:

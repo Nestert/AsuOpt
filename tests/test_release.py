@@ -17,13 +17,15 @@ class ReleaseTests(unittest.TestCase):
         self.workspace = self.root / 'workspace'
         assets = ['server/dist/server.js', 'server/dist/scripts/migrateVersioned.js',
                   'server/dist/routes/healthRoutes.js', 'server/dist/workers/extract_pdf_text.py', 'server/dist/workers/pdf_inspection.py',
-                  'server/dist/assets/fonts/DejaVuSans.ttf', 'server/dist/assets/openapi.json', 'client/dist/index.html',
+                  'server/dist/assets/fonts/DejaVuSans.ttf', 'server/dist/assets/fonts/DejaVu-LICENSE.txt',
+                  'server/dist/assets/openapi.json', 'client/dist/index.html',
                   'server/package-lock.json', 'server/requirements.txt', 'scripts/helper.py',
                   'docs/deployment.md', '.nvmrc', 'README.md']
         for name in assets:
             file = self.workspace / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text('test asset')
+        (self.workspace / 'server/dist/assets/fonts/DejaVuSans.ttf').write_bytes(b'\x00\x01\x00\x00test asset')
         (self.workspace / 'server/package.json').write_text(json.dumps({'engines': {'node': '24.x'}, 'scripts': {'start': 'node dist/server.js'}}))
         (self.workspace / 'server/dist/assets/openapi.json').write_text(json.dumps({'openapi':'3.0.0','paths':{'/api/health/live':{},'/api/health/ready':{}}}))
         self.node = patch('build_release.subprocess.run', return_value=subprocess.CompletedProcess([], 0, 'v24.21.0\n'))
@@ -55,6 +57,13 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Build asset missing'):
             build(self.workspace, self.root / 'new')
         self.assertFalse((self.root / 'new').exists())
+
+    def test_a_checksum_cannot_certify_html_disguised_as_a_font(self):
+        (self.workspace / 'server/dist/assets/fonts/DejaVuSans.ttf').write_text('<!doctype html>')
+        release = self.root / 'release'
+        build(self.workspace, release)
+        with self.assertRaisesRegex(ValueError, 'Invalid packaged TrueType font'):
+            verify(release)
 
     def test_runtime_data_and_symlinks_cannot_enter_build(self):
         dangerous = self.workspace / 'server/dist/database.sqlite'
