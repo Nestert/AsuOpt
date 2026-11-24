@@ -58,6 +58,11 @@ export interface EngineeringParameterState {
   record: EngineeringParameterRevision | null;
 }
 
+export type SignalRangeReference = {
+  id: string; deviceId: number; label: string; ioType: 'AI' | 'AO' | 'DI' | 'DO';
+  range: { id: string; state: EngineeringParameterState['state']; value: EngineeringRangeValue } | null;
+};
+
 const qualifiedDn = /^(?:DN|ДУ)\s*([0-9]+)$/iu;
 const qualifiedPn = /^PN\s*([0-9]+)$/i;
 function previewNominal(original: string | null, pattern: RegExp): NominalPreview {

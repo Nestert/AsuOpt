@@ -13,6 +13,8 @@ import { QueryTypes, Sequelize } from 'sequelize';
 import { runVersionedMigrations } from '../src/migrations/runner';
 import { projectFixture } from './fixtures/projects';
 import { ProjectEngineeringParameters } from '../src/services/ProjectEngineeringParameters';
+import { ProjectControlLoops } from '../src/services/ProjectControlLoops';
+import { SignalInstances } from '../src/services/SignalInstances';
 import { ProjectCopyService } from '../src/services/ProjectCopyService';
 import { fileHash } from '../src/storage/files';
 
@@ -90,6 +92,35 @@ describe('complete project copy and recoverable files (file SQLite)', () => {
     expect(await service.copy(1,target,1,true)).toMatchObject({devices:1,documents:1,versions:2});
     await database.query("UPDATE projects SET status='archived' WHERE id=1");
     expect(await service.copy(1,{...target,code:'ARCHIVE_COPY'},1)).toMatchObject({devices:1,documents:1,versions:2});
+  });
+  it('remaps control loop references and requirements to the copy without reusing reviews', async () => {
+    const instances = new SignalInstances(database);
+    const input = { deviceId: 101, signalId: 11, count: 1, nature: 'physical' as const };
+    const preview = await instances.preview(1, input);
+    const { instanceIds: [signalId] } = await instances.detail(1, { ...input, previewToken: preview.previewToken, requestKey: randomUUID() }, 1);
+    const loops = new ProjectControlLoops(database);
+    const first = await loops.create(1, 1, { code: '101А', requestKey: randomUUID(), content: {
+      name: 'Контур в копии', deviceIds: [101], signalIds: [signalId], source: { title: 'Источник', revision: '001', documentVersionId: 7 },
+      rules: [{ id: randomUUID(), kind: 'setpoint', name: 'Давление', mode: null, delayMs: 0, reset: null,
+        condition: { kind: 'threshold', operator: 'eq', value: 1, unit: 'bar', signalId }, action: null }],
+    } });
+    const saved = await loops.save(1, 1, first.loopId, {
+      requestKey: randomUUID(), expectedVersion: 1, content: { ...first.content, name: 'Уточнённый контур' },
+    });
+    const result = await service.copy(1, target, 2);
+    const { items, total } = await loops.list(result.projectId, 2, { q: '', limit: 25, offset: 0 });
+    expect(total).toBe(1);
+    const copy = await loops.get(result.projectId, 2, items[0].id);
+    expect(copy).toMatchObject({ review: null, revision: { code: '101А', version: 1, content: { name: saved.content.name } } });
+    expect(copy.revision.loopId).not.toBe(first.loopId);
+    expect(copy.revision.content.deviceIds[0]).not.toBe(101);
+    expect(copy.revision.content.signalIds[0]).not.toBe(signalId);
+    expect(copy.revision.content.rules[0].condition.signalId).toBe(copy.revision.content.signalIds[0]);
+    expect(copy.revision.content.rules[0].id).not.toBe(first.content.rules[0].id);
+    expect(copy.revision.content.source.documentVersionId).not.toBe(7);
+    expect(copy.revision.references.source).toMatchObject({ number: 1, label: 'Чертёж' });
+    expect((await loops.get(1, 1, first.loopId)).revision).toEqual(saved);
+    expect(await select('PRAGMA foreign_key_check')).toEqual([]);
   });
   it('rolls back rows and removes newly copied files when the second document-version insert fails', async () => {
     await database.query("CREATE TRIGGER reject_copy_second BEFORE INSERT ON document_versions WHEN NEW.document_id<>5 AND NEW.version_number=2 BEGIN SELECT RAISE(ABORT,'copy failure'); END");

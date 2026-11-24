@@ -1,0 +1,35 @@
+.control-loops-page { min-width: 0; max-width: 1200px; gap: 14px; overflow-wrap: anywhere; }
+.loop-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.loop-title .ant-typography { margin: 0; }
+.loop-edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 0 12px; }
+.loop-edit-grid > *, .loop-edit-grid .ant-select { min-width: 0; }
+.loop-edit-grid .ant-input-number { width: 100%; }
+.loop-rule-editor { margin-bottom: 14px; padding: 12px 14px 0; border: 1px solid #dce4f0; border-radius: 7px; }
+.loop-form-actions { margin-top: 12px; }
+.loop-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px 18px; margin: 0; }
+.loop-facts dt, .loop-matrix-body dt { color: #4e6180; margin-bottom: 3px; }
+.loop-facts dd, .loop-matrix-body dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.loop-facts dd > span { display: inline-block; margin-inline-end: 10px; }
+.loop-matrix-row { padding: 10px 0; border-bottom: 1px solid #e6eaf0; }
+.loop-matrix-row:last-child { padding-bottom: 2px; border-bottom: 0; }
+.loop-matrix-title { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
+.loop-matrix-body { display: grid; grid-template-columns: minmax(125px, 1fr) minmax(135px, 1.35fr) minmax(100px, .6fr) minmax(100px, 1fr); gap: 9px 14px; margin: 0; font-variant-numeric: tabular-nums; }
+.loop-measure { font-weight: 600; }
+.loop-list { list-style: none; margin: 0; padding: 0; }
+.loop-list li { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(140px, 2fr) auto; align-items: baseline; gap: 7px 12px; padding: 9px 0; border-bottom: 1px solid #e6eaf0; }
+.loop-list li:last-child { border-bottom: 0; }
+.loop-list li > * { min-width: 0; }
+.loop-issues { margin: 5px 0 0; padding-inline-start: 20px; }
+.loop-search { width: min(100%, 460px); margin-block-end: 12px; }
+.loop-history { list-style: none; padding: 0; margin: 7px 0 0; }
+.loop-history li { padding: 4px 0; }
+@media (max-width: 850px) {
+  .loop-matrix-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 639px) {
+  .control-loops-page { padding: 13px; }
+  .loop-rule-editor { padding-inline: 9px; }
+  .loop-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .loop-list li > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  .loop-matrix-body { grid-template-columns: minmax(0, 1fr); }
+}

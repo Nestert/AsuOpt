@@ -13,6 +13,7 @@ import { quoteIdentifier } from '../migrations/sqliteTable';
 import { ensureOperationParent, fileHash, operationDirectory, storedFile } from '../storage/files';
 import { DeviceAudit } from './DeviceAudit';
 import { ProjectEngineeringParameters } from './ProjectEngineeringParameters';
+import { ProjectControlLoops } from './ProjectControlLoops';
 import { ProjectAccess } from './ProjectAccess';
 import { ensureProjectCodeAvailable } from './projectCodes';
 
@@ -139,6 +140,10 @@ export class ProjectCopyService {
             versionIds.set(version.id,await this.insert('document_versions', this.clone(version, { document_id: newId, storage_path: `uploads/${relativeFile}`, file_size: stats.size }), transaction));
             versionsCopied++;
           }
+        }
+        if (names.has('control_loops')) {
+          await new ProjectControlLoops(this.database).copyLatest(sourceProjectId, targetId,
+            { devices: deviceIds, signals: instanceIds, documentVersions: versionIds }, userId, timestamp, transaction);
         }
         if (names.has('device_document_links')) {
           const links=await this.select<Row>('SELECT * FROM device_document_links WHERE project_id=:projectId ORDER BY id',{projectId:sourceProjectId},transaction);

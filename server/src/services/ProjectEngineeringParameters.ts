@@ -4,6 +4,7 @@ import { normalizedEngineeringRange, previewEngineeringRange, type EngineeringRa
 import {
   compareEngineeringParameters, previewValveNominals, type ConfirmEngineeringParameter, type EngineeringParameterPreview,
   type EngineeringParameterRevision, type EngineeringParameterState, type EngineeringParameterValue, type EngineeringSubject,
+  type SignalRangeReference,
 } from '../contracts/engineeringParameters';
 import { ApiError } from '../errors/ApiError';
 import { ProjectAccess } from './ProjectAccess';
@@ -22,6 +23,14 @@ const subjectBindings = (projectId: number, subject: EngineeringSubject) => ({
 });
 const subjectFilter = 'project_id=:projectId AND subject_kind=:kind AND subject_key=:key';
 const noSubject = () => new ApiError(404, 'RANGE_SUBJECT_NOT_FOUND', 'Данные объекта не найдены в проекте');
+const signalRangeFields = `COALESCE(NULLIF(i.name,''),r.posDesignation || ' · ' || s.name) AS label,
+  i.range_text AS rangeText,i.measure_unit AS unitText,i.range_min AS numericMin,i.range_max AS numericMax`;
+const signalRangeTables = `FROM signal_instances i
+  JOIN device_references r ON r.id=i.device_id AND r.project_id=i.project_id JOIN signals s ON s.id=i.signal_id`;
+
+function confirmationState(row: Pick<RevisionRow, 'source_token' | 'method'> | undefined, sourceToken: string) {
+  return !row ? 'not_confirmed' : row.source_token !== sourceToken ? 'stale' : row.method === 'copied' ? 'needs_review' : 'confirmed';
+}
 
 function candidateValue(preview: EngineeringParameterPreview): EngineeringParameterValue | undefined {
   if (preview.kind === 'range') return preview.status === 'candidate' ? { kind: 'range', ...preview.value } : undefined;
@@ -67,10 +76,7 @@ export class ProjectEngineeringParameters {
     const sql = subject.kind === 'kip'
       ? `SELECT r.posDesignation AS label,k.scale AS rangeText,k.measureUnit AS unitText FROM kips k
           JOIN device_references r ON r.id=k.deviceReferenceId WHERE r.project_id=:projectId AND r.id=:id AND r.dataCategory='kip'`
-      : `SELECT COALESCE(NULLIF(i.name,''),r.posDesignation || ' · ' || s.name) AS label,
-          i.range_text AS rangeText,i.measure_unit AS unitText,i.range_min AS numericMin,i.range_max AS numericMax
-          FROM signal_instances i JOIN device_references r ON r.id=i.device_id AND r.project_id=i.project_id
-          JOIN signals s ON s.id=i.signal_id WHERE i.project_id=:projectId AND i.id=:id`;
+      : `SELECT ${signalRangeFields} ${signalRangeTables} WHERE i.project_id=:projectId AND i.id=:id`;
     const [source] = await this.database.query<EngineeringRangeSource & { label: string }>(sql, options);
     if (!source) throw noSubject();
     return { label: source.label, preview: { kind: 'range', ...previewEngineeringRange(source) } };
@@ -98,8 +104,38 @@ export class ProjectEngineeringParameters {
     const { label, preview } = await this.loadPreview(projectId, subject, transaction);
     const sourceToken = digest(preview);
     const row = await this.latest(projectId, subject, transaction);
-    const state = !row ? 'not_confirmed' : row.source_token !== sourceToken ? 'stale' : row.method === 'copied' ? 'needs_review' : 'confirmed';
+    const state = confirmationState(row, sourceToken);
     return { subject, label, sourceToken, preview, state, record: row ? toRevision(row) : null };
+  }
+
+  // Used inside an already authorized project transaction.
+  async readSignalRanges(projectId: number, ids: readonly string[], transaction: Transaction): Promise<SignalRangeReference[]> {
+    if (!ids.length) return [];
+    type SignalRow = Omit<SignalRangeReference, 'range'> & EngineeringRangeSource & {
+      revisionId: string | null; source_token: string; value_json: string; method: RevisionRow['method'];
+    };
+    const rows = await this.database.query<SignalRow>(`
+      SELECT i.id,i.device_id AS deviceId,i.io_type AS ioType,${signalRangeFields},
+        e.id AS revisionId,e.source_token,e.value_json,e.method
+      ${signalRangeTables}
+      LEFT JOIN engineering_parameter_revisions e ON e.project_id=i.project_id AND e.subject_kind='signal'
+        AND e.subject_key=i.id AND e.revision=(SELECT max(latest.revision) FROM engineering_parameter_revisions latest
+          WHERE latest.project_id=i.project_id AND latest.subject_kind='signal' AND latest.subject_key=i.id)
+      WHERE i.project_id=:projectId AND i.id IN (:ids) ORDER BY i.id`, {
+      replacements: { projectId, ids: [...ids] }, type: QueryTypes.SELECT, transaction,
+    });
+    return rows.map(row => {
+      const { id, deviceId, label, ioType, revisionId } = row;
+      const reference: SignalRangeReference = { id, deviceId, label, ioType, range: null };
+      if (revisionId) {
+        const value = JSON.parse(row.value_json) as EngineeringParameterValue;
+        if (value.kind === 'range') {
+          const token = digest({ kind: 'range', ...previewEngineeringRange(row) });
+          reference.range = { id: revisionId, state: confirmationState(row, token), value };
+        }
+      }
+      return reference;
+    });
   }
 
   async get(projectId: number, actorId: number | undefined, subject: EngineeringSubject) {

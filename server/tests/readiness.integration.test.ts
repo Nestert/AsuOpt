@@ -18,7 +18,7 @@ describe('readiness uses actual file-backed schema and leaves engineering data u
  beforeEach(async()=>{directory=await fs.mkdtemp(path.join(os.tmpdir(),'asuopt-readiness-'));root=path.join(directory,'uploads');await fs.mkdir(path.join(root,'documents/5'),{recursive:true});await fs.writeFile(path.join(root,'documents/5/v1.pdf'),'first');await fs.writeFile(path.join(root,'documents/5/v2.pdf'),'second');database=await engineeringFixture(path.join(directory,'database.sqlite'));});
  afterEach(async()=>{await backgroundQueue(database).stop();await database.close();await fs.rm(directory,{recursive:true,force:true});});
  it('checks the complete migration revision and required physical tables, columns and indexes',async()=>{
-  expect(await canonicalSchemaCheck(database)).toMatchObject({ready:true,code:'OK',details:{version:27}});
+  expect(await canonicalSchemaCheck(database)).toMatchObject({ready:true,code:'OK',details:{version:28}});
   await database.query("UPDATE schema_migrations SET checksum='changed' WHERE version=12");expect(await canonicalSchemaCheck(database)).toMatchObject({ready:false,code:'MIGRATION_REVISION_MISMATCH'});
   await database.query('DELETE FROM schema_migrations WHERE version=12');expect(await canonicalSchemaCheck(database)).toMatchObject({ready:false,code:'MIGRATIONS_REQUIRED'});
  });
