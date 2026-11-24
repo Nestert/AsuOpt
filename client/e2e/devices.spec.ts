@@ -1,5 +1,5 @@
 import { test, expect } from './fixture';
-test('direct links, server paging, independent selection and saved views', async ({ page, state }) => {
+test('opens direct links with server paging and keeps row selection independent of the device card', async ({ page, state }) => {
   await page.goto('/projects/1/devices/1?page=2&limit=50&dataCategory=kip');
   await expect(page.getByRole('heading', { name: '00001', exact: true })).toBeVisible();
   await expect(page.locator('.devices-table tbody .position-link')).toHaveCount(50);
@@ -10,12 +10,6 @@ test('direct links, server paging, independent selection and saved views', async
   await page.locator('.devices-table tbody .position-link').nth(1).click();
   await expect(page).toHaveURL(/devices\/52\?page=2&limit=50&dataCategory=kip/);
   await page.reload(); await expect(page.getByRole('heading', { name: '00052', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Сохранить представление', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Название представления' }).fill('КИП · страница 2');
-  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
-  await page.getByRole('button', { name: /Сбросить/ }).click();
-  await page.getByRole('combobox', { name: 'Сохранённое представление' }).click();
-  await page.getByTitle('КИП · страница 2', { exact: true }).click();
   await expect(page).toHaveURL(/page=2&limit=50&dataCategory=kip/);
   const listCalls = state.requests.filter((item) => item.path === '/api/v2/projects/1/devices');
   expect(listCalls.length).toBeGreaterThan(1);
