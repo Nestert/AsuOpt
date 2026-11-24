@@ -39,6 +39,12 @@ async function foundation(page: Page, state?: { requests: Array<{ path: string; 
       else if (req.method() === 'DELETE') { links.splice(links.findIndex(link => link.id === Number(part.split('/')[3])), 1); result = { removed: true }; }
       else result = { items: links.slice(offset, offset + limit), total: links.length, offset, limit };
     } else if (/^documents\/\d+\/versions\/\d+\/download$/.test(part)) { await route.fulfill({ contentType: 'application/pdf', body: pdf() }); return; }
+    else if (part === 'documents/5/versions/7/preview/1') {
+      await route.fulfill({ contentType: 'image/png', body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2kAAAAASUVORK5CYII=', 'base64',
+      ) });
+      return;
+    }
     else if (part === 'documents/5/devices') result = { items: links.map(link => ({ id: link.id, deviceId: link.deviceId, designation: '00001', role: link.role, versionId: link.versionId, page: link.page })), total: links.length, limit, offset };
     else if (part === 'devices/facets') result = [{ field: url.searchParams.get('field'), value: 'Ш-01', count: 10000 }];
     else { await route.fallback(); return; }
@@ -77,6 +83,8 @@ test('a device links an explicit version and previews its authorized PDF', async
   await page.getByRole('combobox', { name: 'Версия связи' }).focus(); await page.getByRole('combobox', { name: 'Версия связи' }).press('ArrowDown'); await page.getByText('v1 · 0001 Чертёж.pdf', { exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Страница PDF' }).fill('1'); await page.getByRole('button', { name: 'Сохранить связь', exact: true }).click();
   await expect(page.getByText('v1', { exact: true }).last()).toBeVisible(); await page.getByRole('button', { name: 'Просмотр PDF' }).click();
+  await expect(page.getByRole('img', { name: 'Страница 1 · 0001 Чертёж.pdf' })).toBeVisible();
+  await page.getByRole('radio', { name: 'PDF целиком', exact: true }).check();
   await expect(page.locator('iframe[title="PDF 0001 Чертёж.pdf"]')).toHaveAttribute('src', /blob:.*#page=1/);
   expect(state.requests.find(request => request.path.endsWith('/devices/1/documents') && request.method === 'POST')?.body).toMatchObject({ documentId: 5, versionId: 7, page: 1 });
 });
