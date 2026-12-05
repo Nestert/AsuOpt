@@ -12,14 +12,14 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего)
+## Матрица маршрутов (89 всего; 8 проверены)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
 | `POST /api/auth/register` | authRoutes | remaining |
 | `POST /api/auth/login` | authRoutes | remaining |
-| `GET /api/auth/me` | authRoutes | ported – CI pending |
-| `POST /api/auth/logout` | authRoutes | ported – CI pending |
+| `GET /api/auth/me` | authRoutes | tested – phase 1 |
+| `POST /api/auth/logout` | authRoutes | tested – phase 1 |
 | `GET /api/database/tables` | databaseRoutes | remaining |
 | `DELETE /api/database/tables/:tableName` | databaseRoutes | remaining |
 | `GET /api/device-references` | deviceReferenceRoutes | remaining |
@@ -45,8 +45,8 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/device-type-signals/unique-device-types` | deviceTypeSignalRoutes | remaining |
 | `GET /api/device-type-signals/unique-device-types-reference` | deviceTypeSignalRoutes | remaining |
 | `GET /api/device-type-signals/summary` | deviceTypeSignalRoutes | remaining |
-| `GET /api/documents/page` | documentRoutes | ported – CI pending |
-| `GET /api/documents/control-board-page` | documentRoutes | ported – CI pending |
+| `GET /api/documents/page` | documentRoutes | tested – phase 1 |
+| `GET /api/documents/control-board-page` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/control-board` | documentRoutes | remaining |
 | `GET /api/documents/:id/remarks` | documentRoutes | remaining |
 | `PUT /api/documents/:id/remarks/:annotationId/assignee` | documentRoutes | remaining |
@@ -55,14 +55,14 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/documents/:id/versions/:versionId/pages/:page` | documentRoutes | remaining |
 | `GET /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | remaining |
 | `POST /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | remaining |
-| `GET /api/documents/review-users` | documentRoutes | ported – CI pending |
-| `GET /api/documents/:id/versions/:versionId/review` | documentRoutes | ported – CI pending |
+| `GET /api/documents/review-users` | documentRoutes | tested – phase 1 |
+| `GET /api/documents/:id/versions/:versionId/review` | documentRoutes | tested – phase 1 |
 | `PUT /api/documents/:id/versions/:versionId/review` | documentRoutes | remaining |
 | `POST /api/documents/:id/versions/:versionId/review/decision` | documentRoutes | remaining |
 | `GET /api/documents` | documentRoutes | remaining |
 | `POST /api/documents` | documentRoutes | remaining |
-| `GET /api/documents/:id` | documentRoutes | ported – CI pending |
-| `GET /api/documents/:id/versions` | documentRoutes | ported – CI pending |
+| `GET /api/documents/:id` | documentRoutes | tested – phase 1 |
+| `GET /api/documents/:id/versions` | documentRoutes | tested – phase 1 |
 | `POST /api/documents/:id/versions` | documentRoutes | remaining |
 | `GET /api/documents/:id/versions/:versionId/download` | documentRoutes | remaining |
 | `GET /api/documents/:id/versions/:versionId/comparison` | documentRoutes | remaining |
@@ -105,3 +105,7 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/zra` | zraRoutes | remaining |
 | `GET /api/zra/:id` | zraRoutes | remaining |
 | `PUT /api/zra/:id` | zraRoutes | remaining |
+
+## Проверка первого этапа
+
+[CI Go backend migration #2](https://github.com/Nestert/AsuOpt/actions/runs/47557401333): Go build/test/vet и 35 сравнений реальных HTTP-ответов на одной синтетической БД прошли. Обязательное истечение JWT проверено отдельно. Проверены восемь указанных маршрутов, не весь сервер; прежний backend не отключён.
