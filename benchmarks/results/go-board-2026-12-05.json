@@ -1,0 +1,243 @@
+{
+  "sourceCommit": "07f3481e82ba3c5c8a40233834fd86ba7491a242",
+  "runId": 47555990689,
+  "results": [
+    {
+      "fixture": {
+        "projectId": 1,
+        "nodeSqlite": "3.44.2",
+        "documents": 100,
+        "versions": 297,
+        "annotations": 594,
+        "remarks": 396,
+        "bytes": 389120
+      },
+      "goVersion": "go version go1.24.13 linux/amd64",
+      "node": "v22.23.5",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "cpus": 4,
+      "metrics": {
+        "typescript": {
+          "firstBatchMs": 180,
+          "seq": {
+            "n": 10,
+            "p50": 9.94,
+            "p95": 10.73,
+            "max": 10.73
+          },
+          "concurrent20": {
+            "n": 60,
+            "p50": 158.75,
+            "p95": 176.41,
+            "max": 179.17
+          },
+          "bytes": 40176,
+          "cpuMs": 860,
+          "rssMiB": 172.5,
+          "peakMiB": 172.5
+        },
+        "go1": {
+          "firstBatchMs": 68,
+          "seq": {
+            "n": 10,
+            "p50": 4.04,
+            "p95": 4.56,
+            "max": 4.56
+          },
+          "concurrent20": {
+            "n": 60,
+            "p50": 50.28,
+            "p95": 64.27,
+            "max": 67.44
+          },
+          "bytes": 40187,
+          "cpuMs": 310,
+          "rssMiB": 18.6,
+          "peakMiB": 18.6
+        },
+        "go4": {
+          "firstBatchMs": 36,
+          "seq": {
+            "n": 10,
+            "p50": 3.7,
+            "p95": 4.65,
+            "max": 4.65
+          },
+          "concurrent20": {
+            "n": 60,
+            "p50": 30.93,
+            "p95": 34.6,
+            "max": 35.11
+          },
+          "bytes": 40187,
+          "cpuMs": 340,
+          "rssMiB": 22.1,
+          "peakMiB": 22.8
+        }
+      },
+      "equivalence": {
+        "go1": 14,
+        "go4": 14
+      },
+      "goSqlite": "3.46.1"
+    },
+    {
+      "fixture": {
+        "projectId": 1,
+        "nodeSqlite": "3.44.2",
+        "documents": 1000,
+        "versions": 2946,
+        "annotations": 5892,
+        "remarks": 3928,
+        "bytes": 2830336
+      },
+      "goVersion": "go version go1.24.13 linux/amd64",
+      "node": "v22.23.5",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "cpus": 4,
+      "metrics": {
+        "typescript": {
+          "firstBatchMs": 213,
+          "seq": {
+            "n": 10,
+            "p50": 11.35,
+            "p95": 12.24,
+            "max": 12.24
+          },
+          "concurrent20": {
+            "n": 60,
+            "p50": 186.96,
+            "p95": 207.06,
+            "max": 211.88
+          },
+          "bytes": 40192,
+          "cpuMs": 960,
+          "rssMiB": 172.4,
+          "peakMiB": 172.4
+        },
+        "go1": {
+          "firstBatchMs": 98,
+          "seq": {
+            "n": 10,
+            "p50": 5.68,
+            "p95": 6.83,
+            "max": 6.83
+          },
+          "concurrent20": {
+            "n": 60,
+            "p50": 80.38,
+            "p95": 98.36,
+            "max": 99.18
+          },
+          "bytes": 40193,
+          "cpuMs": 420,
+          "rssMiB": 21.1,
+          "peakMiB": 21.5
+        },
+        "go4": {
+          "firstBatchMs": 60,
+          "seq": {
+            "n": 10,
+            "p50": 5.77,
+            "p95": 6.05,
+            "max": 6.05
+          },
+          "concurrent20": {
+            "n": 60,
+            "p50": 49.36,
+            "p95": 58.8,
+            "max": 60.16
+          },
+          "bytes": 40193,
+          "cpuMs": 570,
+          "rssMiB": 27.4,
+          "peakMiB": 27.4
+        }
+      },
+      "equivalence": {
+        "go1": 14,
+        "go4": 14
+      },
+      "goSqlite": "3.46.1"
+    },
+    {
+      "fixture": {
+        "projectId": 1,
+        "nodeSqlite": "3.44.2",
+        "documents": 10000,
+        "versions": 29436,
+        "annotations": 58872,
+        "remarks": 39248,
+        "bytes": 27176960
+      },
+      "goVersion": "go version go1.24.13 linux/amd64",
+      "node": "v22.23.5",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "cpus": 4,
+      "metrics": {
+        "typescript": {
+          "firstBatchMs": 734,
+          "seq": {
+            "n": 10,
+            "p50": 39.39,
+            "p95": 42.79,
+            "max": 42.79
+          },
+          "concurrent20": {
+            "n": 60,
+            "p50": 685.75,
+            "p95": 728.14,
+            "max": 731.97
+          },
+          "bytes": 40198,
+          "cpuMs": 2810,
+          "rssMiB": 181.7,
+          "peakMiB": 181.7
+        },
+        "go1": {
+          "firstBatchMs": 600,
+          "seq": {
+            "n": 10,
+            "p50": 30.5,
+            "p95": 33.85,
+            "max": 33.85
+          },
+          "concurrent20": {
+            "n": 60,
+            "p50": 536.78,
+            "p95": 595.84,
+            "max": 599.12
+          },
+          "bytes": 40199,
+          "cpuMs": 2180,
+          "rssMiB": 21.2,
+          "peakMiB": 26
+        },
+        "go4": {
+          "firstBatchMs": 349,
+          "seq": {
+            "n": 10,
+            "p50": 31.16,
+            "p95": 32.13,
+            "max": 32.13
+          },
+          "concurrent20": {
+            "n": 60,
+            "p50": 307.15,
+            "p95": 327.5,
+            "max": 348.34
+          },
+          "bytes": 40209,
+          "cpuMs": 3600,
+          "rssMiB": 30.6,
+          "peakMiB": 48.3
+        }
+      },
+      "equivalence": {
+        "go1": 14,
+        "go4": 14
+      },
+      "goSqlite": "3.46.1"
+    }
+  ]
+}
