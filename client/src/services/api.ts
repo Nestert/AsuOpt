@@ -724,6 +724,10 @@ export const authService = {
 
 // Сервис для работы с документами
 export const documentService = {
+  listDocumentPage: async (projectId:number,page:number,pageSize:number) =>
+    (await api.get('/documents/page',{params:{projectId,page,pageSize}})).data,
+  getControlBoardPage: async (projectId:number,date:string,page:number,pageSize:number,status:string,overdue:boolean,mine:boolean) =>
+    (await api.get('/documents/control-board-page',{params:{projectId,date,page,pageSize,status,overdue:overdue?1:0,mine:mine?1:0}})).data,
   getControlBoard: async (projectId:number,date:string) =>
     (await api.get('/documents/control-board',{params:{projectId,date}})).data,
   listRemarks: async (documentId: number) =>

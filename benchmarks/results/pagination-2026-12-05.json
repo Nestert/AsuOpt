@@ -1,0 +1,1024 @@
+{
+  "baseMaster": "1133031f0e1340b10d8f05d8190a97b6b90083be",
+  "same_fixture_comparison": [
+    {
+      "docs": 100,
+      "runtimeIndexes": true,
+      "versions": 300,
+      "annotations": 600,
+      "remarks": 400,
+      "seedMs": 63,
+      "dbBytes": 389120,
+      "node": "v24.22.3",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "cpus": 9,
+      "memBytes": 10451402752,
+      "endpoints": {
+        "registry": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 28.46,
+            "p95": 34.15,
+            "min": 24.94,
+            "max": 34.15
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 5,
+            "p95": 7,
+            "min": 4,
+            "max": 7
+          },
+          "queryCount": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "bytes": 257761,
+          "wallMs": 291,
+          "cpuMs": 410,
+          "rssStartMiB": 109,
+          "rssSamplePeakMiB": 135,
+          "concurrent": {
+            "users": 20,
+            "latencyMs": {
+              "n": 20,
+              "p50": 260.78,
+              "p95": 483.33,
+              "min": 70.99,
+              "max": 484.62
+            },
+            "batchMs": 485
+          }
+        },
+        "board": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 19.35,
+            "p95": 24.36,
+            "min": 17.7,
+            "max": 24.36
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 6,
+            "p95": 8,
+            "min": 3,
+            "max": 8
+          },
+          "queryCount": [
+            9,
+            9,
+            9,
+            9,
+            9,
+            9,
+            9,
+            9,
+            9,
+            9
+          ],
+          "bytes": 73560,
+          "wallMs": 208,
+          "cpuMs": 251,
+          "rssStartMiB": 191,
+          "rssSamplePeakMiB": 225,
+          "concurrent": {
+            "users": 20,
+            "latencyMs": {
+              "n": 20,
+              "p50": 347.73,
+              "p95": 381.81,
+              "min": 304.23,
+              "max": 382.34
+            },
+            "batchMs": 382
+          }
+        },
+        "registryPage": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 5.31,
+            "p95": 6.3,
+            "min": 4.88,
+            "max": 6.3
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 1,
+            "p95": 3,
+            "min": 0,
+            "max": 3
+          },
+          "queryCount": [
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "bytes": 20238,
+          "wallMs": 54,
+          "cpuMs": 65,
+          "rssStartMiB": 252,
+          "rssSamplePeakMiB": 252,
+          "concurrent": {
+            "users": 20,
+            "latencyMs": {
+              "n": 20,
+              "p50": 71.85,
+              "p95": 89.91,
+              "min": 39.02,
+              "max": 90.18
+            },
+            "batchMs": 90
+          }
+        },
+        "boardPage": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 14.61,
+            "p95": 16.68,
+            "min": 12.99,
+            "max": 16.68
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 6,
+            "p95": 9,
+            "min": 4,
+            "max": 9
+          },
+          "queryCount": [
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "bytes": 36915,
+          "wallMs": 148,
+          "cpuMs": 179,
+          "rssStartMiB": 261,
+          "rssSamplePeakMiB": 265,
+          "concurrent": {
+            "users": 20,
+            "latencyMs": {
+              "n": 20,
+              "p50": 212.62,
+              "p95": 223.95,
+              "min": 149.53,
+              "max": 224.28
+            },
+            "batchMs": 224
+          }
+        },
+        "boardMine": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 12.98,
+            "p95": 15.5,
+            "min": 12.44,
+            "max": 15.5
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 5,
+            "p95": 6,
+            "min": 4,
+            "max": 6
+          },
+          "queryCount": [
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "bytes": 36915,
+          "wallMs": 132,
+          "cpuMs": 144,
+          "rssStartMiB": 271,
+          "rssSamplePeakMiB": 276
+        },
+        "boardOverdue": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 11.4,
+            "p95": 15.45,
+            "min": 10.76,
+            "max": 15.45
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 5,
+            "p95": 6,
+            "min": 2,
+            "max": 6
+          },
+          "queryCount": [
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "bytes": 30839,
+          "wallMs": 120,
+          "cpuMs": 127,
+          "rssStartMiB": 276,
+          "rssSamplePeakMiB": 281
+        }
+      },
+      "queryPlan": [
+        {
+          "id": 4,
+          "parent": 0,
+          "notused": 0,
+          "detail": "SEARCH d USING COVERING INDEX idx_documents_project_id (project_id=?)"
+        },
+        {
+          "id": 8,
+          "parent": 0,
+          "notused": 0,
+          "detail": "SEARCH v USING COVERING INDEX idx_document_versions_latest (document_id=?)"
+        },
+        {
+          "id": 19,
+          "parent": 0,
+          "notused": 0,
+          "detail": "USE TEMP B-TREE FOR ORDER BY"
+        }
+      ],
+      "prototypePagedSql": {
+        "rows": 50,
+        "latencyMs": {
+          "n": 10,
+          "p50": 0.26,
+          "p95": 0.34,
+          "min": 0.22,
+          "max": 0.34
+        },
+        "note": "Different output: 50-row latest-version projection only, not equivalent to full registry API"
+      },
+      "processMaxRssMiB": 281
+    },
+    {
+      "docs": 1000,
+      "runtimeIndexes": true,
+      "versions": 3000,
+      "annotations": 6000,
+      "remarks": 4000,
+      "seedMs": 513,
+      "dbBytes": 2854912,
+      "node": "v24.22.3",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "cpus": 9,
+      "memBytes": 10451402752,
+      "endpoints": {
+        "registry": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 248.83,
+            "p95": 406.56,
+            "min": 239.4,
+            "max": 406.56
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 40,
+            "p95": 48,
+            "min": 32,
+            "max": 48
+          },
+          "queryCount": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "bytes": 2594286,
+          "wallMs": 2661,
+          "cpuMs": 3285,
+          "rssStartMiB": 200,
+          "rssSamplePeakMiB": 352,
+          "concurrent": {
+            "users": 5,
+            "latencyMs": {
+              "n": 5,
+              "p50": 702.62,
+              "p95": 1134.42,
+              "min": 241.8,
+              "max": 1134.42
+            },
+            "batchMs": 1135
+          }
+        },
+        "board": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 158.16,
+            "p95": 181.41,
+            "min": 148.96,
+            "max": 181.41
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 43,
+            "p95": 58,
+            "min": 35,
+            "max": 58
+          },
+          "queryCount": [
+            9,
+            9,
+            9,
+            9,
+            9,
+            9,
+            9,
+            9,
+            9,
+            9
+          ],
+          "bytes": 736988,
+          "wallMs": 1649,
+          "cpuMs": 1999,
+          "rssStartMiB": 371,
+          "rssSamplePeakMiB": 388,
+          "concurrent": {
+            "users": 5,
+            "latencyMs": {
+              "n": 5,
+              "p50": 713.99,
+              "p95": 741.71,
+              "min": 499.76,
+              "max": 741.71
+            },
+            "batchMs": 742
+          }
+        },
+        "registryPage": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 5.88,
+            "p95": 6.82,
+            "min": 5.61,
+            "max": 6.82
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 2,
+            "p95": 4,
+            "min": 1,
+            "max": 4
+          },
+          "queryCount": [
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "bytes": 20439,
+          "wallMs": 60,
+          "cpuMs": 72,
+          "rssStartMiB": 398,
+          "rssSamplePeakMiB": 398,
+          "concurrent": {
+            "users": 5,
+            "latencyMs": {
+              "n": 5,
+              "p50": 22.82,
+              "p95": 25.54,
+              "min": 15.88,
+              "max": 25.54
+            },
+            "batchMs": 26
+          }
+        },
+        "boardPage": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 17.25,
+            "p95": 26.97,
+            "min": 16.5,
+            "max": 26.97
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 8,
+            "p95": 13,
+            "min": 6,
+            "max": 13
+          },
+          "queryCount": [
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "bytes": 36921,
+          "wallMs": 187,
+          "cpuMs": 244,
+          "rssStartMiB": 398,
+          "rssSamplePeakMiB": 398,
+          "concurrent": {
+            "users": 5,
+            "latencyMs": {
+              "n": 5,
+              "p50": 69.26,
+              "p95": 71.3,
+              "min": 67.41,
+              "max": 71.3
+            },
+            "batchMs": 71
+          }
+        },
+        "boardMine": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 18.57,
+            "p95": 27.61,
+            "min": 17.57,
+            "max": 27.61
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 10,
+            "p95": 17,
+            "min": 8,
+            "max": 17
+          },
+          "queryCount": [
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "bytes": 36921,
+          "wallMs": 194,
+          "cpuMs": 197,
+          "rssStartMiB": 389,
+          "rssSamplePeakMiB": 389
+        },
+        "boardOverdue": {
+          "latencyMs": {
+            "n": 10,
+            "p50": 16.52,
+            "p95": 21.88,
+            "min": 15.14,
+            "max": 21.88
+          },
+          "dbDriverSumMs": {
+            "n": 10,
+            "p50": 8,
+            "p95": 13,
+            "min": 6,
+            "max": 13
+          },
+          "queryCount": [
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "bytes": 38518,
+          "wallMs": 173,
+          "cpuMs": 181,
+          "rssStartMiB": 389,
+          "rssSamplePeakMiB": 389
+        }
+      },
+      "queryPlan": [
+        {
+          "id": 4,
+          "parent": 0,
+          "notused": 0,
+          "detail": "SEARCH d USING COVERING INDEX idx_documents_project_id (project_id=?)"
+        },
+        {
+          "id": 8,
+          "parent": 0,
+          "notused": 0,
+          "detail": "SEARCH v USING COVERING INDEX idx_document_versions_latest (document_id=?)"
+        },
+        {
+          "id": 19,
+          "parent": 0,
+          "notused": 0,
+          "detail": "USE TEMP B-TREE FOR ORDER BY"
+        }
+      ],
+      "prototypePagedSql": {
+        "rows": 50,
+        "latencyMs": {
+          "n": 10,
+          "p50": 0.38,
+          "p95": 1.1,
+          "min": 0.24,
+          "max": 1.1
+        },
+        "note": "Different output: 50-row latest-version projection only, not equivalent to full registry API"
+      },
+      "processMaxRssMiB": 403
+    },
+    {
+      "docs": 10000,
+      "runtimeIndexes": true,
+      "versions": 30000,
+      "annotations": 60000,
+      "remarks": 40000,
+      "seedMs": 3724,
+      "dbBytes": 27480064,
+      "node": "v24.22.3",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "cpus": 9,
+      "memBytes": 10451402752,
+      "endpoints": {
+        "registry": {
+          "latencyMs": {
+            "n": 5,
+            "p50": 2521.8,
+            "p95": 2623.98,
+            "min": 2380.31,
+            "max": 2623.98
+          },
+          "dbDriverSumMs": {
+            "n": 5,
+            "p50": 378,
+            "p95": 474,
+            "min": 366,
+            "max": 474
+          },
+          "queryCount": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "bytes": 26112431,
+          "wallMs": 12672,
+          "cpuMs": 16083,
+          "rssStartMiB": 583,
+          "rssSamplePeakMiB": 760,
+          "concurrent": {
+            "users": 1,
+            "latencyMs": {
+              "n": 1,
+              "p50": 2538.8,
+              "p95": 2538.8,
+              "min": 2538.8,
+              "max": 2538.8
+            },
+            "batchMs": 2546
+          }
+        },
+        "board": {
+          "latencyMs": {
+            "n": 5,
+            "p50": 1535.99,
+            "p95": 1604.14,
+            "min": 1519.14,
+            "max": 1604.14
+          },
+          "dbDriverSumMs": {
+            "n": 5,
+            "p50": 344,
+            "p95": 410,
+            "min": 343,
+            "max": 410
+          },
+          "queryCount": [
+            9,
+            9,
+            9,
+            9,
+            9
+          ],
+          "bytes": 7391256,
+          "wallMs": 7781,
+          "cpuMs": 9890,
+          "rssStartMiB": 798,
+          "rssSamplePeakMiB": 872,
+          "concurrent": {
+            "users": 1,
+            "latencyMs": {
+              "n": 1,
+              "p50": 1521.15,
+              "p95": 1521.15,
+              "min": 1521.15,
+              "max": 1521.15
+            },
+            "batchMs": 1523
+          }
+        },
+        "registryPage": {
+          "latencyMs": {
+            "n": 5,
+            "p50": 6.12,
+            "p95": 7.37,
+            "min": 5.62,
+            "max": 7.37
+          },
+          "dbDriverSumMs": {
+            "n": 5,
+            "p50": 2,
+            "p95": 3,
+            "min": 1,
+            "max": 3
+          },
+          "queryCount": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "bytes": 20640,
+          "wallMs": 32,
+          "cpuMs": 43,
+          "rssStartMiB": 870,
+          "rssSamplePeakMiB": 870,
+          "concurrent": {
+            "users": 1,
+            "latencyMs": {
+              "n": 1,
+              "p50": 5.38,
+              "p95": 5.38,
+              "min": 5.38,
+              "max": 5.38
+            },
+            "batchMs": 5
+          }
+        },
+        "boardPage": {
+          "latencyMs": {
+            "n": 5,
+            "p50": 46.84,
+            "p95": 49.9,
+            "min": 44.9,
+            "max": 49.9
+          },
+          "dbDriverSumMs": {
+            "n": 5,
+            "p50": 36,
+            "p95": 40,
+            "min": 33,
+            "max": 40
+          },
+          "queryCount": [
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "bytes": 36937,
+          "wallMs": 236,
+          "cpuMs": 256,
+          "rssStartMiB": 873,
+          "rssSamplePeakMiB": 874,
+          "concurrent": {
+            "users": 1,
+            "latencyMs": {
+              "n": 1,
+              "p50": 49.45,
+              "p95": 49.45,
+              "min": 49.45,
+              "max": 49.45
+            },
+            "batchMs": 49
+          }
+        },
+        "boardMine": {
+          "latencyMs": {
+            "n": 5,
+            "p50": 54.88,
+            "p95": 55.27,
+            "min": 53.6,
+            "max": 55.27
+          },
+          "dbDriverSumMs": {
+            "n": 5,
+            "p50": 46,
+            "p95": 46,
+            "min": 45,
+            "max": 46
+          },
+          "queryCount": [
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "bytes": 36937,
+          "wallMs": 273,
+          "cpuMs": 280,
+          "rssStartMiB": 874,
+          "rssSamplePeakMiB": 874
+        },
+        "boardOverdue": {
+          "latencyMs": {
+            "n": 5,
+            "p50": 44.68,
+            "p95": 55.48,
+            "min": 43.57,
+            "max": 55.48
+          },
+          "dbDriverSumMs": {
+            "n": 5,
+            "p50": 35,
+            "p95": 42,
+            "min": 34,
+            "max": 42
+          },
+          "queryCount": [
+            10,
+            10,
+            10,
+            10,
+            10
+          ],
+          "bytes": 38537,
+          "wallMs": 233,
+          "cpuMs": 246,
+          "rssStartMiB": 874,
+          "rssSamplePeakMiB": 874
+        }
+      },
+      "queryPlan": [
+        {
+          "id": 4,
+          "parent": 0,
+          "notused": 0,
+          "detail": "SEARCH d USING COVERING INDEX idx_documents_project_id (project_id=?)"
+        },
+        {
+          "id": 8,
+          "parent": 0,
+          "notused": 0,
+          "detail": "SEARCH v USING COVERING INDEX idx_document_versions_latest (document_id=?)"
+        },
+        {
+          "id": 19,
+          "parent": 0,
+          "notused": 0,
+          "detail": "USE TEMP B-TREE FOR ORDER BY"
+        }
+      ],
+      "prototypePagedSql": {
+        "rows": 50,
+        "latencyMs": {
+          "n": 10,
+          "p50": 0.25,
+          "p95": 0.36,
+          "min": 0.22,
+          "max": 0.36
+        },
+        "note": "Different output: 50-row latest-version projection only, not equivalent to full registry API"
+      },
+      "processMaxRssMiB": 897
+    }
+  ],
+  "pages_only_20_concurrent_10k": {
+    "docs": 10000,
+    "runtimeIndexes": true,
+    "pagesOnly": true,
+    "versions": 30000,
+    "annotations": 60000,
+    "remarks": 40000,
+    "seedMs": 3458,
+    "dbBytes": 27480064,
+    "node": "v24.22.3",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cpus": 9,
+    "memBytes": 10451402752,
+    "endpoints": {
+      "registryPage": {
+        "latencyMs": {
+          "n": 5,
+          "p50": 7.44,
+          "p95": 9.26,
+          "min": 6.67,
+          "max": 9.26
+        },
+        "dbDriverSumMs": {
+          "n": 5,
+          "p50": 3,
+          "p95": 3,
+          "min": 0,
+          "max": 3
+        },
+        "queryCount": [
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "bytes": 20640,
+        "wallMs": 39,
+        "cpuMs": 51,
+        "rssStartMiB": 258,
+        "rssSamplePeakMiB": 259,
+        "concurrent": {
+          "users": 20,
+          "latencyMs": {
+            "n": 20,
+            "p50": 97.83,
+            "p95": 104.44,
+            "min": 52.34,
+            "max": 104.7
+          },
+          "batchMs": 105
+        }
+      },
+      "boardPage": {
+        "latencyMs": {
+          "n": 5,
+          "p50": 50.33,
+          "p95": 54.87,
+          "min": 49.06,
+          "max": 54.87
+        },
+        "dbDriverSumMs": {
+          "n": 5,
+          "p50": 42,
+          "p95": 48,
+          "min": 38,
+          "max": 48
+        },
+        "queryCount": [
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "bytes": 36927,
+        "wallMs": 256,
+        "cpuMs": 284,
+        "rssStartMiB": 261,
+        "rssSamplePeakMiB": 264,
+        "concurrent": {
+          "users": 20,
+          "latencyMs": {
+            "n": 20,
+            "p50": 973.5,
+            "p95": 987.09,
+            "min": 897.46,
+            "max": 987.77
+          },
+          "batchMs": 988
+        }
+      },
+      "boardMine": {
+        "latencyMs": {
+          "n": 5,
+          "p50": 69.16,
+          "p95": 73.84,
+          "min": 63.45,
+          "max": 73.84
+        },
+        "dbDriverSumMs": {
+          "n": 5,
+          "p50": 61,
+          "p95": 65,
+          "min": 52,
+          "max": 65
+        },
+        "queryCount": [
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "bytes": 36927,
+        "wallMs": 340,
+        "cpuMs": 337,
+        "rssStartMiB": 270,
+        "rssSamplePeakMiB": 270
+      },
+      "boardOverdue": {
+        "latencyMs": {
+          "n": 5,
+          "p50": 49.82,
+          "p95": 59.13,
+          "min": 47.26,
+          "max": 59.13
+        },
+        "dbDriverSumMs": {
+          "n": 5,
+          "p50": 41,
+          "p95": 49,
+          "min": 37,
+          "max": 49
+        },
+        "queryCount": [
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "bytes": 38524,
+        "wallMs": 258,
+        "cpuMs": 276,
+        "rssStartMiB": 270,
+        "rssSamplePeakMiB": 273
+      }
+    },
+    "queryPlan": [
+      {
+        "id": 4,
+        "parent": 0,
+        "notused": 0,
+        "detail": "SEARCH d USING COVERING INDEX idx_documents_project_id (project_id=?)"
+      },
+      {
+        "id": 8,
+        "parent": 0,
+        "notused": 0,
+        "detail": "SEARCH v USING COVERING INDEX idx_document_versions_latest (document_id=?)"
+      },
+      {
+        "id": 19,
+        "parent": 0,
+        "notused": 0,
+        "detail": "USE TEMP B-TREE FOR ORDER BY"
+      }
+    ],
+    "prototypePagedSql": {
+      "rows": 50,
+      "latencyMs": {
+        "n": 10,
+        "p50": 0.3,
+        "p95": 0.38,
+        "min": 0.23,
+        "max": 0.38
+      },
+      "note": "Different output: 50-row latest-version projection only, not equivalent to full registry API"
+    },
+    "processMaxRssMiB": 277
+  }
+}

@@ -119,6 +119,7 @@ export class Document extends Model<DocumentAttributes> implements DocumentAttri
       {
         sequelize,
         tableName: 'documents',
+        indexes: [{name:'idx_documents_project_created',fields:['project_id','created_at','id']},{name:'idx_documents_project_name',fields:['project_id','name','id']}],
         timestamps: true,
         underscored: true,
       }
@@ -209,6 +210,7 @@ export class DocumentVersion extends Model<DocumentVersionAttributes> implements
       {
         sequelize,
         tableName: 'document_versions',
+        indexes: [{name:'idx_document_versions_latest',fields:['document_id','version_number','id']}],
         timestamps: true,
         updatedAt: false,
         underscored: true,

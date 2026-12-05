@@ -91,6 +91,12 @@ const DocumentManagerContent: React.FC = () => {
   const { currentProjectId } = useProject();
 
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [registryPage,setRegistryPage]=useState(1);
+  const [registrySize,setRegistrySize]=useState(50);
+  const [registryTotal,setRegistryTotal]=useState(0);
+  const registryRequest=useRef(0);
+  const activeRegistry=useRef({projectId:currentProjectId,page:registryPage,size:registrySize});
+  activeRegistry.current={projectId:currentProjectId,page:registryPage,size:registrySize};
   const [boardVisible,setBoardVisible]=useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -125,18 +131,23 @@ const DocumentManagerContent: React.FC = () => {
   const [reportLoading, setReportLoading] = useState(false);
 
   const loadDocuments = useCallback(async () => {
-    if (!currentProjectId) return;
+    if(activeRegistry.current.projectId!==currentProjectId||activeRegistry.current.page!==registryPage||activeRegistry.current.size!==registrySize)return;
+    const request=++registryRequest.current;
+    if (!currentProjectId) {setDocuments([]);setRegistryTotal(0);return;}
     setLoading(true);
     try {
-      const data = await documentService.listDocuments(currentProjectId);
-      setDocuments(data);
+      const data = await documentService.listDocumentPage(currentProjectId,registryPage,registrySize);
+      if(request!==registryRequest.current||activeRegistry.current.projectId!==currentProjectId)return;
+      setDocuments(data.rows);setRegistryTotal(data.total);
+      if(registryPage>1&&data.rows.length===0)setRegistryPage(Math.max(1,Math.ceil(data.total/registrySize)));
     } catch {
-      message.error('Не удалось загрузить документы');
+      if(request===registryRequest.current)message.error('Не удалось загрузить документы');
     } finally {
-      setLoading(false);
+      if(request===registryRequest.current)setLoading(false);
     }
-  }, [currentProjectId, message]);
+  }, [currentProjectId, registryPage,registrySize,message]);
 
+  useEffect(()=>{setRegistryPage(1);setDocuments([]);setRegistryTotal(0);},[currentProjectId]);
   useEffect(() => {
     loadDocuments();
   }, [loadDocuments]);
@@ -255,6 +266,14 @@ const DocumentManagerContent: React.FC = () => {
     } finally {
       setVersionsLoading(false);
     }
+  };
+
+  const openBoardDocument=async(id:number,kind:'versions'|'remarks')=>{
+    try{
+      const doc:DocumentRecord=documents.find(d=>d.id===id)||await documentService.getDocument(id);
+      if(doc.projectId!==activeRegistry.current.projectId)return;
+      if(kind==='versions')await openVersions(doc);else setRemarkDoc(doc);
+    }catch{message.error('Не удалось открыть документ');}
   };
 
   const refreshVersionComparisons = async () => {
@@ -561,15 +580,15 @@ const DocumentManagerContent: React.FC = () => {
         columns={columns}
         dataSource={documents}
         loading={loading}
-        pagination={{ pageSize: 20 }}
+        pagination={{current:registryPage,pageSize:registrySize,total:registryTotal,showSizeChanger:true,pageSizeOptions:[20,50,100],onChange:(page,size)=>{if(size!==registrySize){setRegistrySize(size);setRegistryPage(1);}else setRegistryPage(page);}}}
         locale={{ emptyText: 'Нет документов' }}
       />
 
       <Modal title="Доска контроля документации" open={boardVisible} footer={null} width="95vw"
         onCancel={()=>setBoardVisible(false)} destroyOnClose>
         {boardVisible&&currentProjectId&&<DocumentControlBoard key={currentProjectId} projectId={currentProjectId}
-          openVersions={id=>{const doc=documents.find(d=>d.id===id);if(doc)void openVersions(doc);}}
-          openRemarks={id=>{const doc=documents.find(d=>d.id===id);if(doc)setRemarkDoc(doc);}}/>}
+          openVersions={id=>void openBoardDocument(id,'versions')}
+          openRemarks={id=>void openBoardDocument(id,'remarks')}/>}
       </Modal>
 
       {/* Модалка создания */}
