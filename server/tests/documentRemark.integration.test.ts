@@ -24,7 +24,8 @@ describe('Remark resolution across revisions',()=>{
     const owner=await User.create({username:'remark-owner',email:'remark-owner@example.test',password:'test-password',role:'user',isActive:true});
     const reviewer=await User.create({username:'remark-reviewer',email:'remark-reviewer@example.test',password:'test-password',role:'user',isActive:true});
     const executor=await User.create({username:'remark-executor',email:'remark-executor@example.test',password:'test-password',role:'user',isActive:true});
-    const doc=await Document.create({projectId:1,name:'Synthetic revision register',createdBy:owner.id});
+    // Each Jest worker has its own in-memory DB but shares the upload directory.
+    const doc=await Document.create({id:100001,projectId:1,name:'Synthetic revision register',createdBy:owner.id});
     const base=await DocumentVersion.create({documentId:doc.id,versionNumber:1,filename:'drawing.pdf',storagePath:'',uploadedBy:owner.id});
     const dir=path.resolve(__dirname,'../uploads/documents',String(doc.id));
     await fs.mkdir(dir,{recursive:true});
