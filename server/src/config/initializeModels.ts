@@ -10,6 +10,7 @@ import { User } from '../models/User';
 import { Document, DocumentVersion, DocumentComparison } from '../models/Document';
 import { DocumentAnnotation } from '../models/DocumentAnnotation';
 import { DocumentRemark } from '../models/DocumentRemark';
+import { DocumentReviewTiming } from '../models/DocumentReviewTiming';
 import { DocumentReview } from '../models/DocumentReview';
 import { isProduction } from './env';
 
@@ -30,6 +31,7 @@ export const initializeModels = async () => {
     DocumentVersion.initialize(sequelize);
     DocumentComparison.initialize(sequelize);
     DocumentReview.initialize(sequelize);
+    DocumentReviewTiming.initialize(sequelize);
     DocumentAnnotation.initialize(sequelize);
     DocumentRemark.initialize(sequelize);
 
@@ -50,6 +52,7 @@ export const initializeModels = async () => {
     DocumentVersion.associate();
     DocumentComparison.associate();
     DocumentReview.associate();
+    DocumentReviewTiming.associate();
     DocumentAnnotation.associate();
     DocumentRemark.associate();
 

@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import { z } from 'zod';
 import { Document, DocumentVersion } from '../models/Document';
+import { DocumentReviewTiming } from '../models/DocumentReviewTiming';
 import { DocumentReview, ReviewStatus } from '../models/DocumentReview';
 import { User } from '../models/User';
 import { ApiError } from '../errors/ApiError';
@@ -69,8 +70,11 @@ export async function saveReview(req: Request, res: Response): Promise<void> {
       const count = await User.count({ where: { id: { [Op.in]: activeIds }, isActive: true }, transaction });
       if (count !== activeIds.length) throw new ApiError(400, 'INVALID_PARTICIPANTS', 'Выберите активных пользователей');
     }
-    if (previous) return previous.update({ ...data, decisions: [] }, { transaction });
-    return DocumentReview.create({ versionId: version.id, ...data }, { transaction });
+    const saved = previous ? await previous.update({ ...data, decisions: [] }, { transaction }) :
+      await DocumentReview.create({ versionId: version.id, ...data }, { transaction });
+    if (data.status === 'in_review')
+      await DocumentReviewTiming.create({versionId:version.id,startedAt:new Date()},{transaction});
+    return saved;
   });
   res.json(result);
 }

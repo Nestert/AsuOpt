@@ -212,6 +212,40 @@ def main():
                 assert remarks["rows"][1]["remark"] is None
                 assert remarks["rows"][0]["points"] == annotations[0]["points"]
                 print("Remark browser smoke test passed: assign, correction on new PDF sheet, verify, second remark remains open.")
+                # Dashboard: current revision and cross-revision remarks; actual due-date and waiting filters.
+                overdue = checked(api.post(API + "/documents", headers=headers, multipart={
+                    "projectId": str(project_id), "name": "Synthetic overdue drawing",
+                    "file": {"name": "synthetic-overdue.pdf", "mimeType": "application/pdf", "buffer": data}
+                }))
+                overdue_path = ROOT / "server" / "uploads" / "documents" / str(overdue["id"]) / "v1_synthetic-overdue.pdf"
+                stack.callback(overdue_path.unlink, missing_ok=True)
+                checked(api.put(API + f'/documents/{overdue["id"]}/versions/{overdue["latestVersion"]["id"]}/review', headers=headers, data={
+                    "revisionLabel": "B", "dueDate": "2000-01-01", "executorIds": [owner["user"]["id"]],
+                    "reviewerIds": [reviewer["user"]["id"]], "status": "in_review"
+                }))
+                register.get_by_role("button", name="Close", exact=True).click()
+                page.reload()
+                page.get_by_role("tab", name="Документы").click()
+                page.get_by_role("button", name="Доска контроля", exact=True).click()
+                board = page.get_by_role("dialog", name="Доска контроля документации")
+                row_a0 = board.get_by_role("row").filter(has_text="Synthetic A0 drawing")
+                row_overdue = board.get_by_role("row").filter(has_text="Synthetic overdue drawing")
+                expect(row_a0.get_by_text("Открыто: 1 · Проверка: 0", exact=True)).to_be_visible()
+                expect(row_a0.get_by_text("Закрыто: 1", exact=True)).to_be_visible()
+                expect(row_overdue.get_by_text("Просрочено", exact=True)).to_be_visible()
+                expect(row_overdue.get_by_text("synthetic-reviewer", exact=True)).to_be_visible()
+                expect(row_overdue.get_by_text("Решение по ревизии", exact=False)).to_be_visible()
+                board.get_by_role("checkbox", name="Только просроченные").check()
+                expect(row_overdue).to_be_visible()
+                expect(row_a0).to_have_count(0)
+                board.get_by_role("checkbox", name="Только просроченные").uncheck()
+                board.get_by_role("checkbox", name="Мои задачи").check()
+                expect(row_overdue).to_be_visible()
+                expect(row_a0).to_be_visible()
+                row_a0.get_by_role("button", name="Открыто: 1 · Проверка: 0").click()
+                register = page.get_by_role("dialog", name="Замечания: Synthetic A0 drawing")
+                expect(register.get_by_text("Закрыто: 1", exact=True)).to_be_visible()
+                print("Control board browser smoke test passed: current versions, cross-revision remarks, overdue/my-task filters, open register.")
                 browser.close()
         except BaseException:
             for log in Path(logs).glob("*.log"):
