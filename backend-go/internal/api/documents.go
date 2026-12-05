@@ -82,7 +82,10 @@ func(s Server) getReview(w http.ResponseWriter,r *http.Request,_ auth.User){
  writeJSON(w,200,value)
 }
 func(s Server) versions(ctx context.Context,id int,include bool)([]map[string]any,error){
- order:="id ASC";if include{order="version_number DESC,id DESC"}
+ return s.orderedVersions(ctx,id,include,include)
+}
+func(s Server) orderedVersions(ctx context.Context,id int,include,descending bool)([]map[string]any,error){
+ order:="id ASC";if descending{order="version_number DESC,id DESC"}
  rows,e:=s.DB.QueryContext(ctx,"SELECT "+versionColumns+" FROM document_versions WHERE document_id=? ORDER BY "+order,id);if e!=nil{return nil,e}
  list:=[]version{};for rows.Next(){var v version;if e=v.scan(rows);e!=nil{rows.Close();return nil,e};list=append(list,v)}
  e=rows.Err();rows.Close();if e!=nil{return nil,e}
