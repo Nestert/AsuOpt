@@ -58,7 +58,7 @@ export default function RemarkRegister({documentId,openPdf}:{documentId:number;o
   return <Space direction="vertical" size="middle" style={{width:'100%'}}>
     <Space wrap>
       <Tag color="red">Открыто: {counts.open}</Tag><Tag color="gold">Ожидает проверки: {counts.awaiting_verification}</Tag><Tag color="green">Закрыто: {counts.closed}</Tag>
-      <Select aria-label="Статус замечания" value={filter} onChange={setFilter} style={{minWidth:190}} options={[
+      <Select getPopupContainer={trigger=>trigger.parentElement || document.body} aria-label="Статус замечания" value={filter} onChange={setFilter} style={{minWidth:190}} options={[
         {value:'all',label:'Все замечания'},...Object.entries(labels).map(([value,label])=>({value,label}))]} />
       <Button onClick={reload}>Обновить</Button>
     </Space>
@@ -101,11 +101,11 @@ export default function RemarkRegister({documentId,openPdf}:{documentId:number;o
       open={!!selected} onCancel={()=>setSelected(null)} onOk={submit} confirmLoading={busy} okText="Сохранить" cancelText="Отмена" destroyOnClose>
       <Form form={form} layout="vertical" preserve={false}>
         {selected?.action==='assign'?<Form.Item name="assigneeId" label="Исполнитель исходной ревизии" rules={[{required:true}]}>
-          <Select options={people.filter(p=>selected.row.executorIds.includes(p.id)).map(p=>({label:p.username,value:p.id}))}/>
+          <Select getPopupContainer={trigger=>trigger.parentElement || document.body} options={people.filter(p=>selected.row.executorIds.includes(p.id)).map(p=>({label:p.username,value:p.id}))}/>
         </Form.Item>:<>
           {selected?.action==='correction'&&<>
             <Form.Item name="versionId" label="Новая PDF-версия" rules={[{required:true}]}>
-              <Select options={register.versions.filter(v=>v.versionNumber>(version(selected.row.versionId)?.versionNumber||0)&&v.filename.toLowerCase().endsWith('.pdf')).map(v=>({label:`${versionLabel(v)} · ${v.filename}`,value:v.id}))}/>
+              <Select getPopupContainer={trigger=>trigger.parentElement || document.body} options={register.versions.filter(v=>v.versionNumber>(version(selected.row.versionId)?.versionNumber||0)&&v.filename.toLowerCase().endsWith('.pdf')).map(v=>({label:`${versionLabel(v)} · ${v.filename}`,value:v.id}))}/>
             </Form.Item>
             <Form.Item name="page" label="Лист новой версии" rules={[{required:true}]}><InputNumber min={1} precision={0}/></Form.Item>
           </>}
