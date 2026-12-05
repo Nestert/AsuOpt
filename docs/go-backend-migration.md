@@ -1,0 +1,111 @@
+# Миграция серверного backend AsuOpt на Go
+
+Согласовано 5 декабря 2026. Цель — весь серверный backend, React оставить; текущий MuPDF/Python worker не переписывать без проверки.
+
+## План и критерии
+
+1. Go foundation: native HTTP, конфигурация/SQLite, совместимый JWT, read-only регистры и доска. Начальная сборка только на синтетической БД, не развернуть в production.
+2. Авторизация (login/register, bcrypt, ограничения запросов, токены), проекты и все справочники, CRUD и транзакции.
+3. Жизненный цикл документации: запись ревизий/замечаний, загрузка/скачивание, файлы и PDF worker, аудит и сравнение.
+4. Устройства, КИП, ЗРА, сигналы и связи; валидация, экспорт/импорт и управление БД.
+5. Полная контрактная и браузерная проверка, права доступа, side effects, миграции, нагрузка, backup/rollback. Только затем отдельно согласованный cutover.
+
+Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
+
+## Матрица маршрутов (89 всего; 8 проверены)
+
+| Метод и маршрут | Модуль | Статус Go |
+|---|---|---|
+| `POST /api/auth/register` | authRoutes | remaining |
+| `POST /api/auth/login` | authRoutes | remaining |
+| `GET /api/auth/me` | authRoutes | tested – phase 1 |
+| `POST /api/auth/logout` | authRoutes | tested – phase 1 |
+| `GET /api/database/tables` | databaseRoutes | remaining |
+| `DELETE /api/database/tables/:tableName` | databaseRoutes | remaining |
+| `GET /api/device-references` | deviceReferenceRoutes | remaining |
+| `GET /api/device-references/tree` | deviceReferenceRoutes | remaining |
+| `DELETE /api/device-references/clear` | deviceReferenceRoutes | remaining |
+| `DELETE /api/device-references/duplicates` | deviceReferenceRoutes | remaining |
+| `GET /api/device-references/search` | deviceReferenceRoutes | remaining |
+| `POST /api/device-references/by-ids` | deviceReferenceRoutes | remaining |
+| `PUT /api/device-references/batch` | deviceReferenceRoutes | remaining |
+| `GET /api/device-references/:id` | deviceReferenceRoutes | remaining |
+| `PUT /api/device-references/:id` | deviceReferenceRoutes | remaining |
+| `DELETE /api/device-references/:id` | deviceReferenceRoutes | remaining |
+| `POST /api/device-references` | deviceReferenceRoutes | remaining |
+| `GET /api/devices/tree` | deviceRoutes | remaining |
+| `GET /api/devices` | deviceRoutes | remaining |
+| `GET /api/devices/search` | deviceRoutes | remaining |
+| `GET /api/devices/:parentId/children` | deviceRoutes | remaining |
+| `DELETE /api/devices/clear` | deviceRoutes | remaining |
+| `GET /api/devices/:id` | deviceRoutes | remaining |
+| `POST /api/devices` | deviceRoutes | remaining |
+| `PUT /api/devices/:id` | deviceRoutes | remaining |
+| `DELETE /api/devices/:id` | deviceRoutes | remaining |
+| `GET /api/device-type-signals/unique-device-types` | deviceTypeSignalRoutes | remaining |
+| `GET /api/device-type-signals/unique-device-types-reference` | deviceTypeSignalRoutes | remaining |
+| `GET /api/device-type-signals/summary` | deviceTypeSignalRoutes | remaining |
+| `GET /api/documents/page` | documentRoutes | tested – phase 1 |
+| `GET /api/documents/control-board-page` | documentRoutes | tested – phase 1 |
+| `GET /api/documents/control-board` | documentRoutes | remaining |
+| `GET /api/documents/:id/remarks` | documentRoutes | remaining |
+| `PUT /api/documents/:id/remarks/:annotationId/assignee` | documentRoutes | remaining |
+| `POST /api/documents/:id/remarks/:annotationId/correction` | documentRoutes | remaining |
+| `POST /api/documents/:id/remarks/:annotationId/verify` | documentRoutes | remaining |
+| `GET /api/documents/:id/versions/:versionId/pages/:page` | documentRoutes | remaining |
+| `GET /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | remaining |
+| `POST /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | remaining |
+| `GET /api/documents/review-users` | documentRoutes | tested – phase 1 |
+| `GET /api/documents/:id/versions/:versionId/review` | documentRoutes | tested – phase 1 |
+| `PUT /api/documents/:id/versions/:versionId/review` | documentRoutes | remaining |
+| `POST /api/documents/:id/versions/:versionId/review/decision` | documentRoutes | remaining |
+| `GET /api/documents` | documentRoutes | remaining |
+| `POST /api/documents` | documentRoutes | remaining |
+| `GET /api/documents/:id` | documentRoutes | tested – phase 1 |
+| `GET /api/documents/:id/versions` | documentRoutes | tested – phase 1 |
+| `POST /api/documents/:id/versions` | documentRoutes | remaining |
+| `GET /api/documents/:id/versions/:versionId/download` | documentRoutes | remaining |
+| `GET /api/documents/:id/versions/:versionId/comparison` | documentRoutes | remaining |
+| `GET /api/documents/:id/comparisons/:comparisonId` | documentRoutes | remaining |
+| `GET /api/documents/:id/comparisons/:comparisonId/download` | documentRoutes | remaining |
+| `DELETE /api/documents/:id` | documentRoutes | remaining |
+| `GET /api/exports/excel` | exportRoutes | remaining |
+| `POST /api/exports/signals` | exportRoutes | remaining |
+| `POST /api/exports/signals/pdf` | exportRoutes | remaining |
+| `POST /api/exports/questionnaire` | exportRoutes | remaining |
+| `POST /api/import/analyze` | importRoutes | remaining |
+| `POST /api/import/kip` | importRoutes | remaining |
+| `POST /api/import/zra` | importRoutes | remaining |
+| `POST /api/import/signal-categories` | importRoutes | remaining |
+| `POST /api/import/assign-signals/:deviceType` | importRoutes | remaining |
+| `POST /api/import/assign-signals-all` | importRoutes | remaining |
+| `POST /api/import/temp` | importRoutes | remaining |
+| `GET /api/import/stats` | importRoutes | remaining |
+| `GET /api/kip` | kipRoutes | remaining |
+| `GET /api/kip/:id` | kipRoutes | remaining |
+| `PUT /api/kip/:id` | kipRoutes | remaining |
+| `GET /api/projects` | projectRoutes | remaining |
+| `POST /api/projects` | projectRoutes | remaining |
+| `GET /api/projects/:id` | projectRoutes | remaining |
+| `PUT /api/projects/:id` | projectRoutes | remaining |
+| `DELETE /api/projects/:id` | projectRoutes | remaining |
+| `GET /api/projects/:id/export` | projectRoutes | remaining |
+| `POST /api/projects/:id/copy` | projectRoutes | remaining |
+| `GET /api/projects/:id/stats` | projectRoutes | remaining |
+| `GET /api/signals` | signalRoutes | remaining |
+| `GET /api/signals/summary` | signalRoutes | remaining |
+| `GET /api/signals/type/:type` | signalRoutes | remaining |
+| `GET /api/signals/device/:deviceId` | signalRoutes | remaining |
+| `POST /api/signals/assign` | signalRoutes | remaining |
+| `POST /api/signals` | signalRoutes | remaining |
+| `DELETE /api/signals/clear` | signalRoutes | remaining |
+| `DELETE /api/signals/device/:deviceId/signal/:signalId` | signalRoutes | remaining |
+| `PUT /api/signals/:id` | signalRoutes | remaining |
+| `DELETE /api/signals/:id` | signalRoutes | remaining |
+| `GET /api/zra` | zraRoutes | remaining |
+| `GET /api/zra/:id` | zraRoutes | remaining |
+| `PUT /api/zra/:id` | zraRoutes | remaining |
+
+## Проверка первого этапа
+
+[CI Go backend migration #2](https://github.com/Nestert/AsuOpt/actions/runs/47557401333): Go build/test/vet и 35 сравнений реальных HTTP-ответов на одной синтетической БД прошли. Обязательное истечение JWT проверено отдельно. Проверены восемь указанных маршрутов, не весь сервер; прежний backend не отключён.
