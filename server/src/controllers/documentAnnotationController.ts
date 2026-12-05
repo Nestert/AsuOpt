@@ -8,7 +8,7 @@ import os from 'os';
 import { DocumentVersion } from '../models/Document';
 import { DocumentReview } from '../models/DocumentReview';
 import { DocumentAnnotation } from '../models/DocumentAnnotation';
-import { sequelize } from '../config/database';
+import { documentReviewTransaction } from '../config/documentReviewTransaction';
 import { User } from '../models/User';
 import { ApiError } from '../errors/ApiError';
 
@@ -66,7 +66,7 @@ export async function createAnnotation(req: Request, res: Response): Promise<voi
       allowed.decisions.some(d => d.reviewerId === actorId))
     throw new ApiError(403, 'FORBIDDEN', 'Пометки доступны назначенному проверяющему до решения');
   await render(version, page);
-  const annotation = await sequelize.transaction(async transaction => {
+  const annotation = await documentReviewTransaction(async transaction => {
     const review = await DocumentReview.findByPk(version.id, { transaction });
     if (!review || review.status !== 'in_review' || !review.reviewerIds.includes(actorId) ||
         review.decisions.some(d => d.reviewerId === actorId))

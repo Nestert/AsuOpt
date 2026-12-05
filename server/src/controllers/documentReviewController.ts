@@ -5,7 +5,7 @@ import { Document, DocumentVersion } from '../models/Document';
 import { DocumentReview, ReviewStatus } from '../models/DocumentReview';
 import { User } from '../models/User';
 import { ApiError } from '../errors/ApiError';
-import { sequelize } from '../config/database';
+import { documentReviewTransaction } from '../config/documentReviewTransaction';
 
 const ids = z.array(z.number().int().positive()).max(100).refine(a => new Set(a).size === a.length);
 const reviewSchema = z.object({
@@ -50,7 +50,7 @@ export async function saveReview(req: Request, res: Response): Promise<void> {
   if (!parsed.success) throw new ApiError(400, 'INVALID_REVIEW', 'Проверьте ревизию, дату и состав участников');
   const data = parsed.data;
   const actor = req.user!;
-  const result = await sequelize.transaction(async transaction => {
+  const result = await documentReviewTransaction(async transaction => {
     const previous = await DocumentReview.findByPk(version.id, { transaction });
     const oldStatus = previous?.status ?? 'draft';
     const canManage = actor.role === 'admin' || doc.createdBy === actor.id;
@@ -85,7 +85,7 @@ export async function decideReview(req: Request, res: Response): Promise<void> {
   const parsed = decisionSchema.safeParse(req.body);
   if (!parsed.success) throw new ApiError(400, 'INVALID_DECISION', 'Укажите решение и причину возврата');
   const actorId = req.user!.id;
-  const result = await sequelize.transaction(async transaction => {
+  const result = await documentReviewTransaction(async transaction => {
     const review = await DocumentReview.findByPk(version.id, { transaction });
     if (!review || review.status !== 'in_review')
       throw new ApiError(409, 'REVIEW_NOT_OPEN', 'Ревизия не на проверке');

@@ -44,6 +44,14 @@ describe('Document revision workflow', () => {
     const persisted = await request(app).get(endpoint()+'/review').set('Authorization',auth(owner));
     expect(persisted.body.decisions).toHaveLength(2);
   });
+  it('preserves simultaneous approval decisions from two reviewers', async () => {
+    await request(app).put(endpoint()+'/review').set('Authorization',auth(owner)).send({revisionLabel:'A',dueDate:null,executorIds:[owner.id],reviewerIds:[first.id,second.id],status:'in_review'}).expect(200);
+    const responses = await Promise.all([first, second].map(user => request(app).post(endpoint()+'/review/decision').set('Authorization',auth(user)).send({decision:'approved',comment:'Checked'})));
+    expect(responses.map(r=>r.status)).toEqual([200,200]);
+    const persisted = await request(app).get(endpoint()+'/review').set('Authorization',auth(owner)).expect(200);
+    expect(persisted.body.status).toBe('approved');
+    expect(persisted.body.decisions.map(d=>d.reviewerId).sort()).toEqual([first.id,second.id].sort());
+  });
   it('keeps returned revision linked to its original version and starts next revision separately', async () => {
     await request(app).put(endpoint()+'/review').set('Authorization',auth(owner)).send({revisionLabel:'A',dueDate:null,executorIds:[owner.id],reviewerIds:[first.id],status:'in_review'}).expect(200);
     const returned = await request(app).post(endpoint()+'/review/decision').set('Authorization',auth(first)).send({decision:'returned',comment:'Correct label'});
