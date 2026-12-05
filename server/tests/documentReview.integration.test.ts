@@ -61,6 +61,29 @@ describe('Document revision workflow', () => {
     expect(fresh.body.status).toBe('draft');
     expect(fresh.body.decisions).toEqual([]);
   });
+  it('renders larger bounded previews of synthetic engineering sheets while preserving source bytes', async () => {
+    const directory = path.resolve(__dirname,'../uploads/documents',String(doc.id));
+    await fs.mkdir(directory,{recursive:true});
+    const file = path.join(directory,'synthetic-large.pdf');
+    try {
+      execFileSync('python3',['-c','import fitz,sys; d=fitz.open(); p=d.new_page(width=3370,height=2384); p.insert_text((100,100),"XT-001",fontsize=7.1); p=d.new_page(width=3370,height=2384); p.set_rotation(90); d.save(sys.argv[1])',file]);
+      await version.update({storagePath:path.relative(path.resolve(__dirname,'..'),file)});
+      const before = createHash('sha256').update(await fs.readFile(file)).digest('hex');
+      const get = (page: number, zoom: number) => request(app).get(endpoint()+'/pages/'+page+'?zoom='+zoom).set('Authorization',auth(first));
+      const normal = await get(1,100).expect(200);
+      const zoomed = await get(1,300).expect(200);
+      const rotated = await get(2,300).expect(200);
+      const dimensions = (b: Buffer) => [b.readUInt32BE(16),b.readUInt32BE(20)];
+      expect(dimensions(normal.body)[0]).toBe(2200);
+      const [w,h] = dimensions(zoomed.body);
+      expect(w).toBeGreaterThan(4400);
+      expect(w*h).toBeLessThanOrEqual(24_020_000);
+      expect(dimensions(rotated.body)).toEqual([h,w]);
+      expect(zoomed.headers['x-pdf-pages']).toBe('2');
+      await get(1,999).expect(400);
+      expect(createHash('sha256').update(await fs.readFile(file)).digest('hex')).toBe(before);
+    } finally { await fs.rm(directory,{recursive:true,force:true}); }
+  });
   it('stores page graphics without changing the original synthetic PDF', async () => {
     const directory = path.resolve(__dirname,'../uploads/documents',String(doc.id));
     await fs.mkdir(directory,{recursive:true});

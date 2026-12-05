@@ -29,13 +29,13 @@ async function context(req: Request) {
   if (!version.filename.toLowerCase().endsWith('.pdf')) throw new ApiError(400, 'NOT_PDF', 'Документ не является PDF');
   return { page, version };
 }
-async function render(version: DocumentVersion, page: number) {
+async function render(version: DocumentVersion, page: number, zoom = 100) {
   const file = path.resolve(__dirname, '../..', version.storagePath);
   if (!file.startsWith(storageRoot + path.sep)) throw new ApiError(404, 'FILE_NOT_FOUND', 'Файл не найден');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'asuopt-preview-'));
   const png = path.join(dir, 'page.png');
   try {
-    const { stdout } = await exec('python3', [worker, file, String(page), png], { timeout: 30_000, maxBuffer: 32_000 });
+    const { stdout } = await exec('python3', [worker, file, String(page), png, String(zoom)], { timeout: 30_000, maxBuffer: 32_000 });
     const pages = Number(stdout.trim());
     if (!Number.isInteger(pages) || pages < page) throw new Error('invalid page count');
     return { pages, image: await fs.readFile(png) };
@@ -45,7 +45,10 @@ async function render(version: DocumentVersion, page: number) {
 }
 export async function previewPage(req: Request, res: Response): Promise<void> {
   const { page, version } = await context(req);
-  const { pages, image } = await render(version, page);
+  const zoom = Number(req.query.zoom ?? 100);
+  if (![100, 150, 200, 250, 300].includes(zoom))
+    throw new ApiError(400, 'INVALID_ZOOM', 'Недопустимый масштаб PDF');
+  const { pages, image } = await render(version, page, zoom);
   res.setHeader('X-PDF-Pages', String(pages));
   res.setHeader('Access-Control-Expose-Headers', 'X-PDF-Pages');
   res.setHeader('Cache-Control', 'no-store');

@@ -724,8 +724,8 @@ export const authService = {
 
 // Сервис для работы с документами
 export const documentService = {
-  getPdfPage: async (documentId: number, versionId: number, page: number) => {
-    const response = await api.get(`/documents/${documentId}/versions/${versionId}/pages/${page}`, { responseType: 'blob' });
+  getPdfPage: async (documentId: number, versionId: number, page: number, zoom = 100) => {
+    const response = await api.get(`/documents/${documentId}/versions/${versionId}/pages/${page}`, { responseType: 'blob', params: { zoom } });
     return { image: response.data as Blob, pages: Number(response.headers['x-pdf-pages']) };
   },
   listAnnotations: async (documentId: number, versionId: number, page: number) =>

@@ -12,7 +12,7 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v));
 function shapeElement(d: Drawing, color: string) {
   if (d.points.length < 2) return null;
   const [a,b] = d.points;
-  if (d.shape === 'rectangle') return <rect x={Math.min(a.x,b.x)*1000} y={Math.min(a.y,b.y)*1000}
+  if (d.shape === 'rectangle') return <rect aria-label="Прямоугольное замечание" x={Math.min(a.x,b.x)*1000} y={Math.min(a.y,b.y)*1000}
     width={Math.abs(a.x-b.x)*1000} height={Math.abs(a.y-b.y)*1000} fill="none"
     stroke={color} strokeWidth={3} vectorEffect="non-scaling-stroke" />;
   return <polyline points={d.points.map(p => `${p.x*1000},${p.y*1000}`).join(' ')} fill="none"
@@ -37,7 +37,7 @@ export default function PdfReview({ documentId, versionId }: Props) {
   useEffect(() => {
     let alive = true; let objectUrl = '';
     setUrl(''); setError(false); setDraft(null); setComment(''); setAnnotations([]); setActiveId(null); setAllowed(false);
-    Promise.all([documentService.getPdfPage(documentId, versionId, page),
+    Promise.all([documentService.getPdfPage(documentId, versionId, page, zoom),
       documentService.listAnnotations(documentId, versionId, page), documentService.getReview(documentId, versionId)])
       .then(([p, a, review]) => {
         if (!alive) return;
@@ -46,7 +46,7 @@ export default function PdfReview({ documentId, versionId }: Props) {
           !review.decisions.some((d: { reviewerId: number }) => d.reviewerId === user.id));
       }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [documentId, versionId, page, user]);
+  }, [documentId, versionId, page, zoom, user]);
   const point = (e: React.PointerEvent<SVGSVGElement>): Point => {
     const rect = e.currentTarget.getBoundingClientRect();
     return { x: clamp((e.clientX-rect.left)/rect.width), y: clamp((e.clientY-rect.top)/rect.height) };
