@@ -246,6 +246,33 @@ def main():
                 register = page.get_by_role("dialog", name="Замечания: Synthetic A0 drawing")
                 expect(register.get_by_text("Закрыто: 1", exact=True)).to_be_visible()
                 print("Control board browser smoke test passed: current versions, cross-revision remarks, overdue/my-task filters, open register.")
+                # More than one server page; links from the board must open a document
+                # not currently loaded in the registry table.
+                register.get_by_role("button", name="Close", exact=True).click()
+                board.get_by_role("button", name="Close", exact=True).click()
+                for idx in range(51):
+                    extra = checked(api.post(API + "/documents", headers=headers, multipart={
+                        "projectId": str(project_id), "name": f"ZZ synthetic {idx:03d}",
+                        "file": {"name": "synthetic-page.pdf", "mimeType": "application/pdf", "buffer": data}
+                    }))
+                    extra_path = ROOT / "server" / "uploads" / "documents" / str(extra["id"]) / "v1_synthetic-page.pdf"
+                    stack.callback(extra_path.unlink, missing_ok=True)
+                page.reload()
+                page.get_by_role("tab", name="Документы").click()
+                expect(page.get_by_role("row").filter(has_text="ZZ synthetic 050")).to_be_visible()
+                expect(page.get_by_role("row").filter(has_text="Synthetic A0 drawing")).to_have_count(0)
+                page.get_by_role("button", name="Доска контроля", exact=True).click()
+                board = page.get_by_role("dialog", name="Доска контроля документации")
+                expect(board.get_by_role("row").filter(has_text="Synthetic A0 drawing")).to_be_visible()
+                board.get_by_role("row").filter(has_text="Synthetic A0 drawing").get_by_role("button", name="Открыто: 1 · Проверка: 0").click()
+                register = page.get_by_role("dialog", name="Замечания: Synthetic A0 drawing")
+                expect(register.get_by_text("Закрыто: 1", exact=True)).to_be_visible()
+                register.get_by_role("button", name="Close", exact=True).click()
+                board.get_by_role("button", name="Close", exact=True).click()
+                expect(board).not_to_be_visible()
+                page.get_by_role("tabpanel", name="Документы").locator(".ant-pagination-item[title='2']").click()
+                expect(page.get_by_role("row").filter(has_text="Synthetic A0 drawing")).to_be_visible()
+                print("Pagination browser smoke test passed: server pages and board link to document outside registry page.")
                 browser.close()
         except BaseException:
             for log in Path(logs).glob("*.log"):

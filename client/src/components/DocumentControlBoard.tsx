@@ -1,13 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Empty, Space, Spin, Table, Tag, Typography } from 'antd';
 import { documentService } from '../services/api';
-import { useAuth } from '../contexts/AuthContext';
 
 type Status='draft'|'in_review'|'returned'|'approved';
 type Action={kind:string;userId:number|null;userName:string|null;count:number;active:boolean|null};
 type Row={documentId:number;name:string;versionNumber:number|null;revisionLabel:string|null;status:Status;dueDate:string|null;overdue:boolean;
   stageElapsedMs:number|null;reviewElapsedMs:number|null;correctionElapsedMs:number|null;correctionActive:boolean;remarks:{open:number;awaiting:number;closed:number};actions:Action[]};
-type Board={asOf:string;date:string;rows:Row[]};
+type Board={asOf:string;date:string;rows:Row[];total:number;metrics:{documents:number;inReview:number;correctionActive:number;approved:number;overdue:number}};
 const labels:Record<Status,string>={draft:'В разработке',in_review:'На проверке',returned:'На доработке',approved:'Согласовано'};
 const colors:Record<Status,string>={draft:'default',in_review:'blue',returned:'orange',approved:'green'};
 const actionLabels:Record<string,string>={review:'Решение по ревизии',develop:'Разработка / доработка',assign_revision:'Назначить исполнителя',
@@ -23,30 +22,36 @@ function duration(ms:number|null){
   return days?`${days} дн ${hours} ч`:hours?`${hours} ч ${minutes%60} мин`:`${minutes} мин`;
 }
 export default function DocumentControlBoard({projectId,openVersions,openRemarks}:{projectId:number;openVersions:(id:number)=>void;openRemarks:(id:number)=>void}){
-  const {user}=useAuth();
   const [board,setBoard]=useState<Board|null>(null);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState(false);
   const [mine,setMine]=useState(false);
   const [overdueOnly,setOverdueOnly]=useState(false);
   const [filter,setFilter]=useState<Status|'all'>('all');
+  const [page,setPage]=useState(1);const [pageSize,setPageSize]=useState(50);
+  const requestRef=useRef(0);
   const reload=useCallback(async()=>{
+    const request=++requestRef.current;
     setLoading(true);
-    try{setBoard(await documentService.getControlBoard(projectId,localDate()));setError(false);}
-    catch{setError(true);}finally{setLoading(false);}
-  },[projectId]);
+    try{
+      const next=await documentService.getControlBoardPage(projectId,localDate(),page,pageSize,filter,overdueOnly,mine);
+      if(request!==requestRef.current)return;
+      setBoard(next);setError(false);
+      if(page>1&&next.rows.length===0)setPage(Math.max(1,Math.ceil(next.total/pageSize)));
+    }catch{if(request===requestRef.current)setError(true);}
+    finally{if(request===requestRef.current)setLoading(false);}
+  },[projectId,page,pageSize,filter,overdueOnly,mine]);
   useEffect(()=>{void reload();},[reload]);
   if(error)return <Alert type="error" message="Не удалось загрузить доску" action={<Button onClick={reload}>Повторить</Button>}/>;
   if(!board)return <Spin/>;
-  const count=(status:Status)=>board.rows.filter(r=>r.status===status).length;
   const metrics=[
-    {title:'Документов',value:board.rows.length,color:'#283247'},
-    {title:'На проверке',value:count('in_review'),color:'#1677ff'},
-    {title:'Доработка после возврата',value:board.rows.filter(r=>r.correctionActive).length,color:'#d46b08'},
-    {title:'Согласовано',value:count('approved'),color:'#389e0d'},
-    {title:'Просрочено',value:board.rows.filter(r=>r.overdue).length,color:'#cf1322'},
+    {title:'Документов',value:board.metrics.documents,color:'#283247'},
+    {title:'На проверке',value:board.metrics.inReview,color:'#1677ff'},
+    {title:'Доработка после возврата',value:board.metrics.correctionActive,color:'#d46b08'},
+    {title:'Согласовано',value:board.metrics.approved,color:'#389e0d'},
+    {title:'Просрочено',value:board.metrics.overdue,color:'#cf1322'},
   ];
-  const rows=board.rows.filter(r=>(filter==='all'||r.status===filter)&&(!overdueOnly||r.overdue)&&(!mine||r.actions.some(a=>a.userId===user?.id)));
+  const rows=board.rows;
   const columns=[
     {title:'Документ / ревизия',key:'document',width:230,render:(_:unknown,r:Row)=><Space direction="vertical" size={2}>
       <Button type="link" style={{padding:0,textAlign:'left',whiteSpace:'normal',height:'auto'}} onClick={()=>openVersions(r.documentId)}>{r.name}</Button>
@@ -78,18 +83,18 @@ export default function DocumentControlBoard({projectId,openVersions,openRemarks
       </Card>)}
     </div>
     <Space wrap>
-      <select aria-label="Этап документа" value={filter} onChange={e=>setFilter(e.target.value as Status|'all')}
+      <select aria-label="Этап документа" value={filter} onChange={e=>{setPage(1);setFilter(e.target.value as Status|'all');}}
         style={{padding:'6px 10px',border:'1px solid #d9d9d9',borderRadius:4}}>
         <option value="all">Все этапы</option>
         {Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
       </select>
-      <Checkbox checked={mine} onChange={e=>setMine(e.target.checked)}>Мои задачи</Checkbox>
-      <Checkbox checked={overdueOnly} onChange={e=>setOverdueOnly(e.target.checked)}>Только просроченные</Checkbox>
+      <Checkbox checked={mine} onChange={e=>{setPage(1);setMine(e.target.checked);}}>Мои задачи</Checkbox>
+      <Checkbox checked={overdueOnly} onChange={e=>{setPage(1);setOverdueOnly(e.target.checked);}}>Только просроченные</Checkbox>
       <Button onClick={reload} loading={loading}>Обновить</Button>
       <Typography.Text type="secondary">Снимок: {new Date(board.asOf).toLocaleString('ru-RU')}</Typography.Text>
     </Space>
     <Table size="small" rowKey="documentId" columns={columns} dataSource={rows} loading={loading} scroll={{x:1190}}
-      pagination={{pageSize:20}} locale={{emptyText:<Empty description="Нет документов по выбранным условиям"/>}}/>
+      pagination={{current:page,pageSize,total:board.total,showSizeChanger:true,pageSizeOptions:[20,50,100],onChange:(p,size)=>{if(size!==pageSize){setPageSize(size);setPage(1);}else setPage(p);}}} locale={{emptyText:<Empty description="Нет документов по выбранным условиям"/>}}/>
     <Typography.Text type="secondary">Показано время календарного ожидания, не трудозатраты. Для старых ревизий без записи начала проверки длительность неизвестна. Замечания учитываются по всем ревизиям документа.</Typography.Text>
   </Space>;
 }

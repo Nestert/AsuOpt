@@ -4,12 +4,15 @@ import * as documentController from '../controllers/documentController';
 
 import * as annotationController from '../controllers/documentAnnotationController';
 import * as remarkController from '../controllers/documentRemarkController';
+import * as pageController from '../controllers/documentPageController';
 import * as controlController from '../controllers/documentControlController';
 import * as reviewController from '../controllers/documentReviewController';
 
 const router = express.Router();
 
 router.use(authenticateToken);
+router.get('/page', (req,res,next)=>{pageController.listDocumentPage(req,res).catch(next);});
+router.get('/control-board-page', (req,res,next)=>{pageController.controlBoardPage(req,res).catch(next);});
 router.get('/control-board', (req, res, next) => { controlController.controlBoard(req, res).catch(next); });
 router.get('/:id/remarks', (req, res, next) => { remarkController.listRemarks(req, res).catch(next); });
 router.put('/:id/remarks/:annotationId/assignee', (req, res, next) => { remarkController.assignRemark(req, res).catch(next); });

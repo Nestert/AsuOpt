@@ -83,5 +83,37 @@ describe('Document control board',()=>{
     const approved=rows.find(r=>r.documentId===done.doc.id);
     expect(approved.overdue).toBe(false);
     expect(approved.actions).toEqual([]);
+    // Compare page/filter semantics against the legacy complete result.
+    const paged=(query:string,actor=owner)=>request(app).get('/api/documents/control-board-page?projectId=1&date=2026-12-05&pageSize=2'+query).set('Authorization',auth(actor)).expect(200);
+    const firstPage=await paged('&page=1');const secondPage=await paged('&page=2');
+    expect(firstPage.body.total).toBe(rows.length);
+    expect([...firstPage.body.rows,...secondPage.body.rows].map(r=>r.documentId)).toEqual(rows.map(r=>r.documentId));
+    for(const row of [...firstPage.body.rows,...secondPage.body.rows]){
+      const old=rows.find(r=>r.documentId===row.documentId);
+      expect(row).toMatchObject({status:old.status,dueDate:old.dueDate,overdue:old.overdue,actions:old.actions,
+        remarks:old.remarks,correctionActive:old.correctionActive,pendingReviewerIds:old.pendingReviewerIds});
+    }
+    expect(firstPage.body.metrics).toEqual({documents:rows.length,inReview:rows.filter(r=>r.status==='in_review').length,
+      correctionActive:rows.filter(r=>r.correctionActive).length,approved:rows.filter(r=>r.status==='approved').length,overdue:rows.filter(r=>r.overdue).length});
+    const onlyLate=await paged('&overdue=1');
+    expect(onlyLate.body.rows.map(r=>r.documentId)).toEqual(rows.filter(r=>r.overdue).map(r=>r.documentId));
+    expect(onlyLate.body.metrics).toEqual(firstPage.body.metrics);
+    const mine=await paged('&mine=1',second);
+    expect(mine.body.rows.map(r=>r.documentId)).toEqual(rows.filter(r=>r.actions.some(a=>a.userId===second.id)).map(r=>r.documentId));
+    const filtered=await paged('&status=draft');
+    expect(filtered.body.rows.map(r=>r.documentId)).toEqual(rows.filter(r=>r.status==='draft').map(r=>r.documentId));
+    const legacyRegistry=await request(app).get('/api/documents?projectId=1').set('Authorization',auth(owner)).expect(200);
+    const registry=(page:number)=>request(app).get('/api/documents/page?projectId=1&pageSize=2&page='+page).set('Authorization',auth(owner)).expect(200);
+    const reg1=await registry(1),reg2=await registry(2);
+    expect(reg1.body.total).toBe(4);
+    const latest=[...reg1.body.rows,...reg2.body.rows];
+    expect(new Set(latest.map(r=>r.id))).toEqual(new Set(legacyRegistry.body.map(r=>r.id)));
+    for(const row of latest){
+      const old=legacyRegistry.body.find(r=>r.id===row.id);
+      expect(row.latestVersion.id).toBe(old.latestVersion.id);
+      expect(row.versions).toBeUndefined();
+      if(old.latestVersion.review)expect(row.latestVersion.review.status).toBe(old.latestVersion.review.status);
+    }
+
   });
 });

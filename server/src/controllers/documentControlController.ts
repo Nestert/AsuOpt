@@ -33,12 +33,17 @@ export async function controlBoard(req:Request,res:Response):Promise<void>{
     throw new ApiError(400,'INVALID_BOARD_QUERY','Укажите проект и календарную дату');
   if(!await Project.findByPk(projectId)) throw new ApiError(404,'NOT_FOUND','Проект не найден');
   const docs=await Document.findAll({where:{projectId},order:[['name','ASC'],['id','ASC']]});
-  const versions=await DocumentVersion.findAll({where:{documentId:{[Op.in]:docs.map(d=>d.id)}},order:[['versionNumber','DESC'],['id','DESC']]});
+  const rows=await buildControlRows(docs,now,today);
+  res.json({asOf:now.toISOString(),date:today,rows});
+}
+
+export async function buildControlRows(docs:Document[],now:Date,today:string){
+  const versions=await DocumentVersion.findAll({where:{documentId:{[Op.in]:docs.map(d=>d.id)}},attributes:['id','documentId','versionNumber','createdAt'],order:[['versionNumber','DESC'],['id','DESC']]});
   const versionIds=versions.map(v=>v.id);
   const reviews=await DocumentReview.findAll({where:{versionId:{[Op.in]:versionIds}}});
   const timings=await DocumentReviewTiming.findAll({where:{versionId:{[Op.in]:versionIds}}});
   const marks=await DocumentAnnotation.findAll({where:{versionId:{[Op.in]:versionIds}},attributes:['id','versionId','authorId']});
-  const remarks=await DocumentRemark.findAll({where:{annotationId:{[Op.in]:marks.map(m=>m.id)}}});
+  const remarks=await DocumentRemark.findAll({where:{annotationId:{[Op.in]:marks.map(m=>m.id)}},attributes:['annotationId','assigneeId','status']});
   const users=await User.findAll({attributes:['id','username','isActive']});
   const reviewBy=new Map(reviews.map(r=>[r.versionId,r]));
   const timingBy=new Map(timings.map(t=>[t.versionId,toTime(t.startedAt)]));
@@ -103,5 +108,5 @@ export async function controlBoard(req:Request,res:Response):Promise<void>{
       actions:actions.map(a=>({...a,userName:a.userId===null?null:userBy.get(a.userId)?.username??null,
         active:a.userId===null?null:userBy.get(a.userId)?.isActive??false}))};
   });
-  res.json({asOf:now.toISOString(),date:today,rows});
+  return rows;
 }
