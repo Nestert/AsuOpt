@@ -155,6 +155,65 @@ def main():
                 original = api.get(endpoint + "/download", headers=headers)
                 assert original.ok and hashlib.sha256(original.body()).digest() == hashlib.sha256(data).digest()
                 print("Browser smoke test passed: login, PDF, rectangle, stroke, zoom, pages, reopen, unchanged PDF.")
+                # The first mark is assigned and resolved; the second stays open.
+                modal.get_by_role("button", name="Close", exact=True).click()
+                page.get_by_role("dialog", name="История версий: Synthetic A0 drawing").get_by_role("button", name="Close", exact=True).click()
+                row.get_by_role("button", name="Замечания", exact=True).click()
+                register = page.get_by_role("dialog", name="Замечания: Synthetic A0 drawing")
+                expect(register.get_by_text("Открыто: 2", exact=True)).to_be_visible()
+                first_card = register.locator(".ant-card").filter(has_text="Rectangle remark")
+                first_card.get_by_role("button", name="Назначить ответственного").click()
+                assign = page.get_by_role("dialog", name="Назначение ответственного")
+                assign.get_by_role("combobox").click()
+                page.locator(".ant-select-item-option").filter(has_text="synthetic-owner").click()
+                assign.get_by_role("button", name="Сохранить", exact=True).click()
+                expect(first_card.get_by_text("Ответственный: synthetic-owner", exact=True)).to_be_visible()
+                reviewer_headers = {"Authorization": "Bearer " + reviewer["token"]}
+                checked(api.post(endpoint + "/review/decision", headers=reviewer_headers, data={
+                    "decision": "returned", "comment": "Correct the label"}))
+                corrected = fitz.open(stream=data, filetype="pdf")
+                corrected[1].insert_text((100, 100), "CORRECTED", fontsize=15)
+                corrected_data = corrected.tobytes()
+                corrected.close()
+                new_version = checked(api.post(API + f"/documents/{document_id}/versions", headers=headers, multipart={
+                    "changeComment": "Corrected tag",
+                    "file": {"name": "synthetic-corrected.pdf", "mimeType": "application/pdf", "buffer": corrected_data}
+                }))
+                correction_path = ROOT / "server" / "uploads" / "documents" / str(document_id) / "v2_synthetic-corrected.pdf"
+                stack.callback(correction_path.unlink, missing_ok=True)
+                owner_page = browser.new_page(viewport={"width": 1600, "height": 1200})
+                owner_page.goto(BASE)
+                owner_page.get_by_placeholder("Имя пользователя").fill("synthetic-owner")
+                owner_page.get_by_placeholder("Пароль").fill(PASSWORD)
+                owner_page.get_by_role("button", name="Войти").click()
+                expect(owner_page.get_by_role("tab", name="Документы")).to_be_visible()
+                owner_page.reload()
+                owner_page.get_by_role("tab", name="Документы").click()
+                owner_page.get_by_role("row").filter(has_text="Synthetic A0 drawing").get_by_role("button", name="Замечания", exact=True).click()
+                owner_register = owner_page.get_by_role("dialog", name="Замечания: Synthetic A0 drawing")
+                owner_card = owner_register.locator(".ant-card").filter(has_text="Rectangle remark")
+                owner_card.get_by_role("button", name="Передать исправление").click()
+                edit = owner_page.get_by_role("dialog", name="Передача исправления")
+                edit.get_by_role("combobox").click()
+                owner_page.locator(".ant-select-item-option").filter(has_text="synthetic-corrected.pdf").click()
+                edit.get_by_role("spinbutton").fill("2")
+                edit.get_by_role("textbox").fill("Changed label on sheet 2")
+                edit.get_by_role("button", name="Сохранить", exact=True).click()
+                expect(owner_register.get_by_text("Ожидает проверки: 1", exact=True)).to_be_visible(timeout=15000)
+                register.get_by_role("button", name="Обновить", exact=True).click()
+                expect(register.get_by_text("Ожидает проверки: 1", exact=True)).to_be_visible()
+                first_card.get_by_role("button", name="Подтвердить устранение").click()
+                verify = page.get_by_role("dialog", name="Решение по замечанию")
+                verify.get_by_role("textbox").fill("Verified on sheet 2")
+                verify.get_by_role("button", name="Сохранить", exact=True).click()
+                expect(register.get_by_text("Закрыто: 1", exact=True)).to_be_visible()
+                expect(register.get_by_text("Открыто: 1", exact=True)).to_be_visible()
+                remarks = checked(api.get(API + f"/documents/{document_id}/remarks", headers=headers))
+                assert remarks["rows"][0]["remark"]["status"] == "closed"
+                assert remarks["rows"][0]["remark"]["correctionVersionId"] == new_version["id"]
+                assert remarks["rows"][1]["remark"] is None
+                assert remarks["rows"][0]["points"] == annotations[0]["points"]
+                print("Remark browser smoke test passed: assign, correction on new PDF sheet, verify, second remark remains open.")
                 browser.close()
         except BaseException:
             for log in Path(logs).glob("*.log"):

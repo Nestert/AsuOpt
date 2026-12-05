@@ -3,11 +3,16 @@ import { authenticateToken } from '../middleware/auth';
 import * as documentController from '../controllers/documentController';
 
 import * as annotationController from '../controllers/documentAnnotationController';
+import * as remarkController from '../controllers/documentRemarkController';
 import * as reviewController from '../controllers/documentReviewController';
 
 const router = express.Router();
 
 router.use(authenticateToken);
+router.get('/:id/remarks', (req, res, next) => { remarkController.listRemarks(req, res).catch(next); });
+router.put('/:id/remarks/:annotationId/assignee', (req, res, next) => { remarkController.assignRemark(req, res).catch(next); });
+router.post('/:id/remarks/:annotationId/correction', (req, res, next) => { remarkController.proposeCorrection(req, res).catch(next); });
+router.post('/:id/remarks/:annotationId/verify', (req, res, next) => { remarkController.verifyRemark(req, res).catch(next); });
 router.get('/:id/versions/:versionId/pages/:page', (req, res, next) => { annotationController.previewPage(req, res).catch(next); });
 router.get('/:id/versions/:versionId/pages/:page/annotations', (req, res, next) => { annotationController.listAnnotations(req, res).catch(next); });
 router.post('/:id/versions/:versionId/pages/:page/annotations', (req, res, next) => { annotationController.createAnnotation(req, res).catch(next); });

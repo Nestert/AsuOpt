@@ -7,7 +7,7 @@ type Point = { x: number; y: number };
 type Shape = 'stroke' | 'rectangle';
 type Drawing = { shape: Shape; points: Point[] };
 type Annotation = Drawing & { id: number; comment: string; authorId: number; author?: { username: string } };
-type Props = { documentId: number; versionId: number };
+type Props = { documentId: number; versionId: number; initialPage?: number };
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 function shapeElement(d: Drawing, color: string) {
   if (d.points.length < 2) return null;
@@ -18,10 +18,10 @@ function shapeElement(d: Drawing, color: string) {
   return <polyline points={d.points.map(p => `${p.x*1000},${p.y*1000}`).join(' ')} fill="none"
     stroke={color} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />;
 }
-export default function PdfReview({ documentId, versionId }: Props) {
+export default function PdfReview({ documentId, versionId, initialPage = 1 }: Props) {
   const { user } = useAuth();
   const { message } = App.useApp();
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialPage);
   const [zoom, setZoom] = useState(100);
   const [pages, setPages] = useState(1);
   const [url, setUrl] = useState('');

@@ -29,7 +29,7 @@ async function context(req: Request) {
   if (!version.filename.toLowerCase().endsWith('.pdf')) throw new ApiError(400, 'NOT_PDF', 'Документ не является PDF');
   return { page, version };
 }
-async function render(version: DocumentVersion, page: number, zoom = 100) {
+export async function render(version: DocumentVersion, page: number, zoom = 100) {
   const file = path.resolve(__dirname, '../..', version.storagePath);
   if (!file.startsWith(storageRoot + path.sep)) throw new ApiError(404, 'FILE_NOT_FOUND', 'Файл не найден');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'asuopt-preview-'));

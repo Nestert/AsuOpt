@@ -5,6 +5,7 @@ import { sequelize, initializeDatabase } from '../src/config/database';
 import { initializeModels } from '../src/config/initializeModels';
 
 const TEST_TABLE_RESET_ORDER = [
+  'document_remarks',
   'document_annotations',
   'document_reviews',
   'document_comparisons',

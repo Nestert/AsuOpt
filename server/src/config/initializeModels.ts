@@ -9,6 +9,7 @@ import { DeviceSignal } from '../models/DeviceSignal';
 import { User } from '../models/User';
 import { Document, DocumentVersion, DocumentComparison } from '../models/Document';
 import { DocumentAnnotation } from '../models/DocumentAnnotation';
+import { DocumentRemark } from '../models/DocumentRemark';
 import { DocumentReview } from '../models/DocumentReview';
 import { isProduction } from './env';
 
@@ -30,6 +31,7 @@ export const initializeModels = async () => {
     DocumentComparison.initialize(sequelize);
     DocumentReview.initialize(sequelize);
     DocumentAnnotation.initialize(sequelize);
+    DocumentRemark.initialize(sequelize);
 
     console.log('✅ Модели инициализированы');
 
@@ -49,6 +51,7 @@ export const initializeModels = async () => {
     DocumentComparison.associate();
     DocumentReview.associate();
     DocumentAnnotation.associate();
+    DocumentRemark.associate();
 
     console.log('✅ Ассоциации установлены');
 
