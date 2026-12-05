@@ -1,5 +1,5 @@
 /** Phase 1 migration contract tests, only fresh synthetic DB. */
-const fs=require('fs'),os=require('os'),path=require('path'),assert=require('assert/strict');
+const fs=require('fs'),os=require('os'),path=require('path'),assert=require('assert/strict'),crypto=require('crypto');
 const {seed,modules,start,stop,compare,secret}=require('./go_board_compare.cjs');
 const root=path.resolve(__dirname,'..');
 async function request(s,method,route,token,body){
@@ -20,6 +20,8 @@ async function reviewParity(binary,tmp,source,jwt){
   fs.mkdirSync(dir);fs.cpSync(path.join(source,'dist'),path.join(dir,'dist'),{recursive:true});
   fs.symlinkSync(path.join(root,'server/node_modules'),path.join(dir,'node_modules'),'dir');
   for(const f of ['database.sqlite','.asuopt-synthetic-fixture'])fs.copyFileSync(path.join(source,f),path.join(dir,f));
+  fs.cpSync(path.join(source,'uploads'),path.join(dir,'uploads'),{recursive:true});
+  fs.mkdirSync(path.join(dir,'src/workers'),{recursive:true});fs.copyFileSync(path.join(root,'server/src/workers/render_pdf_page.py'),path.join(dir,'src/workers/render_pdf_page.py'));
  }
  let a,b,count=0;
  const token=id=>jwt.sign({id},secret,{expiresIn:'24h'});
@@ -32,7 +34,7 @@ async function reviewParity(binary,tmp,source,jwt){
  };
  try{
   a=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',dirs[0]],{});
-  b=await start(binary,['--db',path.join(dirs[1],'database.sqlite'),'--write-fixture'],{ASUOPT_GO_JWT_SECRET:secret});
+  b=await start(binary,['--db',path.join(dirs[1],'database.sqlite'),'--write-fixture','--pdf-worker',path.join(root,'server/src/workers/render_pdf_page.py')],{ASUOPT_GO_JWT_SECRET:secret});
   const v=route(1,3),missing=route(41,123);
   await check('PUT',v,1,{...draft,reviewerIds:[1,3]},400);
   await check('PUT',v,1,{...draft,reviewerIds:[3,20]},400);
@@ -40,6 +42,21 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('PUT',v,1,draft,200);
   await check('PUT',v,1,{...draft,status:'in_review',reviewerIds:[]},400);
   await check('PUT',v,1,{...draft,status:'in_review'},200);
+  const preview='/api/documents/1/versions/3/pages/';
+  for(const [page,zoom] of [[1,100],[1,300],[2,150]]){
+   const url=preview+page+'?zoom='+zoom;
+   const left=await fetch(a.url+url,{headers:{Authorization:'Bearer '+token(3)}}),right=await fetch(b.url+url,{headers:{Authorization:'Bearer '+token(3)}});
+   assert.equal(left.status,200);assert.equal(right.status,200);assert.equal(left.headers.get('x-pdf-pages'),'2');assert.equal(right.headers.get('x-pdf-pages'),'2');
+   assert.deepEqual(Buffer.from(await right.arrayBuffer()),Buffer.from(await left.arrayBuffer()));count++;
+  }
+  await check('GET',preview+'3',3,undefined,422);
+  await check('GET',preview+'1?zoom=400',3,undefined,400);
+  const annotation=preview+'2/annotations',mark={shape:'rectangle',points:[{x:.1,y:.2},{x:.3,y:.4}],comment:' Synthetic annotation '};
+  await check('POST',annotation,3,{...mark,points:[{x:-.1,y:.2},{x:.3,y:.4}]},400);
+  await check('POST',annotation,1,mark,403);
+  await check('POST',annotation,3,mark,201);
+  await check('GET',annotation,3,undefined,200);
+
   await check('PUT',v,1,draft,409);
   await check('POST',v+'/decision',3,{decision:'returned',comment:''},400);
   await check('POST',v+'/decision',1,{decision:'approved',comment:''},403);
@@ -63,6 +80,12 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('PUT',remark(1,'assignee'),3,{assigneeId:20},400);
   await check('PUT',remark(1,'assignee'),3,{assigneeId:2},200);
   await check('PUT',remark(1,'assignee'),3,{assigneeId:2},200);
+  await check('POST',remark(1,'correction'),2,{versionId:1,page:1,comment:'invalid target'},400);
+  await check('POST',remark(1,'correction'),2,{versionId:2,page:3,comment:'invalid page'},422);
+  await check('POST',remark(1,'correction'),1,{versionId:2,page:1,comment:'not assigned'},403);
+  await check('POST',remark(1,'correction'),2,{versionId:2,page:1,comment:' corrected '},200);
+  await check('POST',remark(1,'verify'),3,{decision:'reopened',comment:'not yet'},200);
+
   await check('PUT',remark(3,'assignee'),1,{assigneeId:2},200);
   await check('PUT',remark(2,'assignee'),3,{assigneeId:2},409);
   await check('POST',remark(5,'verify'),1,{decision:'closed',comment:'done'},403);
@@ -85,11 +108,14 @@ async function reviewParity(binary,tmp,source,jwt){
    const remarks=await all('SELECT * FROM document_remarks ORDER BY annotation_id');for(const r of remarks)r.history=JSON.parse(r.history);
    const timings=await all('SELECT * FROM document_review_timings ORDER BY version_id');
    const versions=await all('SELECT * FROM document_versions ORDER BY id');
-   return normalizeReview({reviews,timings,versions,remarks});
+   const annotations=await all('SELECT * FROM document_annotations ORDER BY id');for(const x of annotations)x.points=JSON.parse(x.points);
+   return normalizeReview({reviews,timings,versions,remarks,annotations});
   }finally{await new Promise(resolve=>db.close(resolve))}
  }
  assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));
- console.log('GO_REVIEW_CLONED_DB_PASS='+count+' equivalent cases and normalized review/timing/version/remark rows and parallel approvals');
+ const hashes=dir=>fs.readdirSync(path.join(dir,'uploads/documents')).sort().map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,'uploads/documents',f))).digest('hex')]);
+ assert.deepEqual(hashes(dirs[0]),hashes(source));assert.deepEqual(hashes(dirs[1]),hashes(source));
+ console.log('GO_REVIEW_CLONED_DB_PASS='+count+' equivalent cases and normalized review/timing/version/remark/annotation rows, parallel approvals and immutable PDF SHA');
 }
 async function main(){
  const binary=path.resolve(process.argv[2]||'backend-go/asuopt-go');
