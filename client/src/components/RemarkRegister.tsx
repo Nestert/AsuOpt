@@ -12,6 +12,7 @@ type Row = { id:number; versionId:number; page:number; comment:string; authorId:
 type Register = { creatorId:number; versions:Version[]; rows:Row[] };
 type Action = 'assign' | 'correction' | 'closed' | 'reopened';
 const labels: Record<Status,string> = {open:'Открыто',awaiting_verification:'Ожидает проверки',closed:'Закрыто'};
+const nativeSelectStyle:React.CSSProperties={width:'100%',padding:'6px 10px',border:'1px solid #d9d9d9',borderRadius:4,background:'white',color:'inherit'};
 const eventLabels:Record<string,string> = {assigned:'Назначен ответственный',correction_proposed:'Предложено исправление',closed:'Устранено',reopened:'Открыто повторно'};
 
 export default function RemarkRegister({documentId,openPdf}:{documentId:number;openPdf:(version:Version,page:number)=>void}) {
@@ -43,8 +44,8 @@ export default function RemarkRegister({documentId,openPdf}:{documentId:number;o
     try {
       const v=await form.validateFields();setBusy(true);
       const {row,action}=selected;
-      if(action==='assign') await documentService.assignRemark(documentId,row.id,v.assigneeId);
-      else if(action==='correction') await documentService.proposeCorrection(documentId,row.id,v);
+      if(action==='assign') await documentService.assignRemark(documentId,row.id,Number(v.assigneeId));
+      else if(action==='correction') await documentService.proposeCorrection(documentId,row.id,{versionId:Number(v.versionId),page:v.page,comment:v.comment});
       else await documentService.verifyRemark(documentId,row.id,{decision:action,comment:v.comment});
       setSelected(null);await reload();message.success('Реестр обновлён');
     } catch(e:any) {
@@ -101,11 +102,18 @@ export default function RemarkRegister({documentId,openPdf}:{documentId:number;o
       open={!!selected} onCancel={()=>setSelected(null)} onOk={submit} confirmLoading={busy} okText="Сохранить" cancelText="Отмена" destroyOnClose>
       <Form form={form} layout="vertical" preserve={false}>
         {selected?.action==='assign'?<Form.Item name="assigneeId" label="Исполнитель исходной ревизии" rules={[{required:true}]}>
-          <Select getPopupContainer={trigger=>trigger.parentElement || document.body} options={people.filter(p=>selected.row.executorIds.includes(p.id)).map(p=>({label:p.username,value:p.id}))}/>
+          <select style={nativeSelectStyle}>
+            <option value="">Выберите исполнителя</option>
+            {people.filter(p=>selected.row.executorIds.includes(p.id)).map(p=><option key={p.id} value={p.id}>{p.username}</option>)}
+          </select>
         </Form.Item>:<>
           {selected?.action==='correction'&&<>
             <Form.Item name="versionId" label="Новая PDF-версия" rules={[{required:true}]}>
-              <Select getPopupContainer={trigger=>trigger.parentElement || document.body} options={register.versions.filter(v=>v.versionNumber>(version(selected.row.versionId)?.versionNumber||0)&&v.filename.toLowerCase().endsWith('.pdf')).map(v=>({label:`${versionLabel(v)} · ${v.filename}`,value:v.id}))}/>
+              <select style={nativeSelectStyle}>
+                <option value="">Выберите новую версию</option>
+                {register.versions.filter(v=>v.versionNumber>(version(selected.row.versionId)?.versionNumber||0)&&v.filename.toLowerCase().endsWith('.pdf')).map(v=>
+                  <option key={v.id} value={v.id}>{versionLabel(v)} · {v.filename}</option>)}
+              </select>
             </Form.Item>
             <Form.Item name="page" label="Лист новой версии" rules={[{required:true}]}><InputNumber min={1} precision={0}/></Form.Item>
           </>}
