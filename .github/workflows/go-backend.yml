@@ -34,5 +34,7 @@ jobs:
           go test -mod=mod ./...
           go vet -mod=mod ./...
           go build -mod=mod -o asuopt-go ./cmd/asuopt
+          go mod verify
+          cat go.sum
       - name: Cross-backend HTTP contract tests
         run: node benchmarks/go_backend_contract.cjs backend-go/asuopt-go

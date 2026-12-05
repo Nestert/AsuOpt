@@ -4,7 +4,7 @@ const {seed,modules,start,stop,compare,secret}=require('./go_board_compare.cjs')
 const root=path.resolve(__dirname,'..');
 async function request(s,method,route,token,body){
  const r=await fetch(s.url+route,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
- const json=await r.json();return {status:r.status,json};
+ const json=await r.json();return {status:r.status,json,disposition:r.headers.get('content-disposition')};
 }
 async function main(){
  const binary=path.resolve(process.argv[2]||'backend-go/asuopt-go');
@@ -48,6 +48,46 @@ async function main(){
   for(const q of ['','?sort=name&order=asc','?limit=1&offset=1&sort=name&order=asc','?q=Archive&sort=code','?q=fixture','?limit=501','?sort=invalid'])
    await same('GET','/api/projects'+q);
   await same('GET','/api/projects/1');await same('GET','/api/projects/2');await same('GET','/api/projects/2/stats');await same('GET','/api/projects/999999');
+  // New project operations: equivalent metadata and actual persisted side effects (paired synthetic rows).
+  const tsBody={name:'Synthetic TS project',description:'Fixture project',code:'TS-NEW',settings:{mode:'test',number:2}};
+  const goBody={...tsBody,name:'Synthetic Go project',code:'GO-NEW'};
+  const tsProject=await request(ts,'POST','/api/projects',token,tsBody),goProject=await request(go,'POST','/api/projects',token,goBody);
+  assert.equal(tsProject.status,201);assert.equal(goProject.status,201);
+  function stableProject(j){const x={...j};for(const k of ['id','name','code','createdAt','updatedAt'])delete x[k];return x;}
+  // Read-back is the canonical persisted shape; created response also carries the same business fields.
+  for(const field of ['description','status','settings'])assert.equal(tsProject.json[field],goProject.json[field],field);
+  const tsID=tsProject.json.id,goID=goProject.json.id;
+  const tDetail=await request(ts,'GET','/api/projects/'+tsID,token),gDetail=await request(go,'GET','/api/projects/'+goID,token);
+  assert.deepEqual(stableProject(tDetail.json),stableProject(gDetail.json));
+  await same('GET','/api/projects/'+tsID);await same('GET','/api/projects/'+goID);
+  await same('POST','/api/projects',token,{name:'Duplicate',code:'GO-NEW'});
+  await same('POST','/api/projects',token,{name:'',code:'INVALID'});
+  const patch={description:null,status:'active',settings:{changed:true}};
+  const updTS=await request(ts,'PUT','/api/projects/'+tsID,token,patch),updGO=await request(go,'PUT','/api/projects/'+goID,token,patch);
+  assert.equal(updTS.status,200);assert.equal(updGO.status,200);
+  assert.deepEqual(stableProject(updTS.json),stableProject(updGO.json));
+  await same('GET','/api/projects/'+goID);await same('GET','/api/projects/'+tsID);
+  await same('PUT','/api/projects/'+goID,token,{status:'not-valid'});
+  const copyTS=await request(ts,'POST','/api/projects/1/copy',token,{name:'TS copy',code:'TS-COPY'});
+  const copyGO=await request(go,'POST','/api/projects/1/copy',token,{name:'Go copy',code:'GO-COPY'});
+  assert.equal(copyTS.status,201);assert.equal(copyGO.status,201);
+  const ct=await request(ts,'GET','/api/projects/'+copyTS.json.id,token),cg=await request(go,'GET','/api/projects/'+copyGO.json.id,token);
+  assert.deepEqual(stableProject(ct.json),stableProject(cg.json));assert.equal(cg.json.deviceCount,0);
+  await same('GET','/api/projects/'+copyGO.json.id);
+  await same('POST','/api/projects/999999/copy',token,{name:'Copy',code:'MISSING-SOURCE'});
+  // Export the same source project including its device; timestamps differ only at export time.
+  const et=await request(ts,'GET','/api/projects/1/export',token),eg=await request(go,'GET','/api/projects/1/export',token);
+  assert.equal(et.status,200);assert.equal(eg.status,200);assert(et.disposition.includes('BENCH_export.json'));assert(eg.disposition.includes('BENCH_export.json'));
+  delete et.json.exportedAt;delete eg.json.exportedAt;assert.deepEqual(eg.json,et.json);
+  const archivedTS=await request(ts,'DELETE','/api/projects/'+copyTS.json.id,token),archivedGO=await request(go,'DELETE','/api/projects/'+copyGO.json.id,token);
+  assert.deepEqual(archivedTS.json,archivedGO.json);assert.equal(archivedGO.status,200);
+  const archived=await request(ts,'GET','/api/projects/'+copyGO.json.id,token);assert.equal(archived.json.status,'archived');
+  const removeTS=await request(ts,'DELETE','/api/projects/'+tsID+'?force=true',token),removeGO=await request(go,'DELETE','/api/projects/'+goID+'?force=true',token);
+  assert.equal(removeTS.status,200);assert.deepEqual(removeTS.json,removeGO.json);
+  await same('GET','/api/projects/'+goID);await same('GET','/api/projects/'+tsID);
+  await same('DELETE','/api/projects/1?force=true'); // existing device must block
+  await same('DELETE','/api/projects/5?force=true'); // default project protected
+  await same('DELETE','/api/projects/999999?force=true');
   // New accounts created by either backend must be usable by the other one,
   // with the actual bcrypt/SQLite/JWT implementations.
   const tsCredentials={username:'contract-ts-user',email:'contract-ts@example.test',password:'Synthetic-Password-2026!'};
@@ -69,12 +109,12 @@ async function main(){
   await same('POST','/api/auth/register',null,goCredentials);
   await same('POST','/api/auth/register',null,{username:'another',email:'not-email',password:'Synthetic-password'});
   const readonly=await start(binary,['--db',path.join(server,'database.sqlite')],{ASUOPT_GO_JWT_SECRET:secret});
-  try{const denied=await request(readonly,'POST','/api/auth/register',null,{...goCredentials,username:'readonly-denied'});assert.equal(denied.status,503)}finally{await stop(readonly)}
+  try{const denied=await request(readonly,'POST','/api/auth/register',null,{...goCredentials,username:'readonly-denied'});assert.equal(denied.status,503);const deniedProject=await request(readonly,'POST','/api/projects',token,goBody);assert.equal(deniedProject.status,503)}finally{await stop(readonly)}
   // Isolated rate-limit check; no external service or credentials.
   let limited=false;
   for(let i=0;i<51;i++){const hit=await request(go,'GET','/api/auth/me',token);if(hit.status===429){limited=true;assert.equal(hit.json.error.code,'RATE_LIMIT');break}}
   assert(limited,'auth rate limit must apply');
-  console.log('GO_BACKEND_CONTRACT_PASS='+count+' equivalent cases; cross-login/register, read-only guard, expiry and auth limiter verified');
+  console.log('GO_BACKEND_CONTRACT_PASS='+count+' equivalent cases; cross-login/register, project mutations/export, read-only guard, expiry and auth limiter verified');
  }finally{await stop(go);await stop(ts);fs.rmSync(tmp,{recursive:true,force:true})}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

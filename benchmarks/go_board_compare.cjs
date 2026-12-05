@@ -35,6 +35,7 @@ async function seed(server,n,options={}){
   const archived=await m.Project.create({name:'Archived synthetic',description:'Archive fixture',code:'ARCHIVE',status:'archived'});
   await m.Project.create({name:'Hidden template',code:'TEMPLATE',status:'template'});
   await m.Project.create({name:'Alpha project',description:'Search fixture',code:'ALPHA',status:'active'});
+  await m.Project.create({name:'Default synthetic',code:'DEFAULT',status:'active'});
   const Device=m.req('./models/DeviceReference').DeviceReference;
   await Device.create({projectId:archived.id,posDesignation:'XT-ARCHIVE',deviceType:'Synthetic'});
   await Device.create({projectId:project.id,posDesignation:'XT-BENCH',deviceType:'Synthetic'});
