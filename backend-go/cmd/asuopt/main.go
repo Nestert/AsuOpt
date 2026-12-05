@@ -22,7 +22,7 @@ func main(){
  p,e:=filepath.Abs(*file);if e!=nil{log.Fatal(e)}
  marker,e:=os.ReadFile(filepath.Join(filepath.Dir(p),".asuopt-synthetic-fixture"));if e!=nil||string(marker)!="AsuOpt synthetic Go benchmark\n"||filepath.Base(p)!="database.sqlite"{log.Fatal("migration backend refuses non-synthetic DB")}
  secret:=os.Getenv("ASUOPT_GO_JWT_SECRET");if len(secret)<32{log.Fatal("explicit synthetic JWT secret required")}
- query:="mode=ro&_query_only=on&_busy_timeout=5000";if *writeFixture{query="mode=rw&_foreign_keys=on&_busy_timeout=5000";*connections=1}
+ query:="mode=ro&_query_only=on&_busy_timeout=5000";if *writeFixture{query="mode=rw&_foreign_keys=on&_busy_timeout=5000&_txlock=immediate";*connections=1}
  uri:=url.URL{Scheme:"file",Path:p,RawQuery:query}
  db,e:=sql.Open("sqlite3",uri.String());if e!=nil{log.Fatal(e)};defer db.Close()
  db.SetMaxOpenConns(*connections);db.SetMaxIdleConns(*connections)

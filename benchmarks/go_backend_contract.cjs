@@ -6,6 +6,67 @@ async function request(s,method,route,token,body){
  const r=await fetch(s.url+route,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
  const json=await r.json();return {status:r.status,json,disposition:r.headers.get('content-disposition')};
 }
+function normalizeReview(v){
+ if(v===null||typeof v!=='object')return v;
+ if(Array.isArray(v))return v.map(normalizeReview);
+ const out={};for(const [k,x] of Object.entries(v)){
+  if(['createdAt','updatedAt','decidedAt','created_at','updated_at','started_at','requestId'].includes(k)){if(k!=='requestId'){assert(Number.isFinite(Date.parse(x)),k+' timestamp');out[k]='valid-time'}continue;}
+  out[k]=normalizeReview(x);
+ }return out;
+}
+async function reviewParity(binary,tmp,source,jwt){
+ const dirs=['review-ts','review-go'].map(name=>path.join(tmp,name));
+ for(const dir of dirs){
+  fs.mkdirSync(dir);fs.cpSync(path.join(source,'dist'),path.join(dir,'dist'),{recursive:true});
+  fs.symlinkSync(path.join(root,'server/node_modules'),path.join(dir,'node_modules'),'dir');
+  for(const f of ['database.sqlite','.asuopt-synthetic-fixture'])fs.copyFileSync(path.join(source,f),path.join(dir,f));
+ }
+ let a,b,count=0;
+ const token=id=>jwt.sign({id},secret,{expiresIn:'24h'});
+ const draft={revisionLabel:' A ',dueDate:'2026-12-31',executorIds:[1,2],reviewerIds:[3,4],status:'draft'};
+ const route=(doc,version)=>'/api/documents/'+doc+'/versions/'+version+'/review';
+ const check=async(method,url,id,data,status)=>{
+  const left=await request(a,method,url,token(id),data),right=await request(b,method,url,token(id),data);
+  assert.equal(left.status,status,url);assert.equal(right.status,status,url);
+  assert.deepEqual(normalizeReview(right.json),normalizeReview(left.json),url);count++;return right.json;
+ };
+ try{
+  a=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',dirs[0]],{});
+  b=await start(binary,['--db',path.join(dirs[1],'database.sqlite'),'--write-fixture'],{ASUOPT_GO_JWT_SECRET:secret});
+  const v=route(1,3),missing=route(41,123);
+  await check('PUT',v,1,{...draft,reviewerIds:[1,3]},400);
+  await check('PUT',v,1,{...draft,reviewerIds:[3,20]},400);
+  await check('PUT',v,3,draft,403);
+  await check('PUT',v,1,draft,200);
+  await check('PUT',v,1,{...draft,status:'in_review',reviewerIds:[]},400);
+  await check('PUT',v,1,{...draft,status:'in_review'},200);
+  await check('PUT',v,1,draft,409);
+  await check('POST',v+'/decision',3,{decision:'returned',comment:''},400);
+  await check('POST',v+'/decision',1,{decision:'approved',comment:''},403);
+  let result=await check('POST',v+'/decision',3,{decision:'approved',comment:' OK '},200);assert.equal(result.status,'in_review');
+  await check('POST',v+'/decision',3,{decision:'approved',comment:''},409);
+  result=await check('POST',v+'/decision',4,{decision:'approved',comment:''},200);assert.equal(result.status,'approved');
+  await check('GET',v,1,undefined,200);
+  await check('PUT',missing,1,{...draft,dueDate:null,status:'in_review'},200);
+  result=await check('POST',missing+'/decision',3,{decision:'returned',comment:' revise '},200);assert.equal(result.status,'returned');
+  await check('POST',missing+'/decision',4,{decision:'approved',comment:''},409);
+  await check('GET',missing,1,undefined,200);
+ }finally{await stop(a);await stop(b)}
+ const sqlite=modules(source).req('sqlite3');
+ async function snapshot(dir){
+  const db=new sqlite.Database(path.join(dir,'database.sqlite'),sqlite.OPEN_READONLY);
+  const all=q=>new Promise((resolve,reject)=>db.all(q,(e,rows)=>e?reject(e):resolve(rows)));
+  try{
+   const reviews=await all('SELECT * FROM document_reviews ORDER BY version_id');
+   for(const r of reviews){for(const k of ['executor_ids','reviewer_ids','decisions'])r[k]=JSON.parse(r[k]);}
+   const timings=await all('SELECT * FROM document_review_timings ORDER BY version_id');
+   const versions=await all('SELECT * FROM document_versions ORDER BY id');
+   return normalizeReview({reviews,timings,versions});
+  }finally{await new Promise(resolve=>db.close(resolve))}
+ }
+ assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));
+ console.log('GO_REVIEW_CLONED_DB_PASS='+count+' equivalent cases and normalized review/timing/version rows');
+}
 async function main(){
  const binary=path.resolve(process.argv[2]||'backend-go/asuopt-go');
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'asuopt-go-contract-')),server=path.join(tmp,'server');fs.mkdirSync(server);
@@ -13,6 +74,7 @@ async function main(){
  let ts,go;
  try{
   const fixture=await seed(server,100,{inactiveUser:20,projectsFixture:true}),jwt=modules(server).req('jsonwebtoken');
+  await reviewParity(binary,tmp,server,jwt);
   const token=jwt.sign({id:1},secret,{expiresIn:'24h'}),reviewer=jwt.sign({id:3},secret,{expiresIn:'24h'});
   ts=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',server],{});
   go=await start(binary,['--db',path.join(server,'database.sqlite'),'--connections','4','--write-fixture'],{ASUOPT_GO_JWT_SECRET:secret});
@@ -117,7 +179,7 @@ async function main(){
   await same('POST','/api/auth/register',null,goCredentials);
   await same('POST','/api/auth/register',null,{username:'another',email:'not-email',password:'Synthetic-password'});
   const readonly=await start(binary,['--db',path.join(server,'database.sqlite')],{ASUOPT_GO_JWT_SECRET:secret});
-  try{const denied=await request(readonly,'POST','/api/auth/register',null,{...goCredentials,username:'readonly-denied'});assert.equal(denied.status,503);const deniedProject=await request(readonly,'POST','/api/projects',token,goBody);assert.equal(deniedProject.status,503)}finally{await stop(readonly)}
+  try{const denied=await request(readonly,'POST','/api/auth/register',null,{...goCredentials,username:'readonly-denied'});assert.equal(denied.status,503);const deniedProject=await request(readonly,'POST','/api/projects',token,goBody);assert.equal(deniedProject.status,503);const deniedReview=await request(readonly,'PUT','/api/documents/1/versions/3/review',token,{});assert.equal(deniedReview.status,503)}finally{await stop(readonly)}
   // Isolated rate-limit check; no external service or credentials.
   let limited=false;
   for(let i=0;i<51;i++){const hit=await request(go,'GET','/api/auth/me',token);if(hit.status===429){limited=true;assert.equal(hit.json.error.code,'RATE_LIMIT');break}}

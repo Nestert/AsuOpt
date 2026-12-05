@@ -64,9 +64,11 @@ func(s Server) reviewUsers(w http.ResponseWriter,r *http.Request,_ auth.User){
  for rows.Next(){var id int;var username string;if rows.Scan(&id,&username)!=nil{writeError(w,internal());return};result=append(result,map[string]any{"id":id,"username":username})}
  if rows.Err()!=nil{writeError(w,internal());return};writeJSON(w,200,result)
 }
-func(s Server) review(ctx context.Context,id int)(map[string]any,error){
+type rowQuerier interface{QueryRowContext(context.Context,string,...any)*sql.Row}
+func(s Server) review(ctx context.Context,id int)(map[string]any,error){return queryReview(ctx,s.DB,id)}
+func queryReview(ctx context.Context,q rowQuerier,id int)(map[string]any,error){
  var version int;var label,status,executors,reviewers,decisions string;var due,created,updated sql.NullString
- e:=s.DB.QueryRowContext(ctx,`SELECT version_id,revision_label,CAST(due_date AS TEXT),executor_ids,reviewer_ids,decisions,status,CAST(created_at AS TEXT),CAST(updated_at AS TEXT) FROM document_reviews WHERE version_id=?`,id).
+ e:=q.QueryRowContext(ctx,`SELECT version_id,revision_label,CAST(due_date AS TEXT),executor_ids,reviewer_ids,decisions,status,CAST(created_at AS TEXT),CAST(updated_at AS TEXT) FROM document_reviews WHERE version_id=?`,id).
   Scan(&version,&label,&due,&executors,&reviewers,&decisions,&status,&created,&updated)
  if errors.Is(e,sql.ErrNoRows){return nil,nil};if e!=nil{return nil,e}
  for _,v:=range []string{executors,reviewers,decisions}{if !json.Valid([]byte(v)){return nil,errors.New("invalid review JSON")}}
