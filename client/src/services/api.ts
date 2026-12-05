@@ -724,6 +724,14 @@ export const authService = {
 
 // Сервис для работы с документами
 export const documentService = {
+  listRemarks: async (documentId: number) =>
+    (await api.get(`/documents/${documentId}/remarks`)).data,
+  assignRemark: async (documentId: number, annotationId: number, assigneeId: number) =>
+    (await api.put(`/documents/${documentId}/remarks/${annotationId}/assignee`, {assigneeId})).data,
+  proposeCorrection: async (documentId: number, annotationId: number, data: unknown) =>
+    (await api.post(`/documents/${documentId}/remarks/${annotationId}/correction`, data)).data,
+  verifyRemark: async (documentId: number, annotationId: number, data: unknown) =>
+    (await api.post(`/documents/${documentId}/remarks/${annotationId}/verify`, data)).data,
   getPdfPage: async (documentId: number, versionId: number, page: number, zoom = 100) => {
     const response = await api.get(`/documents/${documentId}/versions/${versionId}/pages/${page}`, { responseType: 'blob', params: { zoom } });
     return { image: response.data as Blob, pages: Number(response.headers['x-pdf-pages']) };

@@ -10,6 +10,7 @@ import {
 import type { UploadFile } from 'antd/es/upload/interface';
 import { documentService } from '../services/api';
 import PdfReview from './PdfReview';
+import RemarkRegister from './RemarkRegister';
 import RevisionReview from './RevisionReview';
 import { useProject } from '../contexts/ProjectContext';
 
@@ -109,7 +110,8 @@ const DocumentManagerContent: React.FC = () => {
   const [versionsDoc, setVersionsDoc] = useState<DocumentRecord | null>(null);
   const [versions, setVersions] = useState<DocumentVersion[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
-  const [pdfTarget, setPdfTarget] = useState<{ doc: DocumentRecord; version: DocumentVersion } | null>(null);
+  const [pdfTarget, setPdfTarget] = useState<{ doc: DocumentRecord; version: Pick<DocumentVersion, 'id' | 'versionNumber'>; page?: number } | null>(null);
+  const [remarkDoc, setRemarkDoc] = useState<DocumentRecord | null>(null);
   const [reviewTarget, setReviewTarget] = useState<{ doc: DocumentRecord; version: DocumentVersion } | null>(null);
 
   // Версии с активным polling сравнения (comparisonId → documentId)
@@ -401,6 +403,7 @@ const DocumentManagerContent: React.FC = () => {
               onClick={() => openVersions(record)}
             />
           </Tooltip>
+          <Button size="small" onClick={() => setRemarkDoc(record)}>Замечания</Button>
           <Tooltip title="Загрузить новую версию">
             <Button
               icon={<UploadOutlined />}
@@ -649,9 +652,15 @@ const DocumentManagerContent: React.FC = () => {
           onChanged={() => { loadDocuments(); refreshVersionComparisons(); }} />}
       </Modal>
 
+      <Modal title={remarkDoc ? `Замечания: ${remarkDoc.name}` : 'Замечания'}
+        open={!!remarkDoc} width="95vw" footer={null} onCancel={() => setRemarkDoc(null)} destroyOnClose>
+        {remarkDoc && <RemarkRegister key={remarkDoc.id} documentId={remarkDoc.id}
+          openPdf={(version, page) => setPdfTarget({doc:remarkDoc,version,page})} />}
+      </Modal>
+
       <Modal title={pdfTarget ? `PDF: ${pdfTarget.doc.name} · v${pdfTarget.version.versionNumber}` : 'PDF'}
         open={!!pdfTarget} width="95vw" footer={null} onCancel={() => setPdfTarget(null)} destroyOnClose>
-        {pdfTarget && <PdfReview key={pdfTarget.version.id} documentId={pdfTarget.doc.id} versionId={pdfTarget.version.id} />}
+        {pdfTarget && <PdfReview key={pdfTarget.version.id} documentId={pdfTarget.doc.id} versionId={pdfTarget.version.id} initialPage={pdfTarget.page} />}
       </Modal>
 
       {/* Модалка отчёта сравнения */}
