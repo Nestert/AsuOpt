@@ -18,19 +18,27 @@ function modules(server){
 async function serveTS(server){
  const m=modules(server);await m.initializeModels();
  await m.sequelize.authenticate();
- const app=m.req('express')();const routes=m.req('./routes/documentRoutes').default;
+ const express=m.req('express');const app=express();app.use(express.json());const routes=m.req('./routes/documentRoutes').default;
  const {errorHandler,notFoundHandler}=m.req('./middleware/errorHandler');
- app.use('/api/auth',m.req('./routes/authRoutes').default);app.use('/api/documents',routes);app.use(notFoundHandler);app.use(errorHandler);
+ app.use('/api/auth',m.req('./routes/authRoutes').default);app.use('/api/projects',m.req('./routes/projectRoutes').default);app.use('/api/documents',routes);app.use(notFoundHandler);app.use(errorHandler);
  const http=app.listen(0,'127.0.0.1',()=>console.log('READY http://127.0.0.1:'+http.address().port));
 }
 function stats(samples){const s=[...samples].sort((a,b)=>a-b);return {n:s.length,p50:+s[Math.ceil(s.length*.5)-1].toFixed(2),p95:+s[Math.ceil(s.length*.95)-1].toFixed(2),max:+s.at(-1).toFixed(2)}}
 async function bulk(Model,rows){for(let i=0;i<rows.length;i+=500)await Model.bulkCreate(rows.slice(i,i+500));}
-async function seed(server,n){
+async function seed(server,n,options={}){
  const m=modules(server);const db=path.join(server,'database.sqlite');
  assert.equal(path.resolve(m.sequelize.options.storage),db);assert.equal(fs.existsSync(db),false);
  await m.initializeModels();await m.sequelize.sync({force:true});
  const project=await m.Project.create({name:'Synthetic benchmark',code:'BENCH',status:'active'});
- await bulk(m.User,Array.from({length:20},(_,i)=>({id:i+1,username:'bench-user-'+(i+1),email:'bench-'+(i+1)+'@example.test',password:'synthetic-only',role:'user',isActive:true})));
+ await bulk(m.User,Array.from({length:20},(_,i)=>({id:i+1,username:'bench-user-'+(i+1),email:'bench-'+(i+1)+'@example.test',password:'synthetic-only',role:'user',isActive:i+1!==options.inactiveUser})));
+ if(options.projectsFixture){
+  const archived=await m.Project.create({name:'Archived synthetic',description:'Archive fixture',code:'ARCHIVE',status:'archived'});
+  await m.Project.create({name:'Hidden template',code:'TEMPLATE',status:'template'});
+  await m.Project.create({name:'Alpha project',description:'Search fixture',code:'ALPHA',status:'active'});
+  const Device=m.req('./models/DeviceReference').DeviceReference;
+  await Device.create({projectId:archived.id,posDesignation:'XT-ARCHIVE',deviceType:'Synthetic'});
+  await Device.create({projectId:project.id,posDesignation:'XT-BENCH',deviceType:'Synthetic'});
+ }
  const docs=[],versions=[],reviews=[],timings=[],marks=[],remarks=[];
  const stamp=new Date(Date.now()-3600000).toISOString(),started=new Date(Date.now()-7200000);
  for(let i=1;i<=n;i++){

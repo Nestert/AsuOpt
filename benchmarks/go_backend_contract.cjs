@@ -2,8 +2,8 @@
 const fs=require('fs'),os=require('os'),path=require('path'),assert=require('assert/strict');
 const {seed,modules,start,stop,compare,secret}=require('./go_board_compare.cjs');
 const root=path.resolve(__dirname,'..');
-async function request(s,method,route,token){
- const r=await fetch(s.url+route,{method,headers:token?{Authorization:'Bearer '+token}:{}});
+async function request(s,method,route,token,body){
+ const r=await fetch(s.url+route,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
  const json=await r.json();return {status:r.status,json};
 }
 async function main(){
@@ -12,15 +12,15 @@ async function main(){
  fs.cpSync(path.join(root,'server/dist'),path.join(server,'dist'),{recursive:true});fs.symlinkSync(path.join(root,'server/node_modules'),path.join(server,'node_modules'),'dir');
  let ts,go;
  try{
-  const fixture=await seed(server,100),jwt=modules(server).req('jsonwebtoken');
+  const fixture=await seed(server,100,{inactiveUser:20,projectsFixture:true}),jwt=modules(server).req('jsonwebtoken');
   const token=jwt.sign({id:1},secret,{expiresIn:'24h'}),reviewer=jwt.sign({id:3},secret,{expiresIn:'24h'});
   ts=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',server],{});
-  go=await start(binary,['--db',path.join(server,'database.sqlite'),'--connections','4'],{ASUOPT_GO_JWT_SECRET:secret});
+  go=await start(binary,['--db',path.join(server,'database.sqlite'),'--connections','4','--write-fixture'],{ASUOPT_GO_JWT_SECRET:secret});
   let count=0;
-  async function same(method,route,tok=token){
-   const a=await request(ts,method,route,tok),b=await request(go,method,route,tok);
+  async function same(method,route,tok=token,body){
+   const a=await request(ts,method,route,tok,body),b=await request(go,method,route,tok,body);
    assert.equal(b.status,a.status,route);
-   if(a.status>=400){assert.equal(b.json.error.code,a.json.error.code,route)}
+   if(a.status>=400){if(a.json.error)assert.equal(b.json.error.code,a.json.error.code,route);else assert.deepEqual(b.json,a.json,route)}
    else if(route.includes('/control-board-page'))compare(a.json,b.json);
    else assert.deepEqual(b.json,a.json,route);
    count++;
@@ -44,7 +44,37 @@ async function main(){
   const missing=jwt.sign({id:99999},secret,{expiresIn:'24h'});await same('GET','/api/auth/me',missing);
   // New foundation deliberately requires exp, as all real TS login tokens have 24h expiry.
   const noExpiry=await request(go,'GET','/api/auth/me',jwt.sign({id:1},secret));assert.equal(noExpiry.status,401);
-  console.log('GO_BACKEND_CONTRACT_PASS='+count+' equivalent cases; explicit expiry requirement verified');
+  // Verify project contracts including server filtering and stats, and that templates are omitted.
+  for(const q of ['','?sort=name&order=asc','?limit=1&offset=1&sort=name&order=asc','?q=Archive&sort=code','?q=fixture','?limit=501','?sort=invalid'])
+   await same('GET','/api/projects'+q);
+  await same('GET','/api/projects/1');await same('GET','/api/projects/2');await same('GET','/api/projects/2/stats');await same('GET','/api/projects/999999');
+  // New accounts created by either backend must be usable by the other one,
+  // with the actual bcrypt/SQLite/JWT implementations.
+  const tsCredentials={username:'contract-ts-user',email:'contract-ts@example.test',password:'Synthetic-Password-2026!'};
+  const goCredentials={username:'contract-go-user',email:'contract-go@example.test',password:'Synthetic-Password-2026!'};
+  const tsCreated=await request(ts,'POST','/api/auth/register',null,tsCredentials);assert.equal(tsCreated.status,201);
+  const goCreated=await request(go,'POST','/api/auth/register',null,goCredentials);assert.equal(goCreated.status,201);
+  assert.equal(goCreated.json.user.role,'user');assert.equal(goCreated.json.user.isActive,true);
+  assert.equal(goCreated.json.user.password,undefined);
+  for(const c of [tsCredentials,goCredentials]){
+   const left=await request(ts,'POST','/api/auth/login',null,c),right=await request(go,'POST','/api/auth/login',null,c);
+   assert.equal(left.status,200);assert.equal(right.status,200);assert.deepEqual(left.json.user,right.json.user);
+   const a=jwt.verify(left.json.token,secret),b=jwt.verify(right.json.token,secret);
+   for(const key of ['id','username','email','role'])assert.equal(a[key],b[key]);
+   assert.equal(b.exp-b.iat,86400);
+   await same('GET','/api/auth/me',left.json.token);await same('GET','/api/auth/me',right.json.token);
+  }
+  await same('POST','/api/auth/login',null,{username:tsCredentials.username,password:'incorrect-synthetic-password'});
+  await same('POST','/api/auth/login',null,{username:'bench-user-20',password:'synthetic-only'});
+  await same('POST','/api/auth/register',null,goCredentials);
+  await same('POST','/api/auth/register',null,{username:'another',email:'not-email',password:'Synthetic-password'});
+  const readonly=await start(binary,['--db',path.join(server,'database.sqlite')],{ASUOPT_GO_JWT_SECRET:secret});
+  try{const denied=await request(readonly,'POST','/api/auth/register',null,{...goCredentials,username:'readonly-denied'});assert.equal(denied.status,503)}finally{await stop(readonly)}
+  // Isolated rate-limit check; no external service or credentials.
+  let limited=false;
+  for(let i=0;i<51;i++){const hit=await request(go,'GET','/api/auth/me',token);if(hit.status===429){limited=true;assert.equal(hit.json.error.code,'RATE_LIMIT');break}}
+  assert(limited,'auth rate limit must apply');
+  console.log('GO_BACKEND_CONTRACT_PASS='+count+' equivalent cases; cross-login/register, read-only guard, expiry and auth limiter verified');
  }finally{await stop(go);await stop(ts);fs.rmSync(tmp,{recursive:true,force:true})}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

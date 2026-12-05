@@ -15,7 +15,7 @@ import (
  "github.com/Nestert/AsuOpt/backend-go/internal/board"
 )
 
-type Server struct { DB *sql.DB; Secret []byte }
+type Server struct { DB *sql.DB; Secret []byte; WriteFixture bool }
 type requestError struct{ Status int; Code,Message string }
 func bad(code,msg string)*requestError{return &requestError{400,code,msg}}
 func missing(msg string)*requestError{return &requestError{404,"NOT_FOUND",msg}}
@@ -31,6 +31,7 @@ func writeError(w http.ResponseWriter,e *requestError){
 }
 func (s Server) Handler()http.Handler{
  mux:=http.NewServeMux()
+ apiLimiter:=newLimiter(1000,15*time.Minute);authLimiter:=newLimiter(50,15*time.Minute)
  wrap:=func(h func(http.ResponseWriter,*http.Request,auth.User))http.HandlerFunc{
   return func(w http.ResponseWriter,r *http.Request){
    u,e:=auth.Authenticate(r.Context(),s.DB,r.Header.Get("Authorization"),s.Secret)
@@ -42,6 +43,11 @@ func (s Server) Handler()http.Handler{
    h(w,r,u)
   }
  }
+ mux.HandleFunc("POST /api/auth/register",s.register)
+ mux.HandleFunc("POST /api/auth/login",s.login)
+ mux.HandleFunc("GET /api/projects",wrap(s.projects))
+ mux.HandleFunc("GET /api/projects/{id}",wrap(s.projectDetail))
+ mux.HandleFunc("GET /api/projects/{id}/stats",wrap(s.projectStats))
  mux.HandleFunc("GET /api/auth/me",wrap(func(w http.ResponseWriter,_ *http.Request,u auth.User){writeJSON(w,200,u)}))
  mux.HandleFunc("POST /api/auth/logout",wrap(func(w http.ResponseWriter,_ *http.Request,_ auth.User){writeJSON(w,200,map[string]string{"message":"Выход выполнен успешно"})}))
  mux.HandleFunc("GET /api/documents/control-board-page",wrap(s.controlBoard))
@@ -55,6 +61,7 @@ func (s Server) Handler()http.Handler{
   raw:=make([]byte,16);if _,e:=rand.Read(raw);e==nil{w.Header().Set("X-Request-ID",hex.EncodeToString(raw))}
   w.Header().Set("X-Content-Type-Options","nosniff")
   w.Header().Set("Cache-Control","no-store")
+  if !applyLimits(w,r,apiLimiter,authLimiter){return}
   mux.ServeHTTP(w,r)
  })
 }

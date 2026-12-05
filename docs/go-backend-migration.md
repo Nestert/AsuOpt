@@ -12,12 +12,12 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 8 проверены)
+## Матрица маршрутов (89 всего; 8 проверены, ещё 5 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
-| `POST /api/auth/register` | authRoutes | remaining |
-| `POST /api/auth/login` | authRoutes | remaining |
+| `POST /api/auth/register` | authRoutes | ported – CI pending |
+| `POST /api/auth/login` | authRoutes | ported – CI pending |
 | `GET /api/auth/me` | authRoutes | tested – phase 1 |
 | `POST /api/auth/logout` | authRoutes | tested – phase 1 |
 | `GET /api/database/tables` | databaseRoutes | remaining |
@@ -84,14 +84,14 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/kip` | kipRoutes | remaining |
 | `GET /api/kip/:id` | kipRoutes | remaining |
 | `PUT /api/kip/:id` | kipRoutes | remaining |
-| `GET /api/projects` | projectRoutes | remaining |
+| `GET /api/projects` | projectRoutes | ported – CI pending |
 | `POST /api/projects` | projectRoutes | remaining |
-| `GET /api/projects/:id` | projectRoutes | remaining |
+| `GET /api/projects/:id` | projectRoutes | ported – CI pending |
 | `PUT /api/projects/:id` | projectRoutes | remaining |
 | `DELETE /api/projects/:id` | projectRoutes | remaining |
 | `GET /api/projects/:id/export` | projectRoutes | remaining |
 | `POST /api/projects/:id/copy` | projectRoutes | remaining |
-| `GET /api/projects/:id/stats` | projectRoutes | remaining |
+| `GET /api/projects/:id/stats` | projectRoutes | ported – CI pending |
 | `GET /api/signals` | signalRoutes | remaining |
 | `GET /api/signals/summary` | signalRoutes | remaining |
 | `GET /api/signals/type/:type` | signalRoutes | remaining |
@@ -109,3 +109,5 @@ Express остаётся рабочим сервером, пока все мар
 ## Проверка первого этапа
 
 [CI Go backend migration #2](https://github.com/Nestert/AsuOpt/actions/runs/47557401333): Go build/test/vet и 35 сравнений реальных HTTP-ответов на одной синтетической БД прошли. Обязательное истечение JWT проверено отдельно. Проверены восемь указанных маршрутов, не весь сервер; прежний backend не отключён.
+
+Этап 2 добавляет вход/регистрацию и чтение проектов со статистикой. Запись по-прежнему выключена по умолчанию; только специальный флаг на маркированной синтетической БД допускает регистрацию. Совместимость bcrypt cost 12 и 24-часового JWT проверяется в CI; новая регистрация отклоняет пароль более 72 байт вместо молчаливого усечения, требование согласовать перед боевым переходом. Лимиты 1000 API / 50 auth за 15 минут на клиентский IP; production proxy/CORS ещё не проверены.
