@@ -44,7 +44,7 @@ func(s Server) assignRemark(w http.ResponseWriter,r *http.Request,u auth.User){
  if old==nil{_,e=tx.ExecContext(r.Context(),"INSERT INTO document_remarks(annotation_id,assignee_id,status,history,created_at,updated_at) VALUES(?,?,'open',?,?,?)",ctx.Annotation,assignee,history,now,now)
  }else{_,e=tx.ExecContext(r.Context(),"UPDATE document_remarks SET assignee_id=?,history=?,updated_at=? WHERE annotation_id=?",assignee,history,now,ctx.Annotation)}
  if e!=nil{writeError(w,internal());return}
- result,e:=queryRemark(r.Context(),tx,ctx.Annotation);if e!=nil{writeError(w,internal());return};if tx.Commit()!=nil{writeError(w,internal());return};writeJSON(w,200,result)
+ result,e:=queryRemark(r.Context(),tx,ctx.Annotation);if e!=nil{writeError(w,internal());return};if tx.Commit()!=nil{writeError(w,internal());return};if old==nil{delete(result,"correctionComment");delete(result,"correctionPage");delete(result,"correctionVersionId")};writeJSON(w,200,result)
 }
 func(s Server) verifyRemark(w http.ResponseWriter,r *http.Request,u auth.User){
  if !s.allowWrite(w){return};ctx,ok:=s.remarkContext(w,r);if !ok{return}
