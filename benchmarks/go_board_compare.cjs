@@ -20,7 +20,7 @@ async function serveTS(server){
  await m.sequelize.authenticate();
  const app=m.req('express')();const routes=m.req('./routes/documentRoutes').default;
  const {errorHandler,notFoundHandler}=m.req('./middleware/errorHandler');
- app.use('/api/documents',routes);app.use(notFoundHandler);app.use(errorHandler);
+ app.use('/api/auth',m.req('./routes/authRoutes').default);app.use('/api/documents',routes);app.use(notFoundHandler);app.use(errorHandler);
  const http=app.listen(0,'127.0.0.1',()=>console.log('READY http://127.0.0.1:'+http.address().port));
 }
 function stats(samples){const s=[...samples].sort((a,b)=>a-b);return {n:s.length,p50:+s[Math.ceil(s.length*.5)-1].toFixed(2),p95:+s[Math.ceil(s.length*.95)-1].toFixed(2),max:+s.at(-1).toFixed(2)}}
