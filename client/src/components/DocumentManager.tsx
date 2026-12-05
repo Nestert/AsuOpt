@@ -396,6 +396,7 @@ const DocumentManagerContent: React.FC = () => {
           <Tooltip title="История версий">
             <Button
               icon={<HistoryOutlined />}
+              aria-label="История версий"
               size="small"
               onClick={() => openVersions(record)}
             />

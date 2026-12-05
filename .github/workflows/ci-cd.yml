@@ -78,6 +78,24 @@ jobs:
     - name: Build frontend
       run: cd client && npm run build
 
+    - name: Install backend for browser smoke test
+      env:
+        PUPPETEER_SKIP_DOWNLOAD: 'true'
+      run: cd server && npm ci && npm run build
+
+    - name: Setup Python for browser smoke test
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install Chromium and PDF preview dependencies
+      run: |
+        python3 -m pip install -r server/requirements-documents.txt playwright==1.51.0
+        python3 -m playwright install --with-deps chromium
+
+    - name: Browser smoke test for PDF review
+      run: python3 tests/e2e/pdf_review.py
+
   build-and-deploy:
     runs-on: ubuntu-latest
     needs: [test-backend, test-frontend]
