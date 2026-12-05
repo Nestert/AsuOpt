@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 13 проверены)
+## Матрица маршрутов (89 всего; 13 проверены, ещё 5 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -85,12 +85,12 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/kip/:id` | kipRoutes | remaining |
 | `PUT /api/kip/:id` | kipRoutes | remaining |
 | `GET /api/projects` | projectRoutes | tested – phase 2 |
-| `POST /api/projects` | projectRoutes | remaining |
+| `POST /api/projects` | projectRoutes | ported – CI pending |
 | `GET /api/projects/:id` | projectRoutes | tested – phase 2 |
-| `PUT /api/projects/:id` | projectRoutes | remaining |
-| `DELETE /api/projects/:id` | projectRoutes | remaining |
-| `GET /api/projects/:id/export` | projectRoutes | remaining |
-| `POST /api/projects/:id/copy` | projectRoutes | remaining |
+| `PUT /api/projects/:id` | projectRoutes | ported – CI pending |
+| `DELETE /api/projects/:id` | projectRoutes | ported – CI pending |
+| `GET /api/projects/:id/export` | projectRoutes | ported – CI pending |
+| `POST /api/projects/:id/copy` | projectRoutes | ported – CI pending |
 | `GET /api/projects/:id/stats` | projectRoutes | tested – phase 2 |
 | `GET /api/signals` | signalRoutes | remaining |
 | `GET /api/signals/summary` | signalRoutes | remaining |
@@ -113,3 +113,5 @@ Express остаётся рабочим сервером, пока все мар
 Этап 2 добавляет вход/регистрацию и чтение проектов со статистикой. Запись по-прежнему выключена по умолчанию; только специальный флаг на маркированной синтетической БД допускает регистрацию. Совместимость bcrypt cost 12 и 24-часового JWT подтверждена в перекрёстном тесте; новая регистрация отклоняет пароль более 72 байт вместо молчаливого усечения, требование согласовать перед боевым переходом. Лимиты 1000 API / 50 auth за 15 минут на клиентский IP; production proxy/CORS ещё не проверены.
 
 [CI Go backend migration #4](https://github.com/Nestert/AsuOpt/actions/runs/47558300557): 54 эквивалентных HTTP-сценария, перекрёстный вход/регистрация, запрет записи по умолчанию, истечение JWT и лимит auth прошли. Всего 13/89 маршрутов. Рабочий сервер по-прежнему TypeScript.
+
+Этап 3: создание, обновление, архивирование/удаление пустого проекта, копирование метаданных и экспорт. Существующий TypeScript copy переносит только метаданные и настройки, не устройства; применение шаблона также пока no-op. Проверки на синтетической БД, защита DEFAULT и проект с устройствами от полного удаления; запись по флагу.
