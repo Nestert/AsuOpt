@@ -10,7 +10,7 @@ function normalizeReview(v){
  if(v===null||typeof v!=='object')return v;
  if(Array.isArray(v))return v.map(normalizeReview);
  const out={};for(const [k,x] of Object.entries(v)){
-  if(['createdAt','updatedAt','decidedAt','created_at','updated_at','started_at','requestId'].includes(k)){if(k!=='requestId'){assert(Number.isFinite(Date.parse(x)),k+' timestamp');out[k]='valid-time'}continue;}
+  if(['createdAt','updatedAt','decidedAt','created_at','updated_at','started_at','requestId','at'].includes(k)){if(k!=='requestId'){assert(Number.isFinite(Date.parse(x)),k+' timestamp');out[k]='valid-time'}continue;}
   out[k]=normalizeReview(x);
  }return out;
 }
@@ -51,6 +51,28 @@ async function reviewParity(binary,tmp,source,jwt){
   result=await check('POST',missing+'/decision',3,{decision:'returned',comment:' revise '},200);assert.equal(result.status,'returned');
   await check('POST',missing+'/decision',4,{decision:'approved',comment:''},409);
   await check('GET',missing,1,undefined,200);
+  const concurrent=route(6,18);
+  await check('PUT',concurrent,1,{...draft,status:'in_review'},200);
+  for(const backend of [a,b]){
+   const result=await Promise.all([3,4].map(id=>request(backend,'POST',concurrent+'/decision',token(id),{decision:'approved',comment:'parallel'})));
+   assert(result.every(r=>r.status===200));const final=await request(backend,'GET',concurrent,token(1));
+   assert.equal(final.json.status,'approved');assert.deepEqual(final.json.decisions.map(d=>d.reviewerId).sort(),[3,4]);
+  }
+  const remark=(id,action)=>'/api/documents/1/remarks/'+id+'/'+action;
+  await check('PUT',remark(1,'assignee'),4,{assigneeId:2},403);
+  await check('PUT',remark(1,'assignee'),3,{assigneeId:20},400);
+  await check('PUT',remark(1,'assignee'),3,{assigneeId:2},200);
+  await check('PUT',remark(1,'assignee'),3,{assigneeId:2},200);
+  await check('PUT',remark(3,'assignee'),1,{assigneeId:2},200);
+  await check('PUT',remark(2,'assignee'),3,{assigneeId:2},409);
+  await check('POST',remark(5,'verify'),1,{decision:'closed',comment:'done'},403);
+  await check('POST',remark(1,'verify'),3,{decision:'closed',comment:'done'},409);
+  await check('POST',remark(5,'verify'),3,{decision:'closed',comment:'done'},200);
+  await check('POST',remark(5,'verify'),3,{decision:'reopened',comment:'more work'},200);
+  await check('POST',remark(5,'verify'),3,{decision:'reopened',comment:'more work'},409);
+  await check('POST',remark(2,'verify'),3,{decision:'reopened',comment:'review again'},200);
+  await check('GET','/api/documents/1/remarks',1,undefined,200);
+
  }finally{await stop(a);await stop(b)}
  const sqlite=modules(source).req('sqlite3');
  async function snapshot(dir){
@@ -59,13 +81,15 @@ async function reviewParity(binary,tmp,source,jwt){
   try{
    const reviews=await all('SELECT * FROM document_reviews ORDER BY version_id');
    for(const r of reviews){for(const k of ['executor_ids','reviewer_ids','decisions'])r[k]=JSON.parse(r[k]);}
+   for(const r of reviews)if(r.version_id===18)r.decisions.sort((a,b)=>a.reviewerId-b.reviewerId);
+   const remarks=await all('SELECT * FROM document_remarks ORDER BY annotation_id');for(const r of remarks)r.history=JSON.parse(r.history);
    const timings=await all('SELECT * FROM document_review_timings ORDER BY version_id');
    const versions=await all('SELECT * FROM document_versions ORDER BY id');
-   return normalizeReview({reviews,timings,versions});
+   return normalizeReview({reviews,timings,versions,remarks});
   }finally{await new Promise(resolve=>db.close(resolve))}
  }
  assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));
- console.log('GO_REVIEW_CLONED_DB_PASS='+count+' equivalent cases and normalized review/timing/version rows');
+ console.log('GO_REVIEW_CLONED_DB_PASS='+count+' equivalent cases and normalized review/timing/version/remark rows and parallel approvals');
 }
 async function main(){
  const binary=path.resolve(process.argv[2]||'backend-go/asuopt-go');
