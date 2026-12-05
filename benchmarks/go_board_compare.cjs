@@ -11,7 +11,7 @@ process.env.NODE_ENV='production';process.env.JWT_SECRET=secret;
 function modules(server){
  const req=createRequire(path.join(server,'dist/server.js'));
  return {req,sequelize:req('./config/database').sequelize,initializeModels:req('./config/initializeModels').initializeModels,
-  Project:req('./models/Project').Project,User:req('./models/User').User,Document:req('./models/Document').Document,DocumentVersion:req('./models/Document').DocumentVersion,
+  Project:req('./models/Project').Project,User:req('./models/User').User,Document:req('./models/Document').Document,DocumentVersion:req('./models/Document').DocumentVersion,DocumentComparison:req('./models/Document').DocumentComparison,
   DocumentReview:req('./models/DocumentReview').DocumentReview,DocumentReviewTiming:req('./models/DocumentReviewTiming').DocumentReviewTiming,
   DocumentAnnotation:req('./models/DocumentAnnotation').DocumentAnnotation,DocumentRemark:req('./models/DocumentRemark').DocumentRemark};
 }
@@ -61,6 +61,11 @@ async function seed(server,n,options={}){
   }
  }
  await bulk(m.Document,docs);await bulk(m.DocumentVersion,versions);await bulk(m.DocumentReview,reviews);await bulk(m.DocumentReviewTiming,timings);await bulk(m.DocumentAnnotation,marks);await bulk(m.DocumentRemark,remarks);
+ if(options.projectsFixture){
+  await m.DocumentComparison.create({documentId:1,baseVersionId:1,targetVersionId:2,status:'DONE',reportText:'Synthetic comparison',reportJson:JSON.stringify({added:2}),warnings:JSON.stringify(['Synthetic warning'])});
+  await m.DocumentComparison.create({documentId:1,baseVersionId:2,targetVersionId:3,status:'FAILED',reportJson:'legacy text',warnings:'legacy warning'});
+  await m.DocumentComparison.create({documentId:1,baseVersionId:2,targetVersionId:3,status:'PENDING'});
+ }
  await m.sequelize.query('CREATE INDEX IF NOT EXISTS idx_documents_project_id ON documents(project_id)');
  await m.sequelize.query('CREATE INDEX IF NOT EXISTS idx_document_versions_document_id ON document_versions(document_id)');
  const [sqlite]=await m.sequelize.query('SELECT sqlite_version() AS version');await m.sequelize.close();

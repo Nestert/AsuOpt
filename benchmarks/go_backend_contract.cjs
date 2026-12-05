@@ -21,7 +21,7 @@ async function main(){
    const a=await request(ts,method,route,tok,body),b=await request(go,method,route,tok,body);
    assert.equal(b.status,a.status,route);
    if(a.status>=400){if(a.json.error)assert.equal(b.json.error.code,a.json.error.code,route);else assert.deepEqual(b.json,a.json,route)}
-   else if(route.includes('/control-board-page'))compare(a.json,b.json);
+   else if(route.includes('/control-board'))compare(a.json,b.json);
    else assert.deepEqual(b.json,a.json,route);
    count++;
   }
@@ -40,6 +40,10 @@ async function main(){
   for(const [doc,version] of [[1,1],[1,3],[41,123],[53,159],[1,99999]])await same('GET','/api/documents/'+doc+'/versions/'+version+'/review');
   for(const filter of ['', '&mine=1','&overdue=1','&status=draft','&status=in_review','&status=returned','&status=approved','&page=2','&page=999999'])
    await same('GET','/api/documents/control-board-page?projectId='+p+'&date=2026-12-05&pageSize=50'+filter,reviewer);
+  for(const project of [p,2,99999])await same('GET','/api/documents/control-board?projectId='+project+'&date=2026-12-05');
+  await same('GET','/api/documents/control-board?projectId=1&date=invalid');
+  for(const [doc,comparison] of [[1,1],[1,2],[1,3],[2,1],[1,99999]])await same('GET','/api/documents/'+doc+'/comparisons/'+comparison);
+  for(const [doc,version] of [[1,1],[1,2],[1,3],[2,4],[1,99999]])await same('GET','/api/documents/'+doc+'/versions/'+version+'/comparison');
   await same('GET','/api/documents/999999');
   await same('GET','/api/documents/page?projectId=1&pageSize=101');
   await same('GET','/api/documents/control-board-page?projectId=99999');

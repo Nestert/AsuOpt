@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 18 проверены, ещё 3 реализованы)
+## Матрица маршрутов (89 всего; 21 проверен, ещё 3 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -47,26 +47,26 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/device-type-signals/summary` | deviceTypeSignalRoutes | remaining |
 | `GET /api/documents/page` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/control-board-page` | documentRoutes | tested – phase 1 |
-| `GET /api/documents/control-board` | documentRoutes | remaining |
-| `GET /api/documents/:id/remarks` | documentRoutes | ported – CI pending |
+| `GET /api/documents/control-board` | documentRoutes | ported – CI pending |
+| `GET /api/documents/:id/remarks` | documentRoutes | tested – phase 4 |
 | `PUT /api/documents/:id/remarks/:annotationId/assignee` | documentRoutes | remaining |
 | `POST /api/documents/:id/remarks/:annotationId/correction` | documentRoutes | remaining |
 | `POST /api/documents/:id/remarks/:annotationId/verify` | documentRoutes | remaining |
 | `GET /api/documents/:id/versions/:versionId/pages/:page` | documentRoutes | remaining |
-| `GET /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | ported – CI pending |
+| `GET /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | tested – phase 4 |
 | `POST /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | remaining |
 | `GET /api/documents/review-users` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/:id/versions/:versionId/review` | documentRoutes | tested – phase 1 |
 | `PUT /api/documents/:id/versions/:versionId/review` | documentRoutes | remaining |
 | `POST /api/documents/:id/versions/:versionId/review/decision` | documentRoutes | remaining |
-| `GET /api/documents` | documentRoutes | ported – CI pending |
+| `GET /api/documents` | documentRoutes | tested – phase 4 |
 | `POST /api/documents` | documentRoutes | remaining |
 | `GET /api/documents/:id` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/:id/versions` | documentRoutes | tested – phase 1 |
 | `POST /api/documents/:id/versions` | documentRoutes | remaining |
 | `GET /api/documents/:id/versions/:versionId/download` | documentRoutes | remaining |
-| `GET /api/documents/:id/versions/:versionId/comparison` | documentRoutes | remaining |
-| `GET /api/documents/:id/comparisons/:comparisonId` | documentRoutes | remaining |
+| `GET /api/documents/:id/versions/:versionId/comparison` | documentRoutes | ported – CI pending |
+| `GET /api/documents/:id/comparisons/:comparisonId` | documentRoutes | ported – CI pending |
 | `GET /api/documents/:id/comparisons/:comparisonId/download` | documentRoutes | remaining |
 | `DELETE /api/documents/:id` | documentRoutes | remaining |
 | `GET /api/exports/excel` | exportRoutes | remaining |
@@ -117,3 +117,5 @@ Express остаётся рабочим сервером, пока все мар
 Этап 3: создание, обновление, архивирование/удаление пустого проекта, копирование метаданных и экспорт. Существующий TypeScript copy переносит только метаданные и настройки, не устройства; применение шаблона также пока no-op. Проверки на синтетической БД, защита DEFAULT и проект с устройствами от полного удаления; запись по флагу.
 
 [CI Go backend migration #6](https://github.com/Nestert/AsuOpt/actions/runs/47561726853): 68 эквивалентных HTTP-сценариев; 18 из 89 маршрутов проверены. Этап 4 переносит полный реестр, список замечаний и аннотаций; остальные файловые маршруты и изменения ревизий остаются в плане.
+
+[CI Go backend migration #8](https://github.com/Nestert/AsuOpt/actions/runs/47563701276): 84 сценария, 21 из 89 маршрутов. Этап 5 добавляет полную доску и чтение метаданных сравнений.

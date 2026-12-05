@@ -58,7 +58,10 @@ func sameID(a,b *int)bool{return (a==nil&&b==nil)||(a!=nil&&b!=nil&&*a==*b)}
 type Params struct { Project, Page, Size, User int; Date, Status string; Overdue, Mine int }
 
 func Build(ctx context.Context,db *sql.DB,p Params)(Response,error){
- now:=time.Now().UTC();out:=Response{AsOf:iso(now),Date:p.Date,Page:p.Page,Size:p.Size,Rows:[]boardRow{}}
+ return BuildAt(ctx,db,p,time.Now().UTC())
+}
+func BuildAt(ctx context.Context,db *sql.DB,p Params,now time.Time)(Response,error){
+ out:=Response{AsOf:iso(now),Date:p.Date,Page:p.Page,Size:p.Size,Rows:[]boardRow{}}
  var idsJSON string
  e:=db.QueryRowContext(ctx,summarySQL,sql.Named("projectId",p.Project),sql.Named("today",p.Date),sql.Named("status",p.Status),
   sql.Named("overdue",p.Overdue),sql.Named("mine",p.Mine),sql.Named("userId",p.User),
