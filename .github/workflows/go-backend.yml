@@ -1,0 +1,38 @@
+name: Go backend migration
+on:
+  pull_request:
+    paths:
+      - 'backend-go/**'
+      - 'benchmarks/go_backend_contract.cjs'
+      - 'benchmarks/go_board_compare.cjs'
+      - '.github/workflows/go-backend.yml'
+      - 'docs/go-backend-migration.md'
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '1'
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Build existing TypeScript backend
+        run: cd server && npm ci && npm run build
+      - name: Build and test Go backend
+        working-directory: backend-go
+        run: |
+          go mod download
+          go test -mod=mod ./...
+          go vet -mod=mod ./...
+          go build -mod=mod -o asuopt-go ./cmd/asuopt
+      - name: Cross-backend HTTP contract tests
+        run: node benchmarks/go_backend_contract.cjs backend-go/asuopt-go

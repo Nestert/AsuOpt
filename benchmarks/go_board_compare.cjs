@@ -125,4 +125,5 @@ async function main(){
   console.log('GO_BOARD_BENCH_JSON='+JSON.stringify(output));
  }finally{await stop(go4);await stop(go1);await stop(ts);fs.rmSync(tmp,{recursive:true,force:true})}
 }
-(tsMode?serveTS(process.argv[3]):main()).catch(e=>{console.error(e);process.exitCode=1});
+if(require.main===module)(tsMode?serveTS(process.argv[3]):main()).catch(e=>{console.error(e);process.exitCode=1});
+module.exports={seed,modules,start,stop,compare,secret};

@@ -1,0 +1,80 @@
+package api
+
+import (
+ "crypto/rand"
+ "database/sql"
+ "encoding/hex"
+ "encoding/json"
+ "errors"
+ "fmt"
+ "net/http"
+ "strconv"
+ "time"
+
+ "github.com/Nestert/AsuOpt/backend-go/internal/auth"
+ "github.com/Nestert/AsuOpt/backend-go/internal/board"
+)
+
+type Server struct { DB *sql.DB; Secret []byte }
+type requestError struct{ Status int; Code,Message string }
+func bad(code,msg string)*requestError{return &requestError{400,code,msg}}
+func missing(msg string)*requestError{return &requestError{404,"NOT_FOUND",msg}}
+func internal()*requestError{return &requestError{500,"INTERNAL_SERVER_ERROR","Внутренняя ошибка сервера"}}
+func idValue(s string, fallback,max int)(int,error){
+ if s==""{return fallback,nil};n,e:=strconv.Atoi(s);if e!=nil||n<1||n>max{return 0,fmt.Errorf("invalid id")};return n,nil
+}
+func writeJSON(w http.ResponseWriter,status int,data any){
+ w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(status);enc:=json.NewEncoder(w);enc.SetEscapeHTML(false);_ =enc.Encode(data)
+}
+func writeError(w http.ResponseWriter,e *requestError){
+ writeJSON(w,e.Status,map[string]any{"error":map[string]any{"code":e.Code,"message":e.Message,"requestId":w.Header().Get("X-Request-ID")},"message":e.Message})
+}
+func (s Server) Handler()http.Handler{
+ mux:=http.NewServeMux()
+ wrap:=func(h func(http.ResponseWriter,*http.Request,auth.User))http.HandlerFunc{
+  return func(w http.ResponseWriter,r *http.Request){
+   u,e:=auth.Authenticate(r.Context(),s.DB,r.Header.Get("Authorization"),s.Secret)
+   if e!=nil{
+    switch {case errors.Is(e,auth.ErrInvalid):writeError(w,&requestError{401,"INVALID_TOKEN","Неверный токен авторизации"})
+    case errors.Is(e,auth.ErrUnauthorized):writeError(w,&requestError{401,"UNAUTHORIZED","Требуется авторизация"})
+    default:writeError(w,internal())};return
+   }
+   h(w,r,u)
+  }
+ }
+ mux.HandleFunc("GET /api/auth/me",wrap(func(w http.ResponseWriter,_ *http.Request,u auth.User){writeJSON(w,200,u)}))
+ mux.HandleFunc("POST /api/auth/logout",wrap(func(w http.ResponseWriter,_ *http.Request,_ auth.User){writeJSON(w,200,map[string]string{"message":"Выход выполнен успешно"})}))
+ mux.HandleFunc("GET /api/documents/control-board-page",wrap(s.controlBoard))
+ mux.HandleFunc("GET /api/documents/page",wrap(s.registryPage))
+ mux.HandleFunc("GET /api/documents/review-users",wrap(s.reviewUsers))
+ mux.HandleFunc("GET /api/documents/{id}/versions/{versionId}/review",wrap(s.getReview))
+ mux.HandleFunc("GET /api/documents/{id}/versions",wrap(s.listVersions))
+ mux.HandleFunc("GET /api/documents/{id}",wrap(s.getDocument))
+ mux.HandleFunc("/",func(w http.ResponseWriter,r *http.Request){writeError(w,missing("Маршрут не найден: "+r.Method+" "+r.URL.RequestURI()))})
+ return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  raw:=make([]byte,16);if _,e:=rand.Read(raw);e==nil{w.Header().Set("X-Request-ID",hex.EncodeToString(raw))}
+  w.Header().Set("X-Content-Type-Options","nosniff")
+  w.Header().Set("Cache-Control","no-store")
+  mux.ServeHTTP(w,r)
+ })
+}
+func pageParams(r *http.Request)(project,page,size int,err error){
+ q:=r.URL.Query();project,err=idValue(q.Get("projectId"),0,1_000_000_000);if err!=nil||project==0{return 0,0,0,fmt.Errorf("project")}
+ page,err=idValue(q.Get("page"),1,1_000_000);if err!=nil{return}
+ size,err=idValue(q.Get("pageSize"),50,100);return
+}
+func (s Server) controlBoard(w http.ResponseWriter,r *http.Request,u auth.User){
+ project,page,size,e:=pageParams(r);if e!=nil{writeError(w,bad("INVALID_PAGE_QUERY","Укажите проект, страницу и размер 1–100"));return}
+ q:=r.URL.Query();today:=q.Get("date");if today==""{today=time.Now().UTC().Format("2006-01-02")}
+ status:=q.Get("status");if status==""{status="all"}
+ switch status {case "all","draft","in_review","returned","approved":default:writeError(w,bad("INVALID_BOARD_QUERY","Проверьте фильтры и календарную дату"));return}
+ // Accept only the documented filter values.
+ overdue,mine:=q.Get("overdue"),q.Get("mine");if overdue==""{overdue="0"};if mine==""{mine="0"}
+ if _,e=time.Parse("2006-01-02",today);e!=nil||(overdue!="0"&&overdue!="1")||(mine!="0"&&mine!="1"){
+  writeError(w,bad("INVALID_BOARD_QUERY","Проверьте фильтры и календарную дату"));return}
+ var exists int;e=s.DB.QueryRowContext(r.Context(),"SELECT count(*) FROM projects WHERE id=?",project).Scan(&exists)
+ if e!=nil{writeError(w,internal());return};if exists==0{writeError(w,missing("Проект не найден"));return}
+ ov,_:=strconv.Atoi(overdue);my,_:=strconv.Atoi(mine)
+ out,e:=board.Build(r.Context(),s.DB,board.Params{Project:project,Page:page,Size:size,User:u.ID,Date:today,Status:status,Overdue:ov,Mine:my})
+ if e!=nil{writeError(w,internal());return};writeJSON(w,200,out)
+}
