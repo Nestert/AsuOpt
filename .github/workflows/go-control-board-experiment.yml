@@ -1,0 +1,44 @@
+name: Go control board experiment
+on:
+  pull_request:
+    paths:
+      - 'experiments/go-control-board/**'
+      - 'benchmarks/go_board_compare.cjs'
+      - '.github/workflows/go-control-board-experiment.yml'
+jobs:
+  compare-synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Build actual TypeScript server
+        run: cd server && npm ci && npm run build
+      - name: Build isolated Go experiment
+        working-directory: experiments/go-control-board
+        run: |
+          go mod download
+          go test -mod=mod ./...
+          go build -mod=mod -o board .
+      - name: Compare equivalent JSON and benchmark same synthetic DB
+        run: |
+          set -o pipefail
+          node benchmarks/go_board_compare.cjs 100 experiments/go-control-board/board | tee /tmp/go-board-100.log
+          node benchmarks/go_board_compare.cjs 1000 experiments/go-control-board/board | tee /tmp/go-board-1000.log
+          node benchmarks/go_board_compare.cjs 10000 experiments/go-control-board/board | tee /tmp/go-board-10000.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: go-board-synthetic-comparison
+          path: /tmp/go-board-*.log
