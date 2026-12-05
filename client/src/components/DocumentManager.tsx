@@ -11,6 +11,7 @@ import type { UploadFile } from 'antd/es/upload/interface';
 import { documentService } from '../services/api';
 import PdfReview from './PdfReview';
 import RemarkRegister from './RemarkRegister';
+import DocumentControlBoard from './DocumentControlBoard';
 import RevisionReview from './RevisionReview';
 import { useProject } from '../contexts/ProjectContext';
 
@@ -90,6 +91,7 @@ const DocumentManagerContent: React.FC = () => {
   const { currentProjectId } = useProject();
 
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [boardVisible,setBoardVisible]=useState(false);
   const [loading, setLoading] = useState(false);
 
   // Модалка создания документа
@@ -543,6 +545,7 @@ const DocumentManagerContent: React.FC = () => {
     <div style={{ padding: 16 }}>
       <Space style={{ marginBottom: 16, width: '100%', justifyContent: 'space-between' }}>
         <Typography.Title level={4} style={{ margin: 0 }}>Документы проекта</Typography.Title>
+        <Space wrap><Button disabled={!currentProjectId} onClick={()=>setBoardVisible(true)}>Доска контроля</Button>
         <Button
           type="primary"
           icon={<PlusOutlined />}
@@ -550,7 +553,7 @@ const DocumentManagerContent: React.FC = () => {
           disabled={!currentProjectId}
         >
           Загрузить документ
-        </Button>
+        </Button></Space>
       </Space>
 
       <Table
@@ -561,6 +564,13 @@ const DocumentManagerContent: React.FC = () => {
         pagination={{ pageSize: 20 }}
         locale={{ emptyText: 'Нет документов' }}
       />
+
+      <Modal title="Доска контроля документации" open={boardVisible} footer={null} width="95vw"
+        onCancel={()=>setBoardVisible(false)} destroyOnClose>
+        {boardVisible&&currentProjectId&&<DocumentControlBoard key={currentProjectId} projectId={currentProjectId}
+          openVersions={id=>{const doc=documents.find(d=>d.id===id);if(doc)void openVersions(doc);}}
+          openRemarks={id=>{const doc=documents.find(d=>d.id===id);if(doc)setRemarkDoc(doc);}}/>}
+      </Modal>
 
       {/* Модалка создания */}
       <Modal

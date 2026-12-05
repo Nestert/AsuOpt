@@ -724,6 +724,8 @@ export const authService = {
 
 // Сервис для работы с документами
 export const documentService = {
+  getControlBoard: async (projectId:number,date:string) =>
+    (await api.get('/documents/control-board',{params:{projectId,date}})).data,
   listRemarks: async (documentId: number) =>
     (await api.get(`/documents/${documentId}/remarks`)).data,
   assignRemark: async (documentId: number, annotationId: number, assigneeId: number) =>
