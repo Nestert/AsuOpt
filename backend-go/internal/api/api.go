@@ -62,6 +62,8 @@ func (s Server) Handler()http.Handler{
  mux.HandleFunc("GET /api/documents/page",wrap(s.registryPage))
  mux.HandleFunc("GET /api/documents",wrap(s.fullRegistry))
  mux.HandleFunc("GET /api/documents/{id}/remarks",wrap(s.listRemarks))
+ mux.HandleFunc("PUT /api/documents/{id}/remarks/{annotationId}/assignee",wrap(s.assignRemark))
+ mux.HandleFunc("POST /api/documents/{id}/remarks/{annotationId}/verify",wrap(s.verifyRemark))
  mux.HandleFunc("GET /api/documents/{id}/versions/{versionId}/pages/{page}/annotations",wrap(s.listAnnotations))
  mux.HandleFunc("GET /api/documents/review-users",wrap(s.reviewUsers))
  mux.HandleFunc("GET /api/documents/{id}/versions/{versionId}/review",wrap(s.getReview))

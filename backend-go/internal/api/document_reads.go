@@ -56,9 +56,10 @@ func(s Server) listAnnotations(w http.ResponseWriter,r *http.Request,_ auth.User
  out:=[]map[string]any{};for _,a:=range rows{item,e:=a.value();if e!=nil{writeError(w,internal());return};out=append(out,item)}
  writeJSON(w,200,out)
 }
-func(s Server) remark(ctx context.Context,id int)(map[string]any,error){
+func(s Server) remark(ctx context.Context,id int)(map[string]any,error){return queryRemark(ctx,s.DB,id)}
+func queryRemark(ctx context.Context,q rowQuerier,id int)(map[string]any,error){
  var annotation,assignee int;var status,history string;var correctionVersion,correctionPage sql.NullInt64;var correctionComment,created,updated sql.NullString
- e:=s.DB.QueryRowContext(ctx,"SELECT annotation_id,assignee_id,status,correction_version_id,correction_page,correction_comment,history,CAST(created_at AS TEXT),CAST(updated_at AS TEXT) FROM document_remarks WHERE annotation_id=?",id).Scan(&annotation,&assignee,&status,&correctionVersion,&correctionPage,&correctionComment,&history,&created,&updated)
+ e:=q.QueryRowContext(ctx,"SELECT annotation_id,assignee_id,status,correction_version_id,correction_page,correction_comment,history,CAST(created_at AS TEXT),CAST(updated_at AS TEXT) FROM document_remarks WHERE annotation_id=?",id).Scan(&annotation,&assignee,&status,&correctionVersion,&correctionPage,&correctionComment,&history,&created,&updated)
  if errors.Is(e,sql.ErrNoRows){return nil,nil};if e!=nil{return nil,e}
  if !json.Valid([]byte(history)){return nil,errors.New("invalid remark history")}
  return map[string]any{"annotationId":annotation,"assigneeId":assignee,"status":status,"correctionVersionId":intOrNull(correctionVersion),"correctionPage":intOrNull(correctionPage),"correctionComment":strOrNull(correctionComment),"history":json.RawMessage(history),"createdAt":isoTime(created),"updatedAt":isoTime(updated)},nil
