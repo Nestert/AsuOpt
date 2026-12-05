@@ -28,6 +28,14 @@ jobs:
     - name: Run backend linting
       run: cd server && npm run lint
 
+    - name: Setup Python for document tests
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install PDF preview dependencies
+      run: python3 -m pip install -r server/requirements-documents.txt
+
     - name: Run backend tests with coverage
       run: cd server && npm run test:coverage
 

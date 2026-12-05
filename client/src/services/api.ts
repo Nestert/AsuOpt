@@ -724,6 +724,22 @@ export const authService = {
 
 // Сервис для работы с документами
 export const documentService = {
+  getPdfPage: async (documentId: number, versionId: number, page: number) => {
+    const response = await api.get(`/documents/${documentId}/versions/${versionId}/pages/${page}`, { responseType: 'blob' });
+    return { image: response.data as Blob, pages: Number(response.headers['x-pdf-pages']) };
+  },
+  listAnnotations: async (documentId: number, versionId: number, page: number) =>
+    (await api.get(`/documents/${documentId}/versions/${versionId}/pages/${page}/annotations`)).data,
+  createAnnotation: async (documentId: number, versionId: number, page: number, data: unknown) =>
+    (await api.post(`/documents/${documentId}/versions/${versionId}/pages/${page}/annotations`, data)).data,
+  listReviewUsers: async () => (await api.get('/documents/review-users')).data,
+  getReview: async (documentId: number, versionId: number) =>
+    (await api.get(`/documents/${documentId}/versions/${versionId}/review`)).data,
+  saveReview: async (documentId: number, versionId: number, data: unknown) =>
+    (await api.put(`/documents/${documentId}/versions/${versionId}/review`, data)).data,
+  decideReview: async (documentId: number, versionId: number, data: unknown) =>
+    (await api.post(`/documents/${documentId}/versions/${versionId}/review/decision`, data)).data,
+
   listDocuments: async (projectId: number) => {
     const response = await api.get('/documents', { params: { projectId } });
     return response.data;

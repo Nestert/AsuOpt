@@ -3,6 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { Document, DocumentVersion, DocumentComparison } from '../models/Document';
+import { DocumentReview } from '../models/DocumentReview';
 import { User } from '../models/User';
 import { ApiError } from '../errors/ApiError';
 import { AuthRequest } from '../middleware/auth';
@@ -43,7 +44,7 @@ export const listDocuments = async (req: Request, res: Response, next: NextFunct
         {
           model: DocumentVersion,
           as: 'versions',
-          include: [{ model: User, as: 'uploader', attributes: ['id', 'username'] }],
+          include: [{ model: User, as: 'uploader', attributes: ['id', 'username'] }, { model: DocumentReview, as: 'review' }],
         },
       ],
       order: [['createdAt', 'DESC']],
@@ -138,7 +139,7 @@ export const listVersions = async (req: Request, res: Response, next: NextFuncti
 
     const versions = await DocumentVersion.findAll({
       where: { documentId: doc.id },
-      include: [{ model: User, as: 'uploader', attributes: ['id', 'username'] }],
+      include: [{ model: User, as: 'uploader', attributes: ['id', 'username'] }, { model: DocumentReview, as: 'review' }],
       order: [['versionNumber', 'DESC']],
     });
     res.json(versions);
@@ -234,6 +235,10 @@ export const deleteDocument = async (req: Request, res: Response, next: NextFunc
       include: [{ model: DocumentVersion, as: 'versions' }],
     });
     if (!doc) return next(new ApiError(404, 'NOT_FOUND', 'Документ не найден'));
+
+    const reviewed = await DocumentVersion.findOne({ where: { documentId: doc.id },
+      include: [{ model: DocumentReview, as: 'review', required: true }] });
+    if (reviewed) return next(new ApiError(409, 'DOCUMENT_REVIEWED', 'Документ с карточкой ревизии нельзя удалить'));
 
     // Удаляем физические файлы
     const docDir = path.join(DOCUMENTS_DIR, String(doc.id));

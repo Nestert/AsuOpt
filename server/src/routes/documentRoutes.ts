@@ -2,9 +2,20 @@ import express, { Request, Response, NextFunction } from 'express';
 import { authenticateToken } from '../middleware/auth';
 import * as documentController from '../controllers/documentController';
 
+import * as annotationController from '../controllers/documentAnnotationController';
+import * as reviewController from '../controllers/documentReviewController';
+
 const router = express.Router();
 
 router.use(authenticateToken);
+router.get('/:id/versions/:versionId/pages/:page', (req, res, next) => { annotationController.previewPage(req, res).catch(next); });
+router.get('/:id/versions/:versionId/pages/:page/annotations', (req, res, next) => { annotationController.listAnnotations(req, res).catch(next); });
+router.post('/:id/versions/:versionId/pages/:page/annotations', (req, res, next) => { annotationController.createAnnotation(req, res).catch(next); });
+
+router.get('/review-users', (req, res, next) => { reviewController.listReviewUsers(req, res).catch(next); });
+router.get('/:id/versions/:versionId/review', (req, res, next) => { reviewController.getReview(req, res).catch(next); });
+router.put('/:id/versions/:versionId/review', (req, res, next) => { reviewController.saveReview(req, res).catch(next); });
+router.post('/:id/versions/:versionId/review/decision', (req, res, next) => { reviewController.decideReview(req, res).catch(next); });
 
 router.get('/', (req: Request, res: Response, next: NextFunction) => {
   documentController.listDocuments(req, res, next).catch(next);
