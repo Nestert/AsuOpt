@@ -1,0 +1,166 @@
+"""Browser smoke test on an isolated in-memory AsuOpt and synthetic PDF only."""
+from contextlib import ExitStack
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+import urllib.request
+
+import fitz
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[2]
+BASE = "http://localhost:3000"
+API = "http://localhost:3001/api"
+PASSWORD = "Synthetic-test-only-2026!"
+
+
+def wait_for(url, process):
+    for _ in range(120):
+        if process.poll() is not None:
+            raise RuntimeError(f"Service exited: {process.returncode}")
+        try:
+            urllib.request.urlopen(url, timeout=1).close()
+            return
+        except OSError:
+            time.sleep(.25)
+    raise RuntimeError(f"Service not ready: {url}")
+
+
+def checked(response):
+    assert response.ok, f"HTTP {response.status}: {response.text()}"
+    return response.json()
+
+
+def synthetic_pdf():
+    doc = fitz.open()
+    for width, height, rotation in [(3370, 2384, 0), (1190, 842, 90)]:
+        page = doc.new_page(width=width, height=height)
+        page.draw_rect(fitz.Rect(width*.1, height*.1, width*.25, height*.25))
+        page.insert_text((width*.11, height*.13), "XT-001", fontsize=7.1)
+        page.set_rotation(rotation)
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def stop(process):
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def main():
+    data = synthetic_pdf()
+    with ExitStack() as stack:
+        logs = stack.enter_context(tempfile.TemporaryDirectory())
+        def start(command, cwd, env):
+            log = stack.enter_context(open(Path(logs) / f"{cwd.name}.log", "w+"))
+            process = subprocess.Popen(command, cwd=cwd, env=env, stdout=log, stderr=log)
+            stack.callback(stop, process)
+            return process
+
+        backend = start(["node", "dist/server.js"], ROOT / "server",
+                        {**os.environ, "NODE_ENV": "test", "PORT": "3001"})
+        client = start(["python3", "-m", "http.server", "3000", "--bind", "127.0.0.1"],
+                       ROOT / "client" / "build", os.environ.copy())
+        try:
+            wait_for(BASE, client)
+            for _ in range(120):
+                if backend.poll() is not None:
+                    raise RuntimeError(f"Backend exited: {backend.returncode}")
+                if "Система полностью инициализирована" in (Path(logs) / "server.log").read_text():
+                    break
+                time.sleep(.25)
+            else:
+                raise RuntimeError("Backend initialization did not complete")
+            with sync_playwright() as p:
+                api = p.request.new_context(base_url=API)
+                def register(name):
+                    return checked(api.post(API + "/auth/register", data={
+                        "username": name, "email": name + "@example.test", "password": PASSWORD}))
+                owner = register("synthetic-owner")
+                reviewer = register("synthetic-reviewer")
+                headers = {"Authorization": "Bearer " + owner["token"]}
+                project_id = 1
+                doc = checked(api.post(API + "/documents", headers=headers, multipart={
+                    "projectId": str(project_id), "name": "Synthetic A0 drawing",
+                    "file": {"name": "synthetic-A0.pdf", "mimeType": "application/pdf", "buffer": data}
+                }))
+                document_id = doc["id"]
+                version_id = doc["latestVersion"]["id"]
+                fixture_path = ROOT / "server" / "uploads" / "documents" / str(document_id) / "v1_synthetic-A0.pdf"
+                stack.callback(fixture_path.unlink, missing_ok=True)
+                endpoint = API + f"/documents/{document_id}/versions/{version_id}"
+                checked(api.put(endpoint + "/review", headers=headers, data={
+                    "revisionLabel": "A", "dueDate": None, "executorIds": [owner["user"]["id"]],
+                    "reviewerIds": [reviewer["user"]["id"]], "status": "in_review"
+                }))
+                browser = p.chromium.launch()
+                page = browser.new_page(viewport={"width": 1600, "height": 1200})
+                page.goto(BASE)
+                page.get_by_placeholder("Имя пользователя").fill("synthetic-reviewer")
+                page.get_by_placeholder("Пароль").fill(PASSWORD)
+                page.get_by_role("button", name="Войти").click()
+                expect(page.get_by_role("tab", name="Документы")).to_be_visible()
+                # Reload once to emulate returning to a signed-in workspace.
+                page.reload()
+                page.get_by_role("tab", name="Документы").click()
+                row = page.get_by_role("row").filter(has_text="Synthetic A0 drawing")
+                expect(row).to_be_visible(timeout=15000)
+                row.get_by_role("button", name="История версий").click()
+                page.get_by_role("button", name="PDF", exact=True).click()
+                modal = page.get_by_role("dialog", name="PDF: Synthetic A0 drawing · v1")
+                expect(modal.get_by_alt_text("Страница 1")).to_be_visible()
+                overlay = modal.get_by_label("Графические замечания")
+                def draw(comment, x1=.10, y1=.10, x2=.22, y2=.20):
+                    expect(overlay).to_be_visible()
+                    box = overlay.bounding_box()
+                    assert box is not None
+                    def coords(x,y):
+                        return box["x"] + box["width"]*x, box["y"] + box["height"]*y
+                    page.mouse.move(*coords(x1,y1)); page.mouse.down()
+                    page.mouse.move(*coords(x2,y2), steps=8); page.mouse.up()
+                    modal.get_by_placeholder("Опишите замечание").fill(comment)
+                    modal.get_by_role("button", name="Сохранить").click()
+                    expect(modal.get_by_placeholder("Опишите замечание")).to_have_count(0)
+                    expect(modal.get_by_text(comment, exact=True)).to_be_visible()
+                draw("Rectangle remark")
+                modal.get_by_role("button", name="+", exact=True).click()
+                expect(modal.get_by_text("150%", exact=True)).to_be_visible()
+                expect(modal.get_by_text("Rectangle remark", exact=True)).to_be_visible()
+                modal.get_by_text("Карандаш", exact=True).click()
+                draw("Freehand remark")
+                modal.get_by_role("button", name="→", exact=True).click()
+                expect(modal.get_by_alt_text("Страница 2")).to_be_visible()
+                expect(modal.get_by_text("Rectangle remark", exact=True)).to_have_count(0)
+                modal.get_by_role("button", name="←", exact=True).click()
+                expect(modal.get_by_text("Freehand remark", exact=True)).to_be_visible()
+                modal.get_by_role("button", name="Close", exact=True).click()
+                page.get_by_role("button", name="PDF", exact=True).click()
+                expect(modal.get_by_text("Rectangle remark", exact=True)).to_be_visible()
+                expect(modal.get_by_text("Freehand remark", exact=True)).to_be_visible()
+                annotations = checked(api.get(endpoint + "/pages/1/annotations", headers=headers))
+                assert len(annotations) == 2
+                for item, shape in zip(annotations, ["rectangle", "stroke"]):
+                    assert item["shape"] == shape
+                    first, last = item["points"][0], item["points"][-1]
+                    assert abs(first["x"]-.10) < .01 and abs(first["y"]-.10) < .01, first
+                    assert abs(last["x"]-.22) < .01 and abs(last["y"]-.20) < .01, last
+                original = api.get(endpoint + "/download", headers=headers)
+                assert original.ok and hashlib.sha256(original.body()).digest() == hashlib.sha256(data).digest()
+                print("Browser smoke test passed: login, PDF, rectangle, stroke, zoom, pages, reopen, unchanged PDF.")
+                browser.close()
+        except BaseException:
+            for log in Path(logs).glob("*.log"):
+                print(f"--- {log.name} ---\n{log.read_text()[-10000:]}")
+            raise
+
+
+if __name__ == "__main__":
+    main()

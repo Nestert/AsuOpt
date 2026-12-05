@@ -9,6 +9,8 @@ import {
 } from '@ant-design/icons';
 import type { UploadFile } from 'antd/es/upload/interface';
 import { documentService } from '../services/api';
+import PdfReview from './PdfReview';
+import RevisionReview from './RevisionReview';
 import { useProject } from '../contexts/ProjectContext';
 
 const { Text } = Typography;
@@ -22,6 +24,7 @@ interface DocumentVersion {
   changeComment: string | null;
   createdAt: string;
   uploader?: { id: number; username: string } | null;
+  review?: { revisionLabel: string; status: string } | null;
   comparisonId?: number | null;
   comparisonStatus?: string | null;
 }
@@ -31,6 +34,7 @@ interface DocumentRecord {
   name: string;
   description: string | null;
   projectId: number;
+  createdBy?: number | null;
   createdAt: string;
   updatedAt: string;
   latestVersion: DocumentVersion | null;
@@ -67,6 +71,7 @@ const triggerDownload = (blob: Blob, filename: string) => {
   window.URL.revokeObjectURL(url);
 };
 
+const reviewLabel: Record<string, string> = {draft:'В разработке',in_review:'На проверке',returned:'На доработке',approved:'Согласовано'};
 const comparisonStatusTag = (status: string | null | undefined) => {
   if (!status) return null;
   const map: Record<string, { color: string; label: string }> = {
@@ -104,6 +109,8 @@ const DocumentManagerContent: React.FC = () => {
   const [versionsDoc, setVersionsDoc] = useState<DocumentRecord | null>(null);
   const [versions, setVersions] = useState<DocumentVersion[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
+  const [pdfTarget, setPdfTarget] = useState<{ doc: DocumentRecord; version: DocumentVersion } | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<{ doc: DocumentRecord; version: DocumentVersion } | null>(null);
 
   // Версии с активным polling сравнения (comparisonId → documentId)
   const pollingRef = useRef<Map<number, ReturnType<typeof setInterval>>>(new Map());
@@ -345,7 +352,8 @@ const DocumentManagerContent: React.FC = () => {
       width: 90,
       render: (_: unknown, record: DocumentRecord) =>
         record.latestVersion ? (
-          <Tag color="blue">v{record.latestVersion.versionNumber}</Tag>
+          <Space direction="vertical" size={0}><Tag color="blue">Рев. {record.latestVersion.review?.revisionLabel || record.latestVersion.versionNumber}</Tag>
+            <Tag>{reviewLabel[record.latestVersion.review?.status || 'draft']}</Tag></Space>
         ) : (
           <Text type="secondary">—</Text>
         ),
@@ -388,6 +396,7 @@ const DocumentManagerContent: React.FC = () => {
           <Tooltip title="История версий">
             <Button
               icon={<HistoryOutlined />}
+              aria-label="История версий"
               size="small"
               onClick={() => openVersions(record)}
             />
@@ -420,7 +429,7 @@ const DocumentManagerContent: React.FC = () => {
       dataIndex: 'versionNumber',
       key: 'versionNumber',
       width: 80,
-      render: (v: number) => <Tag color="blue">v{v}</Tag>,
+      render: (v: number, record: DocumentVersion) => <Space direction="vertical" size={0}><Tag color="blue">Рев. {record.review?.revisionLabel || v}</Tag><Tag>{reviewLabel[record.review?.status || 'draft']}</Tag></Space>,
     },
     {
       title: 'Файл',
@@ -453,6 +462,14 @@ const DocumentManagerContent: React.FC = () => {
       key: 'createdAt',
       width: 150,
       render: (v: string) => new Date(v).toLocaleString('ru-RU'),
+    },
+    {
+      title: 'Проверка',
+      key: 'review',
+      render: (_: unknown, record: DocumentVersion) => versionsDoc && (
+        <Space><Button size="small" onClick={() => setReviewTarget({ doc: versionsDoc, version: record })}>Карточка</Button>
+          {record.filename.toLowerCase().endsWith('.pdf') && <Button size="small" onClick={() => setPdfTarget({doc:versionsDoc,version:record})}>PDF</Button>}</Space>
+      ),
     },
     {
       title: 'Сравнение',
@@ -623,6 +640,18 @@ const DocumentManagerContent: React.FC = () => {
           pagination={false}
           size="small"
         />
+      </Modal>
+
+      <Modal title={reviewTarget ? `Ревизия: ${reviewTarget.doc.name} · v${reviewTarget.version.versionNumber}` : 'Ревизия'}
+        open={!!reviewTarget} footer={null} onCancel={() => setReviewTarget(null)} destroyOnClose>
+        {reviewTarget && <RevisionReview key={reviewTarget.version.id} documentId={reviewTarget.doc.id}
+          versionId={reviewTarget.version.id} creatorId={reviewTarget.doc.createdBy}
+          onChanged={() => { loadDocuments(); refreshVersionComparisons(); }} />}
+      </Modal>
+
+      <Modal title={pdfTarget ? `PDF: ${pdfTarget.doc.name} · v${pdfTarget.version.versionNumber}` : 'PDF'}
+        open={!!pdfTarget} width="95vw" footer={null} onCancel={() => setPdfTarget(null)} destroyOnClose>
+        {pdfTarget && <PdfReview key={pdfTarget.version.id} documentId={pdfTarget.doc.id} versionId={pdfTarget.version.id} />}
       </Modal>
 
       {/* Модалка отчёта сравнения */}
