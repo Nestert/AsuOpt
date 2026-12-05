@@ -29,6 +29,10 @@ async function main(){
   const p=fixture.projectId;
   for(const page of [1,2,3])await same('GET','/api/documents/page?projectId='+p+'&pageSize=50&page='+page);
   await same('GET','/api/documents/review-users');
+  for(const project of [p,2,99999])await same('GET','/api/documents?projectId='+project);
+  await same('GET','/api/documents');
+  for(const doc of [1,41,53,100,99999])await same('GET','/api/documents/'+doc+'/remarks');
+  for(const [doc,version,page] of [[1,1,1],[1,3,1],[1,1,2],[41,123,1],[53,159,1],[1,4,1],[1,1,0]])await same('GET','/api/documents/'+doc+'/versions/'+version+'/pages/'+page+'/annotations');
   for(const doc of [1,41,53,100]){
    await same('GET','/api/documents/'+doc);
    await same('GET','/api/documents/'+doc+'/versions');

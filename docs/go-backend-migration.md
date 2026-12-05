@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 13 проверены, ещё 5 реализованы)
+## Матрица маршрутов (89 всего; 18 проверены, ещё 3 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -48,18 +48,18 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/documents/page` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/control-board-page` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/control-board` | documentRoutes | remaining |
-| `GET /api/documents/:id/remarks` | documentRoutes | remaining |
+| `GET /api/documents/:id/remarks` | documentRoutes | ported – CI pending |
 | `PUT /api/documents/:id/remarks/:annotationId/assignee` | documentRoutes | remaining |
 | `POST /api/documents/:id/remarks/:annotationId/correction` | documentRoutes | remaining |
 | `POST /api/documents/:id/remarks/:annotationId/verify` | documentRoutes | remaining |
 | `GET /api/documents/:id/versions/:versionId/pages/:page` | documentRoutes | remaining |
-| `GET /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | remaining |
+| `GET /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | ported – CI pending |
 | `POST /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | remaining |
 | `GET /api/documents/review-users` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/:id/versions/:versionId/review` | documentRoutes | tested – phase 1 |
 | `PUT /api/documents/:id/versions/:versionId/review` | documentRoutes | remaining |
 | `POST /api/documents/:id/versions/:versionId/review/decision` | documentRoutes | remaining |
-| `GET /api/documents` | documentRoutes | remaining |
+| `GET /api/documents` | documentRoutes | ported – CI pending |
 | `POST /api/documents` | documentRoutes | remaining |
 | `GET /api/documents/:id` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/:id/versions` | documentRoutes | tested – phase 1 |
@@ -85,12 +85,12 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/kip/:id` | kipRoutes | remaining |
 | `PUT /api/kip/:id` | kipRoutes | remaining |
 | `GET /api/projects` | projectRoutes | tested – phase 2 |
-| `POST /api/projects` | projectRoutes | ported – CI pending |
+| `POST /api/projects` | projectRoutes | tested – phase 3 |
 | `GET /api/projects/:id` | projectRoutes | tested – phase 2 |
-| `PUT /api/projects/:id` | projectRoutes | ported – CI pending |
-| `DELETE /api/projects/:id` | projectRoutes | ported – CI pending |
-| `GET /api/projects/:id/export` | projectRoutes | ported – CI pending |
-| `POST /api/projects/:id/copy` | projectRoutes | ported – CI pending |
+| `PUT /api/projects/:id` | projectRoutes | tested – phase 3 |
+| `DELETE /api/projects/:id` | projectRoutes | tested – phase 3 |
+| `GET /api/projects/:id/export` | projectRoutes | tested – phase 3 |
+| `POST /api/projects/:id/copy` | projectRoutes | tested – phase 3 |
 | `GET /api/projects/:id/stats` | projectRoutes | tested – phase 2 |
 | `GET /api/signals` | signalRoutes | remaining |
 | `GET /api/signals/summary` | signalRoutes | remaining |
@@ -115,3 +115,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI Go backend migration #4](https://github.com/Nestert/AsuOpt/actions/runs/47558300557): 54 эквивалентных HTTP-сценария, перекрёстный вход/регистрация, запрет записи по умолчанию, истечение JWT и лимит auth прошли. Всего 13/89 маршрутов. Рабочий сервер по-прежнему TypeScript.
 
 Этап 3: создание, обновление, архивирование/удаление пустого проекта, копирование метаданных и экспорт. Существующий TypeScript copy переносит только метаданные и настройки, не устройства; применение шаблона также пока no-op. Проверки на синтетической БД, защита DEFAULT и проект с устройствами от полного удаления; запись по флагу.
+
+[CI Go backend migration #6](https://github.com/Nestert/AsuOpt/actions/runs/47561726853): 68 эквивалентных HTTP-сценариев; 18 из 89 маршрутов проверены. Этап 4 переносит полный реестр, список замечаний и аннотаций; остальные файловые маршруты и изменения ревизий остаются в плане.
