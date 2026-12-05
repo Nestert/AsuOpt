@@ -15,7 +15,7 @@ import (
 func (s Server) fullRegistry(w http.ResponseWriter,r *http.Request,_ auth.User) {
  project,e:=strconv.ParseFloat(r.URL.Query().Get("projectId"),64)
  if e!=nil {writeError(w,bad("INVALID_PROJECT_ID","Укажите projectId"));return}
- rows,e:=s.DB.QueryContext(r.Context(),"SELECT "+docColumns+" FROM documents WHERE project_id=? ORDER BY created_at DESC,id ASC",project)
+ rows,e:=s.DB.QueryContext(r.Context(),"SELECT "+docColumns+" FROM documents WHERE project_id=? ORDER BY created_at DESC,id DESC",project)
  if e!=nil{writeError(w,internal());return}
  docs:=[]document{}
  for rows.Next(){var d document;if e=d.scan(rows);e!=nil{rows.Close();writeError(w,internal());return};docs=append(docs,d)}
