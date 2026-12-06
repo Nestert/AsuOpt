@@ -76,6 +76,7 @@ func (s Server) Handler()http.Handler{
  mux.HandleFunc("PUT /api/documents/{id}/versions/{versionId}/review",wrap(s.saveReview))
  mux.HandleFunc("POST /api/documents/{id}/versions/{versionId}/review/decision",wrap(s.decideReview))
  mux.HandleFunc("GET /api/documents/{id}/versions",wrap(s.listVersions))
+ mux.HandleFunc("POST /api/documents/{id}/versions",wrap(s.uploadVersion))
  mux.HandleFunc("GET /api/documents/{id}",wrap(s.getDocument))
  mux.HandleFunc("/",func(w http.ResponseWriter,r *http.Request){writeError(w,missing("Маршрут не найден: "+r.Method+" "+r.URL.RequestURI()))})
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
