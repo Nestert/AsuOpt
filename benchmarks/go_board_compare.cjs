@@ -47,7 +47,7 @@ async function seed(server,n,options={}){
   if(i%53===0)continue; // no file
   for(let v=1;v<=3;v++){
    const id=(i-1)*3+v;
-   versions.push({id,documentId:i,versionNumber:v,filename:'synthetic-'+i+'.pdf',storagePath:'unused',uploadedBy:1,fileSize:12345});
+   versions.push({id,documentId:i,versionNumber:v,filename:'synthetic-'+i+'.pdf',storagePath:options.projectsFixture&&i===1?'uploads/documents/synthetic-'+v+'.pdf':'unused',uploadedBy:1,fileSize:12345});
    const status=v<3?(i%7===0?'approved':'returned'):i%5===0?'approved':i%5===1?'draft':i%5===2?'returned':'in_review';
    const decisions=status==='draft'?[]:status==='returned'?[{reviewerId:3,decision:'returned',comment:'Fixture',decidedAt:stamp}]:status==='approved'?[3,4,5].map(reviewerId=>({reviewerId,decision:'approved',comment:'Fixture',decidedAt:stamp})):[{reviewerId:3,decision:'approved',comment:'Fixture',decidedAt:stamp}];
    if(!(v===3&&i%41===0)){
@@ -62,6 +62,8 @@ async function seed(server,n,options={}){
  }
  await bulk(m.Document,docs);await bulk(m.DocumentVersion,versions);await bulk(m.DocumentReview,reviews);await bulk(m.DocumentReviewTiming,timings);await bulk(m.DocumentAnnotation,marks);await bulk(m.DocumentRemark,remarks);
  if(options.projectsFixture){
+  const upload=path.join(server,'uploads/documents');fs.mkdirSync(upload,{recursive:true});
+  execFileSync('python3',['-c','import fitz,sys,pathlib; root=pathlib.Path(sys.argv[1]);\nfor i in range(1,4):\n d=fitz.open(); p=d.new_page(width=2384,height=3370); p.insert_text((100,100),f"Synthetic revision {i}"); p=d.new_page(width=842,height=595); p.set_rotation(90); p.insert_text((40,40),"Sheet 2"); d.save(root/f"synthetic-{i}.pdf"); d.close()',upload]);
   await m.DocumentComparison.create({documentId:1,baseVersionId:1,targetVersionId:2,status:'DONE',reportText:'Synthetic comparison',reportJson:JSON.stringify({added:2}),warnings:JSON.stringify(['Synthetic warning'])});
   await m.DocumentComparison.create({documentId:1,baseVersionId:2,targetVersionId:3,status:'FAILED',reportJson:'legacy text',warnings:'legacy warning'});
   await m.DocumentComparison.create({documentId:1,baseVersionId:2,targetVersionId:3,status:'PENDING'});

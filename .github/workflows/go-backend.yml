@@ -25,6 +25,11 @@ jobs:
         with:
           go-version: '1.24.x'
           cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PDF worker dependencies
+        run: python3 -m pip install -r server/requirements-documents.txt
       - name: Build existing TypeScript backend
         run: cd server && npm ci && npm run build
       - name: Build and test Go backend

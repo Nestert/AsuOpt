@@ -15,7 +15,7 @@ import (
  "github.com/Nestert/AsuOpt/backend-go/internal/board"
 )
 
-type Server struct { DB *sql.DB; Secret []byte; WriteFixture bool }
+type Server struct { DB *sql.DB; Secret []byte; WriteFixture bool; FixtureRoot, PDFWorker string }
 type requestError struct{ Status int; Code,Message string }
 func bad(code,msg string)*requestError{return &requestError{400,code,msg}}
 func missing(msg string)*requestError{return &requestError{404,"NOT_FOUND",msg}}
@@ -64,6 +64,9 @@ func (s Server) Handler()http.Handler{
  mux.HandleFunc("GET /api/documents/{id}/remarks",wrap(s.listRemarks))
  mux.HandleFunc("PUT /api/documents/{id}/remarks/{annotationId}/assignee",wrap(s.assignRemark))
  mux.HandleFunc("POST /api/documents/{id}/remarks/{annotationId}/verify",wrap(s.verifyRemark))
+ mux.HandleFunc("POST /api/documents/{id}/remarks/{annotationId}/correction",wrap(s.proposeCorrection))
+ mux.HandleFunc("GET /api/documents/{id}/versions/{versionId}/pages/{page}",wrap(s.previewPage))
+ mux.HandleFunc("POST /api/documents/{id}/versions/{versionId}/pages/{page}/annotations",wrap(s.createAnnotation))
  mux.HandleFunc("GET /api/documents/{id}/versions/{versionId}/pages/{page}/annotations",wrap(s.listAnnotations))
  mux.HandleFunc("GET /api/documents/review-users",wrap(s.reviewUsers))
  mux.HandleFunc("GET /api/documents/{id}/versions/{versionId}/review",wrap(s.getReview))

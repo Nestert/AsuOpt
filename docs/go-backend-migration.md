@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 26 проверены, ещё 2 реализованы)
+## Матрица маршрутов (89 всего; 28 проверены, ещё 3 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -49,12 +49,12 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/documents/control-board-page` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/control-board` | documentRoutes | tested – phase 5 |
 | `GET /api/documents/:id/remarks` | documentRoutes | tested – phase 4 |
-| `PUT /api/documents/:id/remarks/:annotationId/assignee` | documentRoutes | ported – CI pending |
-| `POST /api/documents/:id/remarks/:annotationId/correction` | documentRoutes | remaining |
-| `POST /api/documents/:id/remarks/:annotationId/verify` | documentRoutes | ported – CI pending |
-| `GET /api/documents/:id/versions/:versionId/pages/:page` | documentRoutes | remaining |
+| `PUT /api/documents/:id/remarks/:annotationId/assignee` | documentRoutes | tested – phase 7 |
+| `POST /api/documents/:id/remarks/:annotationId/correction` | documentRoutes | ported – CI pending |
+| `POST /api/documents/:id/remarks/:annotationId/verify` | documentRoutes | tested – phase 7 |
+| `GET /api/documents/:id/versions/:versionId/pages/:page` | documentRoutes | ported – CI pending |
 | `GET /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | tested – phase 4 |
-| `POST /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | remaining |
+| `POST /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | ported – CI pending |
 | `GET /api/documents/review-users` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/:id/versions/:versionId/review` | documentRoutes | tested – phase 1 |
 | `PUT /api/documents/:id/versions/:versionId/review` | documentRoutes | tested – phase 6 |
@@ -123,3 +123,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI Go backend migration #9](https://github.com/Nestert/AsuOpt/actions/runs/47568605034): 98 сценариев, 24 из 89 маршрутов. Этап 6 переносит запись ревизии и решения проверяющего, сравнивает отдельные клонированные синтетические базы.
 
 [CI Go backend migration #10](https://github.com/Nestert/AsuOpt/actions/runs/47569144758): 98+17 сценариев, 26 из 89 маршрутов. Этап 7 переносит назначение и подтверждение замечания, добавляет сравнение состояния замечаний на отдельных базах и параллельных решений. Передача исправления требует PDF worker, остаётся следующим этапом.
+
+[CI Go backend migration #12](https://github.com/Nestert/AsuOpt/actions/runs/47575207955): 98+31 сценариев, 28 из 89 маршрутов. Этап 8 — PDF worker, создание аннотации и передача исправления; сравнение PNG и неизменности исходных PDF на клонированных синтетических деревьях.
