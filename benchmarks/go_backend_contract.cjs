@@ -42,6 +42,22 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('PUT',v,1,draft,200);
   await check('PUT',v,1,{...draft,status:'in_review',reviewerIds:[]},400);
   await check('PUT',v,1,{...draft,status:'in_review'},200);
+  for(const [url,range] of [
+   ['/api/documents/1/versions/3/download',null],
+   ['/api/documents/1/versions/3/download','bytes=0-31'],
+   ['/api/documents/1/comparisons/1/download?format=txt',null]
+  ]){
+   const headers={Authorization:'Bearer '+token(3),...(range?{Range:range}:{})};
+   const left=await fetch(a.url+url,{headers}),right=await fetch(b.url+url,{headers});
+   assert.equal(left.status,range?206:200);assert.equal(right.status,left.status);
+   for(const header of ['content-type','content-disposition','content-range'])assert.equal(right.headers.get(header),left.headers.get(header),header);
+   assert.deepEqual(Buffer.from(await right.arrayBuffer()),Buffer.from(await left.arrayBuffer()));count++;
+  }
+  await check('GET','/api/documents/2/versions/3/download',3,undefined,404);
+  await check('GET','/api/documents/2/versions/4/download',3,undefined,404);
+  await check('GET','/api/documents/2/comparisons/1/download',3,undefined,404);
+  await check('GET','/api/documents/1/comparisons/2/download',3,undefined,409);
+  await check('GET','/api/documents/1/comparisons/3/download',3,undefined,409);
   const preview='/api/documents/1/versions/3/pages/';
   for(const [page,zoom] of [[1,100],[1,300],[2,150]]){
    const url=preview+page+'?zoom='+zoom;

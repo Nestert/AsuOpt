@@ -57,6 +57,8 @@ func (s Server) Handler()http.Handler{
  mux.HandleFunc("POST /api/auth/logout",wrap(func(w http.ResponseWriter,_ *http.Request,_ auth.User){writeJSON(w,200,map[string]string{"message":"Выход выполнен успешно"})}))
  mux.HandleFunc("GET /api/documents/control-board-page",wrap(s.controlBoard))
  mux.HandleFunc("GET /api/documents/control-board",wrap(s.fullBoard))
+ mux.HandleFunc("GET /api/documents/{id}/versions/{versionId}/download",wrap(s.downloadVersion))
+ mux.HandleFunc("GET /api/documents/{id}/comparisons/{comparisonId}/download",wrap(s.downloadComparison))
  mux.HandleFunc("GET /api/documents/{id}/comparisons/{comparisonId}",wrap(s.getComparison))
  mux.HandleFunc("GET /api/documents/{id}/versions/{versionId}/comparison",wrap(s.getVersionComparison))
  mux.HandleFunc("GET /api/documents/page",wrap(s.registryPage))

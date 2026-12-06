@@ -50,11 +50,11 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/documents/control-board` | documentRoutes | tested – phase 5 |
 | `GET /api/documents/:id/remarks` | documentRoutes | tested – phase 4 |
 | `PUT /api/documents/:id/remarks/:annotationId/assignee` | documentRoutes | tested – phase 7 |
-| `POST /api/documents/:id/remarks/:annotationId/correction` | documentRoutes | ported – CI pending |
+| `POST /api/documents/:id/remarks/:annotationId/correction` | documentRoutes | tested – phase 8 |
 | `POST /api/documents/:id/remarks/:annotationId/verify` | documentRoutes | tested – phase 7 |
-| `GET /api/documents/:id/versions/:versionId/pages/:page` | documentRoutes | ported – CI pending |
+| `GET /api/documents/:id/versions/:versionId/pages/:page` | documentRoutes | tested – phase 8 |
 | `GET /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | tested – phase 4 |
-| `POST /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | ported – CI pending |
+| `POST /api/documents/:id/versions/:versionId/pages/:page/annotations` | documentRoutes | tested – phase 8 |
 | `GET /api/documents/review-users` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/:id/versions/:versionId/review` | documentRoutes | tested – phase 1 |
 | `PUT /api/documents/:id/versions/:versionId/review` | documentRoutes | tested – phase 6 |
@@ -64,10 +64,10 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/documents/:id` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/:id/versions` | documentRoutes | tested – phase 1 |
 | `POST /api/documents/:id/versions` | documentRoutes | remaining |
-| `GET /api/documents/:id/versions/:versionId/download` | documentRoutes | remaining |
+| `GET /api/documents/:id/versions/:versionId/download` | documentRoutes | ported – CI pending |
 | `GET /api/documents/:id/versions/:versionId/comparison` | documentRoutes | tested – phase 5 |
 | `GET /api/documents/:id/comparisons/:comparisonId` | documentRoutes | tested – phase 5 |
-| `GET /api/documents/:id/comparisons/:comparisonId/download` | documentRoutes | remaining |
+| `GET /api/documents/:id/comparisons/:comparisonId/download` | documentRoutes | ported – CI pending |
 | `DELETE /api/documents/:id` | documentRoutes | remaining |
 | `GET /api/exports/excel` | exportRoutes | remaining |
 | `POST /api/exports/signals` | exportRoutes | remaining |
@@ -125,3 +125,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI Go backend migration #10](https://github.com/Nestert/AsuOpt/actions/runs/47569144758): 98+17 сценариев, 26 из 89 маршрутов. Этап 7 переносит назначение и подтверждение замечания, добавляет сравнение состояния замечаний на отдельных базах и параллельных решений. Передача исправления требует PDF worker, остаётся следующим этапом.
 
 [CI Go backend migration #12](https://github.com/Nestert/AsuOpt/actions/runs/47575207955): 98+31 сценариев, 28 из 89 маршрутов. Этап 8 — PDF worker, создание аннотации и передача исправления; сравнение PNG и неизменности исходных PDF на клонированных синтетических деревьях.
+
+[CI Go backend migration #13](https://github.com/Nestert/AsuOpt/actions/runs/47580570583): 98+45 сценариев, 31 из 89 маршрутов. Этап 9 переносит скачивание версий и текстовых отчётов сравнения, проверяет содержимое, диапазон байтов и ошибки.
