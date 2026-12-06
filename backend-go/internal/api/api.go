@@ -55,6 +55,8 @@ func (s Server) Handler()http.Handler{
  mux.HandleFunc("GET /api/projects/{id}/stats",wrap(s.projectStats))
  mux.HandleFunc("GET /api/auth/me",wrap(func(w http.ResponseWriter,_ *http.Request,u auth.User){writeJSON(w,200,u)}))
  mux.HandleFunc("POST /api/auth/logout",wrap(func(w http.ResponseWriter,_ *http.Request,_ auth.User){writeJSON(w,200,map[string]string{"message":"Выход выполнен успешно"})}))
+ mux.HandleFunc("GET /api/device-references/search",wrap(s.searchReferences))
+ mux.HandleFunc("GET /api/device-references/tree",wrap(s.referenceTree))
  mux.HandleFunc("GET /api/devices/tree",wrap(s.deviceTree))
  mux.HandleFunc("GET /api/devices/{parentId}/children",wrap(s.deviceChildren))
  mux.HandleFunc("GET /api/devices",wrap(s.listDevices))

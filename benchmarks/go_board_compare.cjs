@@ -20,7 +20,7 @@ async function serveTS(server){
  await m.sequelize.authenticate();
  const express=m.req('express');const app=express();app.use(express.json());const routes=m.req('./routes/documentRoutes').default;
  const {errorHandler,notFoundHandler}=m.req('./middleware/errorHandler');
- app.use('/api/auth',m.req('./routes/authRoutes').default);app.use('/api/projects',m.req('./routes/projectRoutes').default);app.use('/api/documents',routes);app.use('/api/devices',m.req('./routes/deviceRoutes').default);app.use(notFoundHandler);app.use(errorHandler);
+ app.use('/api/auth',m.req('./routes/authRoutes').default);app.use('/api/projects',m.req('./routes/projectRoutes').default);app.use('/api/documents',routes);app.use('/api/devices',m.req('./routes/deviceRoutes').default);app.use('/api/device-references',m.req('./routes/deviceReferenceRoutes').default);app.use(notFoundHandler);app.use(errorHandler);
  const http=app.listen(0,'127.0.0.1',()=>console.log('READY http://127.0.0.1:'+http.address().port));
 }
 function stats(samples){const s=[...samples].sort((a,b)=>a-b);return {n:s.length,p50:+s[Math.ceil(s.length*.5)-1].toFixed(2),p95:+s[Math.ceil(s.length*.95)-1].toFixed(2),max:+s.at(-1).toFixed(2)}}
@@ -46,6 +46,8 @@ async function seed(server,n,options={}){
   const Device=m.req('./models/DeviceReference').DeviceReference;
   await Device.create({projectId:archived.id,posDesignation:'XT-ARCHIVE',deviceType:'Synthetic'});
   await Device.create({projectId:project.id,posDesignation:'XT-BENCH',deviceType:'Synthetic'});
+  await Device.create({projectId:project.id,posDesignation:'XT-BENCH.1',deviceType:'Synthetic',description:'Sensor fixture'});
+  await Device.create({projectId:project.id,posDesignation:'XT-BENCH.2',deviceType:'Other',systemCode:'SYS'});
  }
  const docs=[],versions=[],reviews=[],timings=[],marks=[],remarks=[];
  const stamp=new Date(Date.now()-3600000).toISOString(),started=new Date(Date.now()-7200000);

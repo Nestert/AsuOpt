@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 41 проверены, ещё 3 реализованы)
+## Матрица маршрутов (89 всего; 44 проверены, ещё 2 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -23,10 +23,10 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/database/tables` | databaseRoutes | remaining |
 | `DELETE /api/database/tables/:tableName` | databaseRoutes | remaining |
 | `GET /api/device-references` | deviceReferenceRoutes | remaining |
-| `GET /api/device-references/tree` | deviceReferenceRoutes | remaining |
+| `GET /api/device-references/tree` | deviceReferenceRoutes | ported – CI pending |
 | `DELETE /api/device-references/clear` | deviceReferenceRoutes | remaining |
 | `DELETE /api/device-references/duplicates` | deviceReferenceRoutes | remaining |
-| `GET /api/device-references/search` | deviceReferenceRoutes | remaining |
+| `GET /api/device-references/search` | deviceReferenceRoutes | ported – CI pending |
 | `POST /api/device-references/by-ids` | deviceReferenceRoutes | remaining |
 | `PUT /api/device-references/batch` | deviceReferenceRoutes | remaining |
 | `GET /api/device-references/:id` | deviceReferenceRoutes | remaining |
@@ -39,9 +39,9 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/devices/:parentId/children` | deviceRoutes | tested – phase 14 |
 | `DELETE /api/devices/clear` | deviceRoutes | remaining |
 | `GET /api/devices/:id` | deviceRoutes | tested – phase 13 |
-| `POST /api/devices` | deviceRoutes | ported – CI pending |
-| `PUT /api/devices/:id` | deviceRoutes | ported – CI pending |
-| `DELETE /api/devices/:id` | deviceRoutes | ported – CI pending |
+| `POST /api/devices` | deviceRoutes | tested – phase 15 |
+| `PUT /api/devices/:id` | deviceRoutes | tested – phase 15 |
+| `DELETE /api/devices/:id` | deviceRoutes | tested – phase 15 |
 | `GET /api/device-type-signals/unique-device-types` | deviceTypeSignalRoutes | remaining |
 | `GET /api/device-type-signals/unique-device-types-reference` | deviceTypeSignalRoutes | remaining |
 | `GET /api/device-type-signals/summary` | deviceTypeSignalRoutes | remaining |
