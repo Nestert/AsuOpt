@@ -47,7 +47,10 @@ func(s Server) createReference(w http.ResponseWriter,r *http.Request,_ auth.User
  if table!=""{linked["deviceReferenceId"]=id;linked["createdAt"]=stamp;linked["updatedAt"]=stamp;if _,e=insertReferenceFields(tx,r,table,linked);e!=nil{writeError(w,internal());return}}
  if e=tx.Commit();e!=nil{writeError(w,internal());return}
  refs,e:=s.referenceRows(r.Context(),"id=?",id);if e!=nil||len(refs)!=1{writeError(w,internal());return}
- out,e:=s.referenceDetails(r.Context(),refs,"detail");if e!=nil{writeError(w,internal());return};out[0]["dataType"]=kind;writeJSON(w,201,out[0])
+ out,e:=s.referenceDetails(r.Context(),refs,"detail");if e!=nil{writeError(w,internal());return};out[0]["dataType"]=kind
+ // Sequelize create returns only supplied optional reference attributes; later GET returns nulls.
+ resultRef:=out[0]["reference"].(map[string]any);for _,key:=range []string{"description","parentSystem","systemCode","plcType","exVersion"}{if _,present:=ref[key];!present{delete(resultRef,key)}}
+ writeJSON(w,201,out[0])
 }
 func(s Server) updateReference(w http.ResponseWriter,r *http.Request,_ auth.User){
  if !s.allowWrite(w){return};id,e:=routeID(r,"id");if e!=nil{writeJSON(w,404,map[string]string{"message":"Устройство не найдено"});return}
