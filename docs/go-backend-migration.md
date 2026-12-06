@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 39 проверены, ещё 2 реализованы)
+## Матрица маршрутов (89 всего; 41 проверены, ещё 3 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -33,15 +33,15 @@ Express остаётся рабочим сервером, пока все мар
 | `PUT /api/device-references/:id` | deviceReferenceRoutes | remaining |
 | `DELETE /api/device-references/:id` | deviceReferenceRoutes | remaining |
 | `POST /api/device-references` | deviceReferenceRoutes | remaining |
-| `GET /api/devices/tree` | deviceRoutes | ported – CI pending |
+| `GET /api/devices/tree` | deviceRoutes | tested – phase 14 |
 | `GET /api/devices` | deviceRoutes | tested – phase 13 |
 | `GET /api/devices/search` | deviceRoutes | tested – phase 13 |
-| `GET /api/devices/:parentId/children` | deviceRoutes | ported – CI pending |
+| `GET /api/devices/:parentId/children` | deviceRoutes | tested – phase 14 |
 | `DELETE /api/devices/clear` | deviceRoutes | remaining |
 | `GET /api/devices/:id` | deviceRoutes | tested – phase 13 |
-| `POST /api/devices` | deviceRoutes | remaining |
-| `PUT /api/devices/:id` | deviceRoutes | remaining |
-| `DELETE /api/devices/:id` | deviceRoutes | remaining |
+| `POST /api/devices` | deviceRoutes | ported – CI pending |
+| `PUT /api/devices/:id` | deviceRoutes | ported – CI pending |
+| `DELETE /api/devices/:id` | deviceRoutes | ported – CI pending |
 | `GET /api/device-type-signals/unique-device-types` | deviceTypeSignalRoutes | remaining |
 | `GET /api/device-type-signals/unique-device-types-reference` | deviceTypeSignalRoutes | remaining |
 | `GET /api/device-type-signals/summary` | deviceTypeSignalRoutes | remaining |
@@ -139,3 +139,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI Go backend migration](https://github.com/Nestert/AsuOpt/actions/runs/47610906134): 112+66 сценариев, 39 из 89 маршрутов.
 
 Этап 14: дерево устройств и ленивое чтение дочерних узлов. Полная загрузка сохраняет ограниченную глубину Sequelize; пароль создателя проекта никогда не читается и не возвращается. Контрактные проверки на синтетическом дереве с четырьмя уровнями.
+
+[CI Go backend migration](https://github.com/Nestert/AsuOpt/actions/runs/47634971979): 41 из 89 маршрутов. Этап 15 — создание, изменение и удаление устройства, сравнение HTTP и состояния синтетической БД.
