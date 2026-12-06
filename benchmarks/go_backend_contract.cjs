@@ -146,8 +146,14 @@ async function reviewParity(binary,tmp,source,jwt){
   const rURL='/api/device-references/'+cRef.reference.id;
   await check('PUT',rURL,1,{description:'Changed',systemCode:'SYS'},200);
   await check('GET',rURL,1,undefined,200);
-  await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-ZRA',deviceType:'Other',projectId:1},dataType:'zra',zra:{valveType:'Fixture',fittingsCount:2}},201);
-  await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-UNKNOWN',deviceType:'Other',projectId:1},dataType:'unknown'},201);
+  const zRef=await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-ZRA',deviceType:'Other',projectId:1},dataType:'zra',zra:{valveType:'Fixture',fittingsCount:2}},201);
+  const uRef=await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-UNKNOWN',deviceType:'Other',projectId:1},dataType:'unknown'},201);
+  for(const ref of [cRef,zRef,uRef]){
+   const url='/api/device-references/'+ref.reference.id;
+   await check('DELETE',url,1,undefined,200);
+   await check('GET',url,1,undefined,404);
+   await check('DELETE',url,1,undefined,404);
+  }
   const device={systemCode:' SYN ',equipmentCode:'EQ',lineNumber:' L1 ',cabinetName:' CAB ',deviceDesignation:'D-NEW',deviceType:'Motor',description:'Synthetic',parentId:1,projectId:1};
   const createdDevice=await check('POST','/api/devices',1,device,201);
   const deviceURL='/api/devices/'+createdDevice.id;
