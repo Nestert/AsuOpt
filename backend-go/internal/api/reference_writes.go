@@ -62,3 +62,19 @@ func(s Server) updateReference(w http.ResponseWriter,r *http.Request,_ auth.User
  refs,e=s.referenceRows(r.Context(),"id=?",id);if e!=nil||len(refs)!=1{writeError(w,internal());return}
  writeJSON(w,200,map[string]any{"message":"Данные устройства успешно обновлены","device":refs[0].value()})
 }
+
+// The current schema links reference records only to kips and zras.
+func(s Server) deleteReference(w http.ResponseWriter,r *http.Request,_ auth.User){
+ if !s.allowWrite(w){return}
+ notFound:=func(){writeJSON(w,404,map[string]string{"message":"Устройство не найдено"})}
+ id,e:=routeID(r,"id");if e!=nil{notFound();return}
+ tx,e:=s.DB.BeginTx(r.Context(),nil);if e!=nil{writeError(w,internal());return};defer tx.Rollback()
+ var exists int
+ e=tx.QueryRowContext(r.Context(),"SELECT 1 FROM device_references WHERE id=?",id).Scan(&exists)
+ if e==sql.ErrNoRows{notFound();return};if e!=nil{writeError(w,internal());return}
+ for _,q:=range []string{"DELETE FROM kips WHERE deviceReferenceId=?","DELETE FROM zras WHERE deviceReferenceId=?","DELETE FROM device_references WHERE id=?"}{
+  if _,e=tx.ExecContext(r.Context(),q,id);e!=nil{writeError(w,internal());return}
+ }
+ if e=tx.Commit();e!=nil{writeError(w,internal());return}
+ writeJSON(w,200,map[string]string{"message":"Устройство и связанные данные успешно удалены","id":r.PathValue("id")})
+}
