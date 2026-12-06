@@ -186,6 +186,9 @@ async function main(){
   }
   await same('GET','/api/auth/me');await same('GET','/api/auth/me',reviewer);await same('POST','/api/auth/logout');
   const p=fixture.projectId;
+  for(const q of ['', '?projectId=1','?projectId=2','?page=2&limit=1','?projectId=99999'])await same('GET','/api/devices'+q);
+  for(const q of ['?query=P-101','?query=Motor&projectId=1','?query=missing','?query=SYS&page=2&limit=1',''])await same('GET','/api/devices/search'+q);
+  for(const id of [1,2,3,99999])await same('GET','/api/devices/'+id);
   for(const page of [1,2,3])await same('GET','/api/documents/page?projectId='+p+'&pageSize=50&page='+page);
   await same('GET','/api/documents/review-users');
   for(const project of [p,2,99999])await same('GET','/api/documents?projectId='+project);

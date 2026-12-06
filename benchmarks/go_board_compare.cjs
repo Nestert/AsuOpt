@@ -36,6 +36,11 @@ async function seed(server,n,options={}){
   await m.Project.create({name:'Hidden template',code:'TEMPLATE',status:'template'});
   await m.Project.create({name:'Alpha project',description:'Search fixture',code:'ALPHA',status:'active'});
   await m.Project.create({name:'Default synthetic',code:'DEFAULT',status:'active'});
+  const ActualDevice=m.req('./models/Device').Device;
+  const attrs={systemCode:'SYS',equipmentCode:'PUMP',lineNumber:'L1',cabinetName:'CAB-1',deviceType:'Motor',description:'Synthetic fixture'};
+  const parent=await ActualDevice.create({...attrs,deviceDesignation:'P-101',projectId:project.id,createdAt:new Date('2026-01-01T00:00:00Z')});
+  await ActualDevice.create({...attrs,deviceDesignation:'P-101A',parentId:parent.id,projectId:project.id,createdAt:new Date('2026-01-02T00:00:00Z')});
+  await ActualDevice.create({...attrs,deviceDesignation:'P-201',projectId:archived.id,createdAt:new Date('2026-01-03T00:00:00Z')});
   const Device=m.req('./models/DeviceReference').DeviceReference;
   await Device.create({projectId:archived.id,posDesignation:'XT-ARCHIVE',deviceType:'Synthetic'});
   await Device.create({projectId:project.id,posDesignation:'XT-BENCH',deviceType:'Synthetic'});
