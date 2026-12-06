@@ -142,6 +142,14 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('POST',remark(5,'verify'),3,{decision:'reopened',comment:'more work'},409);
   await check('POST',remark(2,'verify'),3,{decision:'reopened',comment:'review again'},200);
   await check('GET','/api/documents/1/remarks',1,undefined,200);
+  const device={systemCode:' SYN ',equipmentCode:'EQ',lineNumber:' L1 ',cabinetName:' CAB ',deviceDesignation:'D-NEW',deviceType:'Motor',description:'Synthetic',parentId:1,projectId:1};
+  const createdDevice=await check('POST','/api/devices',1,device,201);
+  const deviceURL='/api/devices/'+createdDevice.id;
+  await check('PUT',deviceURL,1,{description:null,deviceDesignation:' D-NEW2 ',parentId:null},200);
+  await check('GET',deviceURL,1,undefined,200);
+  await check('DELETE',deviceURL,1,undefined,200);
+  await check('GET',deviceURL,1,undefined,404);
+
 
  }finally{await stop(a);await stop(b)}
  const sqlite=modules(source).req('sqlite3');
@@ -155,8 +163,9 @@ async function reviewParity(binary,tmp,source,jwt){
    const remarks=await all('SELECT * FROM document_remarks ORDER BY annotation_id');for(const r of remarks)r.history=JSON.parse(r.history);
    const timings=await all('SELECT * FROM document_review_timings ORDER BY version_id');
    const versions=await all('SELECT * FROM document_versions ORDER BY id');
+   const devices=await all('SELECT * FROM devices ORDER BY id');
    const annotations=await all('SELECT * FROM document_annotations ORDER BY id');for(const x of annotations)x.points=JSON.parse(x.points);
-   return normalizeReview({reviews,timings,versions,remarks,annotations});
+   return normalizeReview({reviews,timings,versions,remarks,annotations,devices});
   }finally{await new Promise(resolve=>db.close(resolve))}
  }
  assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));
