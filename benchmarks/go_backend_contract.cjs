@@ -195,6 +195,9 @@ async function main(){
   }
   await same('GET','/api/auth/me');await same('GET','/api/auth/me',reviewer);await same('POST','/api/auth/logout');
   const p=fixture.projectId;
+  for(const q of ['', '?projectId=1','?projectId=2','?q=Sensor','?limit=1&offset=0','?limit=2&offset=1&sort=posDesignation&order=desc','?offset=1','?projectId=99999'])await same('GET','/api/device-references'+q);
+  for(const id of [1,2,3,99999])await same('GET','/api/device-references/'+id);
+  for(const ids of [[1],[2,1],[99999],[1,1],[]])await same('POST','/api/device-references/by-ids',token,{ids});
   for(const q of ['?query=XT','?query=BENCH','?query=missing',''])await same('GET','/api/device-references/search'+q);
   for(const q of ['', '?projectId=1','?projectId=2','?q=Sensor','?deviceType=Synthetic','?maxNodes=1','?q=missing','?projectId=99999'])await same('GET','/api/device-references/tree'+q);
   for(const q of ['', '?projectId=1','?projectId=2','?page=2&limit=1','?projectId=99999'])await same('GET','/api/devices'+q);
