@@ -35,6 +35,16 @@ async function reviewParity(binary,tmp,source,jwt){
  try{
   a=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',dirs[0]],{});
   b=await start(binary,['--db',path.join(dirs[1],'database.sqlite'),'--write-fixture','--pdf-worker',path.join(root,'server/src/workers/render_pdf_page.py')],{ASUOPT_GO_JWT_SECRET:secret});
+  const form=(fields,withFile)=>{const f=new FormData();for(const [k,v] of Object.entries(fields))f.append(k,v);if(withFile)f.append('file',new Blob([Buffer.from('Synthetic document content')],{type:'text/plain'}),'Test sheet.txt');return f};
+  const create=async(fields,withFile,status)=>{
+   const results=await Promise.all([a,b].map(async backend=>{const r=await fetch(backend.url+'/api/documents',{method:'POST',headers:{Authorization:'Bearer '+token(1)},body:form(fields,withFile)});assert.equal(r.status,status,await r.clone().text());return r.json()}));
+   assert.deepEqual(normalizeReview(results[1]),normalizeReview(results[0]));count++;return results[0];
+  };
+  await create({projectId:1},true,400);
+  await create({projectId:1,name:'Synthetic new doc'},false,400);
+  await create({projectId:'invalid',name:'Synthetic new doc'},true,400);
+  const created=await create({projectId:1,name:'Synthetic new doc',description:'Synthetic description',changeComment:'First issue'},true,201);
+  for(const backend of [a,b]){const r=await fetch(backend.url+'/api/documents/'+created.id+'/versions/'+created.latestVersion.id+'/download',{headers:{Authorization:'Bearer '+token(1)}});assert.equal(r.status,200);assert.equal(await r.text(),'Synthetic document content');}
   const v=route(1,3),missing=route(41,123);
   await check('PUT',v,1,{...draft,reviewerIds:[1,3]},400);
   await check('PUT',v,1,{...draft,reviewerIds:[3,20]},400);
@@ -129,7 +139,7 @@ async function reviewParity(binary,tmp,source,jwt){
   }finally{await new Promise(resolve=>db.close(resolve))}
  }
  assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));
- const hashes=dir=>fs.readdirSync(path.join(dir,'uploads/documents')).sort().map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,'uploads/documents',f))).digest('hex')]);
+ const hashes=dir=>fs.readdirSync(path.join(dir,'uploads/documents'),{withFileTypes:true}).filter(f=>f.isFile()).map(f=>f.name).sort().map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,'uploads/documents',f))).digest('hex')]);
  assert.deepEqual(hashes(dirs[0]),hashes(source));assert.deepEqual(hashes(dirs[1]),hashes(source));
  console.log('GO_REVIEW_CLONED_DB_PASS='+count+' equivalent cases and normalized review/timing/version/remark/annotation rows, parallel approvals and immutable PDF SHA');
 }
