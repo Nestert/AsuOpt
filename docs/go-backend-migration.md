@@ -60,14 +60,14 @@ Express остаётся рабочим сервером, пока все мар
 | `PUT /api/documents/:id/versions/:versionId/review` | documentRoutes | tested – phase 6 |
 | `POST /api/documents/:id/versions/:versionId/review/decision` | documentRoutes | tested – phase 6 |
 | `GET /api/documents` | documentRoutes | tested – phase 4 |
-| `POST /api/documents` | documentRoutes | remaining |
+| `POST /api/documents` | documentRoutes | ported – CI pending |
 | `GET /api/documents/:id` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/:id/versions` | documentRoutes | tested – phase 1 |
 | `POST /api/documents/:id/versions` | documentRoutes | remaining |
-| `GET /api/documents/:id/versions/:versionId/download` | documentRoutes | ported – CI pending |
+| `GET /api/documents/:id/versions/:versionId/download` | documentRoutes | tested – phase 9 |
 | `GET /api/documents/:id/versions/:versionId/comparison` | documentRoutes | tested – phase 5 |
 | `GET /api/documents/:id/comparisons/:comparisonId` | documentRoutes | tested – phase 5 |
-| `GET /api/documents/:id/comparisons/:comparisonId/download` | documentRoutes | ported – CI pending |
+| `GET /api/documents/:id/comparisons/:comparisonId/download` | documentRoutes | tested – phase 9 |
 | `DELETE /api/documents/:id` | documentRoutes | remaining |
 | `GET /api/exports/excel` | exportRoutes | remaining |
 | `POST /api/exports/signals` | exportRoutes | remaining |
@@ -127,3 +127,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI Go backend migration #12](https://github.com/Nestert/AsuOpt/actions/runs/47575207955): 98+31 сценариев, 28 из 89 маршрутов. Этап 8 — PDF worker, создание аннотации и передача исправления; сравнение PNG и неизменности исходных PDF на клонированных синтетических деревьях.
 
 [CI Go backend migration #13](https://github.com/Nestert/AsuOpt/actions/runs/47580570583): 98+45 сценариев, 31 из 89 маршрутов. Этап 9 переносит скачивание версий и текстовых отчётов сравнения, проверяет содержимое, диапазон байтов и ошибки.
+
+[CI Go backend migration #14](https://github.com/Nestert/AsuOpt/actions/runs/47585888071): 98+53 сценария, 33 из 89 маршрутов. Этап 10 — создание документа и первой версии, только в синтетическом режиме.
