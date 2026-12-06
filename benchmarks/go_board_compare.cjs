@@ -41,6 +41,8 @@ async function seed(server,n,options={}){
   const parent=await ActualDevice.create({...attrs,deviceDesignation:'P-101',projectId:project.id,createdAt:new Date('2026-01-01T00:00:00Z')});
   await ActualDevice.create({...attrs,deviceDesignation:'P-101A',parentId:parent.id,projectId:project.id,createdAt:new Date('2026-01-02T00:00:00Z')});
   await ActualDevice.create({...attrs,deviceDesignation:'P-201',projectId:archived.id,createdAt:new Date('2026-01-03T00:00:00Z')});
+  await ActualDevice.create({...attrs,deviceDesignation:'P-101A1',parentId:2,projectId:project.id,createdAt:new Date('2026-01-04T00:00:00Z')});
+  await ActualDevice.create({...attrs,deviceDesignation:'P-101A2',parentId:4,projectId:project.id,createdAt:new Date('2026-01-05T00:00:00Z')});
   const Device=m.req('./models/DeviceReference').DeviceReference;
   await Device.create({projectId:archived.id,posDesignation:'XT-ARCHIVE',deviceType:'Synthetic'});
   await Device.create({projectId:project.id,posDesignation:'XT-BENCH',deviceType:'Synthetic'});

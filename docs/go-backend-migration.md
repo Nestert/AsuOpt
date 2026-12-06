@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 28 проверены, ещё 3 реализованы)
+## Матрица маршрутов (89 всего; 39 проверены, ещё 2 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -33,12 +33,12 @@ Express остаётся рабочим сервером, пока все мар
 | `PUT /api/device-references/:id` | deviceReferenceRoutes | remaining |
 | `DELETE /api/device-references/:id` | deviceReferenceRoutes | remaining |
 | `POST /api/device-references` | deviceReferenceRoutes | remaining |
-| `GET /api/devices/tree` | deviceRoutes | remaining |
-| `GET /api/devices` | deviceRoutes | ported – CI pending |
-| `GET /api/devices/search` | deviceRoutes | ported – CI pending |
-| `GET /api/devices/:parentId/children` | deviceRoutes | remaining |
+| `GET /api/devices/tree` | deviceRoutes | ported – CI pending |
+| `GET /api/devices` | deviceRoutes | tested – phase 13 |
+| `GET /api/devices/search` | deviceRoutes | tested – phase 13 |
+| `GET /api/devices/:parentId/children` | deviceRoutes | ported – CI pending |
 | `DELETE /api/devices/clear` | deviceRoutes | remaining |
-| `GET /api/devices/:id` | deviceRoutes | ported – CI pending |
+| `GET /api/devices/:id` | deviceRoutes | tested – phase 13 |
 | `POST /api/devices` | deviceRoutes | remaining |
 | `PUT /api/devices/:id` | deviceRoutes | remaining |
 | `DELETE /api/devices/:id` | deviceRoutes | remaining |
@@ -135,3 +135,7 @@ Express остаётся рабочим сервером, пока все мар
 [CI Go backend migration #18](https://github.com/Nestert/AsuOpt/actions/runs/47596896008): 98+61 сценарий, 35 из 89 маршрутов. Этап 12 переносит удаление документа с запретом для ревизий и активного сравнения, перемещением файлов до коммита и восстановлением при отказе. Только синтетический режим.
 
 [CI Go backend migration #19](https://github.com/Nestert/AsuOpt/actions/runs/47606385512): 98+66 сценариев, 36 из 89 маршрутов, модуль документации перенесён. Этап 13 — список, поиск и карточка устройства.
+
+[CI Go backend migration](https://github.com/Nestert/AsuOpt/actions/runs/47610906134): 112+66 сценариев, 39 из 89 маршрутов.
+
+Этап 14: дерево устройств и ленивое чтение дочерних узлов. Полная загрузка сохраняет ограниченную глубину Sequelize; пароль создателя проекта никогда не читается и не возвращается. Контрактные проверки на синтетическом дереве с четырьмя уровнями.
