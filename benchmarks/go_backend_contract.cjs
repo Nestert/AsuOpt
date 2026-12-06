@@ -60,6 +60,12 @@ async function reviewParity(binary,tmp,source,jwt){
   assert.equal(pdfReport.status,'DONE');assert.equal(pdfReport.reportJson.pageCount,2);assert.equal(pdfReport.reportJson.changedPages,1);
   assert.deepEqual(pdfReport.reportJson.diffs[0].added,['Synthetic revision 1']);assert.deepEqual(pdfReport.reportJson.diffs[0].removed,['Synthetic revision 3']);
   await waitReport(a,1,pdfVersion.comparisonId);count++;
+  const disposable=await create({projectId:1,name:'Synthetic disposable doc'},true,201);
+  await check('DELETE','/api/documents/'+disposable.id,1,undefined,200);
+  await check('GET','/api/documents/'+disposable.id,1,undefined,404);
+  await check('DELETE','/api/documents/'+disposable.id,1,undefined,404);
+  for(const dir of dirs)assert(!fs.existsSync(path.join(dir,'uploads/documents',String(disposable.id))));
+  await check('DELETE','/api/documents/1',1,undefined,409);
   const v=route(1,3),missing=route(41,123);
   await check('PUT',v,1,{...draft,reviewerIds:[1,3]},400);
   await check('PUT',v,1,{...draft,reviewerIds:[3,20]},400);

@@ -78,6 +78,7 @@ func (s Server) Handler()http.Handler{
  mux.HandleFunc("GET /api/documents/{id}/versions",wrap(s.listVersions))
  mux.HandleFunc("POST /api/documents/{id}/versions",wrap(s.uploadVersion))
  mux.HandleFunc("GET /api/documents/{id}",wrap(s.getDocument))
+ mux.HandleFunc("DELETE /api/documents/{id}",wrap(s.deleteDocument))
  mux.HandleFunc("/",func(w http.ResponseWriter,r *http.Request){writeError(w,missing("Маршрут не найден: "+r.Method+" "+r.URL.RequestURI()))})
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   raw:=make([]byte,16);if _,e:=rand.Read(raw);e==nil{w.Header().Set("X-Request-ID",hex.EncodeToString(raw))}
