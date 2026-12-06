@@ -1,6 +1,7 @@
 package api
 
 import (
+ "database/sql"
  "errors"
  "io"
  "net/http"
@@ -92,3 +93,4 @@ func(s Server) uploadVersion(w http.ResponseWriter,r *http.Request,u auth.User){
  if comparisonID!=0{value["comparisonId"]=comparisonID;value["comparisonStatus"]="PENDING";go s.runVersionComparison(comparisonID,previous,v)}
  writeJSON(w,201,value)
 }
+
