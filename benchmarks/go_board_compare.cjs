@@ -46,6 +46,8 @@ async function seed(server,n,options={}){
   const Device=m.req('./models/DeviceReference').DeviceReference;
   await Device.create({projectId:archived.id,posDesignation:'XT-ARCHIVE',deviceType:'Synthetic'});
   await Device.create({projectId:project.id,posDesignation:'XT-BENCH',deviceType:'Synthetic'});
+  await Device.create({projectId:project.id,posDesignation:'XT-BENCH.1',deviceType:'Synthetic',description:'Sensor fixture'});
+  await Device.create({projectId:project.id,posDesignation:'XT-BENCH.2',deviceType:'Other',systemCode:'SYS'});
  }
  const docs=[],versions=[],reviews=[],timings=[],marks=[],remarks=[];
  const stamp=new Date(Date.now()-3600000).toISOString(),started=new Date(Date.now()-7200000);
