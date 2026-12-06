@@ -34,11 +34,11 @@ Express остаётся рабочим сервером, пока все мар
 | `DELETE /api/device-references/:id` | deviceReferenceRoutes | remaining |
 | `POST /api/device-references` | deviceReferenceRoutes | remaining |
 | `GET /api/devices/tree` | deviceRoutes | remaining |
-| `GET /api/devices` | deviceRoutes | remaining |
-| `GET /api/devices/search` | deviceRoutes | remaining |
+| `GET /api/devices` | deviceRoutes | ported – CI pending |
+| `GET /api/devices/search` | deviceRoutes | ported – CI pending |
 | `GET /api/devices/:parentId/children` | deviceRoutes | remaining |
 | `DELETE /api/devices/clear` | deviceRoutes | remaining |
-| `GET /api/devices/:id` | deviceRoutes | remaining |
+| `GET /api/devices/:id` | deviceRoutes | ported – CI pending |
 | `POST /api/devices` | deviceRoutes | remaining |
 | `PUT /api/devices/:id` | deviceRoutes | remaining |
 | `DELETE /api/devices/:id` | deviceRoutes | remaining |
@@ -68,7 +68,7 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/documents/:id/versions/:versionId/comparison` | documentRoutes | tested – phase 5 |
 | `GET /api/documents/:id/comparisons/:comparisonId` | documentRoutes | tested – phase 5 |
 | `GET /api/documents/:id/comparisons/:comparisonId/download` | documentRoutes | tested – phase 9 |
-| `DELETE /api/documents/:id` | documentRoutes | ported – CI pending |
+| `DELETE /api/documents/:id` | documentRoutes | tested – phase 12 |
 | `GET /api/exports/excel` | exportRoutes | remaining |
 | `POST /api/exports/signals` | exportRoutes | remaining |
 | `POST /api/exports/signals/pdf` | exportRoutes | remaining |
@@ -133,3 +133,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI Go backend migration #15](https://github.com/Nestert/AsuOpt/actions/runs/47591282775): 98+57 сценариев, 34 из 89 маршрутов. Этап 11 — загрузка следующей версии и запуск сравнения через Python worker. Исходный TS путь к PDF для сравнения имеет удвоенный uploads; Go использует исправленный путь.
 
 [CI Go backend migration #18](https://github.com/Nestert/AsuOpt/actions/runs/47596896008): 98+61 сценарий, 35 из 89 маршрутов. Этап 12 переносит удаление документа с запретом для ревизий и активного сравнения, перемещением файлов до коммита и восстановлением при отказе. Только синтетический режим.
+
+[CI Go backend migration #19](https://github.com/Nestert/AsuOpt/actions/runs/47606385512): 98+66 сценариев, 36 из 89 маршрутов, модуль документации перенесён. Этап 13 — список, поиск и карточка устройства.
