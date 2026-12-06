@@ -142,6 +142,12 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('POST',remark(5,'verify'),3,{decision:'reopened',comment:'more work'},409);
   await check('POST',remark(2,'verify'),3,{decision:'reopened',comment:'review again'},200);
   await check('GET','/api/documents/1/remarks',1,undefined,200);
+  const cRef=await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-KIP',deviceType:'Synthetic',projectId:1},dataType:'kip',kip:{manufacturer:'Fixture',controlPoints:4}},201);
+  const rURL='/api/device-references/'+cRef.reference.id;
+  await check('PUT',rURL,1,{description:'Changed',systemCode:'SYS'},200);
+  await check('GET',rURL,1,undefined,200);
+  await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-ZRA',deviceType:'Other',projectId:1},dataType:'zra',zra:{valveType:'Fixture',fittingsCount:2}},201);
+  await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-UNKNOWN',deviceType:'Other',projectId:1},dataType:'unknown'},201);
   const device={systemCode:' SYN ',equipmentCode:'EQ',lineNumber:' L1 ',cabinetName:' CAB ',deviceDesignation:'D-NEW',deviceType:'Motor',description:'Synthetic',parentId:1,projectId:1};
   const createdDevice=await check('POST','/api/devices',1,device,201);
   const deviceURL='/api/devices/'+createdDevice.id;
@@ -165,7 +171,10 @@ async function reviewParity(binary,tmp,source,jwt){
    const versions=await all('SELECT * FROM document_versions ORDER BY id');
    const devices=await all('SELECT * FROM devices ORDER BY id');
    const annotations=await all('SELECT * FROM document_annotations ORDER BY id');for(const x of annotations)x.points=JSON.parse(x.points);
-   return normalizeReview({reviews,timings,versions,remarks,annotations,devices});
+   const references=await all('SELECT * FROM device_references ORDER BY id');
+   const kips=await all('SELECT * FROM kips ORDER BY id');
+   const zras=await all('SELECT * FROM zras ORDER BY id');
+   return normalizeReview({reviews,timings,versions,remarks,annotations,devices,references,kips,zras});
   }finally{await new Promise(resolve=>db.close(resolve))}
  }
  assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));

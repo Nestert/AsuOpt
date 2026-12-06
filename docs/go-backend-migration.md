@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 46 проверены, ещё 3 реализованы)
+## Матрица маршрутов (89 всего; 49 проверены, ещё 2 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -22,17 +22,17 @@ Express остаётся рабочим сервером, пока все мар
 | `POST /api/auth/logout` | authRoutes | tested – phase 1 |
 | `GET /api/database/tables` | databaseRoutes | remaining |
 | `DELETE /api/database/tables/:tableName` | databaseRoutes | remaining |
-| `GET /api/device-references` | deviceReferenceRoutes | ported – CI pending |
+| `GET /api/device-references` | deviceReferenceRoutes | tested – phase 17 |
 | `GET /api/device-references/tree` | deviceReferenceRoutes | tested – phase 16 |
 | `DELETE /api/device-references/clear` | deviceReferenceRoutes | remaining |
 | `DELETE /api/device-references/duplicates` | deviceReferenceRoutes | remaining |
 | `GET /api/device-references/search` | deviceReferenceRoutes | tested – phase 16 |
-| `POST /api/device-references/by-ids` | deviceReferenceRoutes | ported – CI pending |
+| `POST /api/device-references/by-ids` | deviceReferenceRoutes | tested – phase 17 |
 | `PUT /api/device-references/batch` | deviceReferenceRoutes | remaining |
-| `GET /api/device-references/:id` | deviceReferenceRoutes | ported – CI pending |
-| `PUT /api/device-references/:id` | deviceReferenceRoutes | remaining |
+| `GET /api/device-references/:id` | deviceReferenceRoutes | tested – phase 17 |
+| `PUT /api/device-references/:id` | deviceReferenceRoutes | ported – CI pending |
 | `DELETE /api/device-references/:id` | deviceReferenceRoutes | remaining |
-| `POST /api/device-references` | deviceReferenceRoutes | remaining |
+| `POST /api/device-references` | deviceReferenceRoutes | ported – CI pending |
 | `GET /api/devices/tree` | deviceRoutes | tested – phase 14 |
 | `GET /api/devices` | deviceRoutes | tested – phase 13 |
 | `GET /api/devices/search` | deviceRoutes | tested – phase 13 |
