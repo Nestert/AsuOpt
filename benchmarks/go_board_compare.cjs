@@ -44,7 +44,9 @@ async function seed(server,n,options={}){
   await ActualDevice.create({...attrs,deviceDesignation:'P-101A1',parentId:2,projectId:project.id,createdAt:new Date('2026-01-04T00:00:00Z')});
   await ActualDevice.create({...attrs,deviceDesignation:'P-101A2',parentId:4,projectId:project.id,createdAt:new Date('2026-01-05T00:00:00Z')});
   const Device=m.req('./models/DeviceReference').DeviceReference;
-  await Device.create({projectId:archived.id,posDesignation:'XT-ARCHIVE',deviceType:'Synthetic'});
+  const refArchive=await Device.create({projectId:archived.id,posDesignation:'XT-ARCHIVE',deviceType:'Synthetic'});
+  await m.req('./models/Kip').Kip.create({deviceReferenceId:refArchive.id,manufacturer:'Fixture',controlPoints:2});
+  await m.req('./models/Zra').Zra.create({deviceReferenceId:refArchive.id,valveType:'Fixture',fittingsCount:3});
   await Device.create({projectId:project.id,posDesignation:'XT-BENCH',deviceType:'Synthetic'});
   await Device.create({projectId:project.id,posDesignation:'XT-BENCH.1',deviceType:'Synthetic',description:'Sensor fixture'});
   await Device.create({projectId:project.id,posDesignation:'XT-BENCH.2',deviceType:'Other',systemCode:'SYS'});
