@@ -10,7 +10,7 @@ function normalizeReview(v){
  if(v===null||typeof v!=='object')return v;
  if(Array.isArray(v))return v.map(normalizeReview);
  const out={};for(const [k,x] of Object.entries(v)){
-  if(['createdAt','updatedAt','decidedAt','created_at','updated_at','started_at','requestId','at'].includes(k)){if(k!=='requestId'){assert(Number.isFinite(Date.parse(x)),k+' timestamp');out[k]='valid-time'}continue;}
+  if(['createdAt','updatedAt','decidedAt','created_at','updated_at','started_at','startedAt','finishedAt','requestId','at'].includes(k)){if(k!=='requestId'){assert(Number.isFinite(Date.parse(x)),k+' timestamp');out[k]='valid-time'}continue;}
   out[k]=normalizeReview(x);
  }return out;
 }
@@ -279,3 +279,4 @@ async function main(){
  }finally{await stop(go);await stop(ts);fs.rmSync(tmp,{recursive:true,force:true})}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
+
