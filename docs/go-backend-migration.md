@@ -63,12 +63,12 @@ Express остаётся рабочим сервером, пока все мар
 | `POST /api/documents` | documentRoutes | tested – phase 10 |
 | `GET /api/documents/:id` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/:id/versions` | documentRoutes | tested – phase 1 |
-| `POST /api/documents/:id/versions` | documentRoutes | ported – CI pending |
+| `POST /api/documents/:id/versions` | documentRoutes | tested – phase 11 |
 | `GET /api/documents/:id/versions/:versionId/download` | documentRoutes | tested – phase 9 |
 | `GET /api/documents/:id/versions/:versionId/comparison` | documentRoutes | tested – phase 5 |
 | `GET /api/documents/:id/comparisons/:comparisonId` | documentRoutes | tested – phase 5 |
 | `GET /api/documents/:id/comparisons/:comparisonId/download` | documentRoutes | tested – phase 9 |
-| `DELETE /api/documents/:id` | documentRoutes | remaining |
+| `DELETE /api/documents/:id` | documentRoutes | ported – CI pending |
 | `GET /api/exports/excel` | exportRoutes | remaining |
 | `POST /api/exports/signals` | exportRoutes | remaining |
 | `POST /api/exports/signals/pdf` | exportRoutes | remaining |
@@ -131,3 +131,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI Go backend migration #14](https://github.com/Nestert/AsuOpt/actions/runs/47585888071): 98+53 сценария, 33 из 89 маршрутов. Этап 10 — создание документа и первой версии, только в синтетическом режиме.
 
 [CI Go backend migration #15](https://github.com/Nestert/AsuOpt/actions/runs/47591282775): 98+57 сценариев, 34 из 89 маршрутов. Этап 11 — загрузка следующей версии и запуск сравнения через Python worker. Исходный TS путь к PDF для сравнения имеет удвоенный uploads; Go использует исправленный путь.
+
+[CI Go backend migration #18](https://github.com/Nestert/AsuOpt/actions/runs/47596896008): 98+61 сценарий, 35 из 89 маршрутов. Этап 12 переносит удаление документа с запретом для ревизий и активного сравнения, перемещением файлов до коммита и восстановлением при отказе. Только синтетический режим.
