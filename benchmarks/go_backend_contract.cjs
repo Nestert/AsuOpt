@@ -10,7 +10,7 @@ function normalizeReview(v){
  if(v===null||typeof v!=='object')return v;
  if(Array.isArray(v))return v.map(normalizeReview);
  const out={};for(const [k,x] of Object.entries(v)){
-  if(['createdAt','updatedAt','decidedAt','created_at','updated_at','started_at','requestId','at'].includes(k)){if(k!=='requestId'){assert(Number.isFinite(Date.parse(x)),k+' timestamp');out[k]='valid-time'}continue;}
+  if(['createdAt','updatedAt','decidedAt','created_at','updated_at','started_at','startedAt','finishedAt','requestId','at'].includes(k)){if(k!=='requestId'){assert(Number.isFinite(Date.parse(x)),k+' timestamp');out[k]='valid-time'}continue;}
   out[k]=normalizeReview(x);
  }return out;
 }
@@ -45,6 +45,21 @@ async function reviewParity(binary,tmp,source,jwt){
   await create({projectId:'invalid',name:'Synthetic new doc'},true,400);
   const created=await create({projectId:1,name:'Synthetic new doc',description:'Synthetic description',changeComment:'First issue'},true,201);
   for(const backend of [a,b]){const r=await fetch(backend.url+'/api/documents/'+created.id+'/versions/'+created.latestVersion.id+'/download',{headers:{Authorization:'Bearer '+token(1)}});assert.equal(r.status,200);assert.equal(await r.text(),'Synthetic document content');}
+  const upload=async(doc,bytes,filename,type)=>{
+   const results=await Promise.all([a,b].map(async backend=>{const f=new FormData();f.append('changeComment','Second issue');f.append('file',new Blob([bytes],{type}),filename);const r=await fetch(backend.url+'/api/documents/'+doc+'/versions',{method:'POST',headers:{Authorization:'Bearer '+token(1)},body:f});assert.equal(r.status,201,await r.clone().text());return r.json()}));
+   assert.deepEqual(normalizeReview(results[1]),normalizeReview(results[0]));count++;return results[0];
+  };
+  const waitReport=async(backend,doc,id)=>{for(let i=0;i<100;i++){const r=await request(backend,'GET','/api/documents/'+doc+'/comparisons/'+id,token(1));assert.equal(r.status,200);if(r.json.status==='DONE'||r.json.status==='FAILED')return r.json;await new Promise(resolve=>setTimeout(resolve,100))}throw Error('comparison timed out')};
+  const next=await upload(created.id,Buffer.from('Second version'),'Test sheet.txt','text/plain');assert.equal(next.versionNumber,2);
+  const reports=await Promise.all([a,b].map(backend=>waitReport(backend,created.id,next.comparisonId)));
+  assert.deepEqual(normalizeReview(reports[1]),normalizeReview(reports[0]));count++;
+  const pdf=fs.readFileSync(path.join(source,'uploads/documents/synthetic-1.pdf'));
+  const pdfVersion=await upload(1,pdf,'Revised sheet.pdf','application/pdf');
+  // TS currently joins uploads twice; validate corrected Go extraction against the known PDF content.
+  const pdfReport=await waitReport(b,1,pdfVersion.comparisonId);
+  assert.equal(pdfReport.status,'DONE');assert.equal(pdfReport.reportJson.pageCount,2);assert.equal(pdfReport.reportJson.changedPages,1);
+  assert.deepEqual(pdfReport.reportJson.diffs[0].added,['Synthetic revision 1']);assert.deepEqual(pdfReport.reportJson.diffs[0].removed,['Synthetic revision 3']);
+  await waitReport(a,1,pdfVersion.comparisonId);count++;
   const v=route(1,3),missing=route(41,123);
   await check('PUT',v,1,{...draft,reviewerIds:[1,3]},400);
   await check('PUT',v,1,{...draft,reviewerIds:[3,20]},400);
@@ -264,3 +279,4 @@ async function main(){
  }finally{await stop(go);await stop(ts);fs.rmSync(tmp,{recursive:true,force:true})}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
+
