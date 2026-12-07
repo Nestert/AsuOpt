@@ -60,6 +60,8 @@ func (s Server) Handler()http.Handler{
  mux.HandleFunc("GET /api/signals/summary",wrap(s.signalSummary))
  mux.HandleFunc("GET /api/signals/device/{deviceId}",wrap(s.deviceSignals))
  mux.HandleFunc("POST /api/signals",wrap(s.createSignal))
+ mux.HandleFunc("POST /api/signals/assign",wrap(s.assignSignal))
+ mux.HandleFunc("DELETE /api/signals/device/{deviceId}/signal/{signalId}",wrap(s.removeSignal))
  mux.HandleFunc("PUT /api/signals/{id}",wrap(s.updateSignal))
  mux.HandleFunc("POST /api/device-references",wrap(s.createReference))
  mux.HandleFunc("PUT /api/device-references/{id}",wrap(s.updateReference))
