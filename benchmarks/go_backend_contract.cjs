@@ -162,6 +162,17 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('PUT','/api/signals/'+createdSignal.id,1,{description:null,totalCount:5,category:'Revised'},200);
   await check('PUT','/api/signals/'+createdSignal.id,1,{type:'DO',name:'Synthetic renamed'},200);
   await check('GET','/api/signals?type=DO',1,undefined,200);
+  await check('POST','/api/signals/assign',1,{deviceId:1,signalId:1,count:4},200);
+  await check('POST','/api/signals/assign',1,{deviceId:3,signalId:1,count:2},200);
+  await check('GET','/api/signals/device/3',1,undefined,200);
+  await check('GET','/api/signals/summary',1,undefined,200);
+  await check('DELETE','/api/signals/device/3/signal/1',1,undefined,200);
+  await check('DELETE','/api/signals/device/3/signal/1',1,undefined,404);
+  await check('POST','/api/signals/assign',1,{deviceId:99999,signalId:1,count:1},404);
+  await check('POST','/api/signals/assign',1,{deviceId:1,signalId:99999,count:1},404);
+  await check('POST','/api/signals/assign',1,{deviceId:2,signalId:createdSignal.id,count:1},200);
+  await check('DELETE','/api/signals/device/2/signal/'+createdSignal.id,1,undefined,200);
+  await check('GET','/api/signals/summary',1,undefined,200);
   const device={systemCode:' SYN ',equipmentCode:'EQ',lineNumber:' L1 ',cabinetName:' CAB ',deviceDesignation:'D-NEW',deviceType:'Motor',description:'Synthetic',parentId:1,projectId:1};
   const createdDevice=await check('POST','/api/devices',1,device,201);
   const deviceURL='/api/devices/'+createdDevice.id;
@@ -189,7 +200,8 @@ async function reviewParity(binary,tmp,source,jwt){
    const kips=await all('SELECT * FROM kips ORDER BY id');
    const zras=await all('SELECT * FROM zras ORDER BY id');
    const signals=await all("SELECT * FROM signals ORDER BY id");
-   return normalizeReview({reviews,timings,versions,remarks,annotations,devices,references,kips,zras,signals});
+   const links=await all("SELECT * FROM device_signals ORDER BY id");
+   return normalizeReview({reviews,timings,versions,remarks,annotations,devices,references,kips,zras,signals,links});
   }finally{await new Promise(resolve=>db.close(resolve))}
  }
  assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));
