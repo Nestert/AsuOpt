@@ -180,6 +180,17 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('GET',deviceURL,1,undefined,200);
   await check('DELETE',deviceURL,1,undefined,200);
   await check('GET',deviceURL,1,undefined,404);
+  await check('DELETE','/api/signals/clear',1,undefined,403);
+  await check('DELETE','/api/signals/1',1,undefined,200);
+  await check('DELETE','/api/signals/1',1,undefined,404);
+  await check('GET','/api/signals/device/1',1,undefined,200);
+  const cleared=await check('DELETE','/api/signals/clear',19,undefined,200);
+  assert(cleared.deletedCount>0);
+  await check('GET','/api/signals',1,undefined,200);
+  await check('GET','/api/signals/summary',1,undefined,200);
+  const empty=await check('DELETE','/api/signals/clear',19,undefined,200);
+  assert.equal(empty.deletedCount,0);
+
 
 
  }finally{await stop(a);await stop(b)}

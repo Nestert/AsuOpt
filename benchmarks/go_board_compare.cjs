@@ -30,7 +30,7 @@ async function seed(server,n,options={}){
  assert.equal(path.resolve(m.sequelize.options.storage),db);assert.equal(fs.existsSync(db),false);
  await m.initializeModels();await m.sequelize.sync({force:true});
  const project=await m.Project.create({name:'Synthetic benchmark',code:'BENCH',status:'active'});
- await bulk(m.User,Array.from({length:20},(_,i)=>({id:i+1,username:'bench-user-'+(i+1),email:'bench-'+(i+1)+'@example.test',password:'synthetic-only',role:'user',isActive:i+1!==options.inactiveUser})));
+ await bulk(m.User,Array.from({length:20},(_,i)=>({id:i+1,username:'bench-user-'+(i+1),email:'bench-'+(i+1)+'@example.test',password:'synthetic-only',role:i+1===19?'admin':'user',isActive:i+1!==options.inactiveUser})));
  if(options.projectsFixture){
   const archived=await m.Project.create({name:'Archived synthetic',description:'Archive fixture',code:'ARCHIVE',status:'archived'});
   await m.Project.create({name:'Hidden template',code:'TEMPLATE',status:'template'});

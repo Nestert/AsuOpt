@@ -63,6 +63,8 @@ func (s Server) Handler()http.Handler{
  mux.HandleFunc("POST /api/signals/assign",wrap(s.assignSignal))
  mux.HandleFunc("DELETE /api/signals/device/{deviceId}/signal/{signalId}",wrap(s.removeSignal))
  mux.HandleFunc("PUT /api/signals/{id}",wrap(s.updateSignal))
+ mux.HandleFunc("DELETE /api/signals/{id}",wrap(s.deleteSignal))
+ mux.HandleFunc("DELETE /api/signals/clear",wrap(s.clearSignals))
  mux.HandleFunc("POST /api/device-references",wrap(s.createReference))
  mux.HandleFunc("PUT /api/device-references/{id}",wrap(s.updateReference))
  mux.HandleFunc("DELETE /api/device-references/{id}",wrap(s.deleteReference))

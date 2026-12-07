@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 58 проверены, ещё 2 реализованы)
+## Матрица маршрутов (89 всего; 60 проверены, ещё 2 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -96,12 +96,12 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/signals/summary` | signalRoutes | tested – phase 21 |
 | `GET /api/signals/type/:type` | signalRoutes | tested – phase 20 |
 | `GET /api/signals/device/:deviceId` | signalRoutes | tested – phase 21 |
-| `POST /api/signals/assign` | signalRoutes | implemented – phase 23 |
-| `POST /api/signals` | signalRoutes | ported – CI pending |
-| `DELETE /api/signals/clear` | signalRoutes | remaining |
-| `DELETE /api/signals/device/:deviceId/signal/:signalId` | signalRoutes | implemented – phase 23 |
-| `PUT /api/signals/:id` | signalRoutes | ported – CI pending |
-| `DELETE /api/signals/:id` | signalRoutes | remaining |
+| `POST /api/signals/assign` | signalRoutes | tested – phase 23 |
+| `POST /api/signals` | signalRoutes | tested – phase 22 |
+| `DELETE /api/signals/clear` | signalRoutes | implemented – phase 24 |
+| `DELETE /api/signals/device/:deviceId/signal/:signalId` | signalRoutes | tested – phase 23 |
+| `PUT /api/signals/:id` | signalRoutes | tested – phase 22 |
+| `DELETE /api/signals/:id` | signalRoutes | implemented – phase 24 |
 | `GET /api/zra` | zraRoutes | remaining |
 | `GET /api/zra/:id` | zraRoutes | remaining |
 | `PUT /api/zra/:id` | zraRoutes | remaining |
@@ -149,3 +149,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI этапа 21](https://github.com/Nestert/AsuOpt/actions/runs/47767853621): 56/89 маршрутов. Этап 22 — создание/изменение сигналов, сравнение HTTP и строк сигналов в клонированных синтетических БД; CI ожидается.
 
 [CI этапа 22](https://github.com/Nestert/AsuOpt/actions/runs/47786680716): 58/89 маршрутов. Этап 23 — назначение и удаление связей, пересчёт итогов в транзакции; не создаёт устройство при отсутствующем сигнале, в отличие от старого контроллера. Проверки ожидают CI.
+
+[CI этапа 23](https://github.com/Nestert/AsuOpt/actions/runs/47815187679): 60/89. Этап 24 — удаление сигнала и очистка справочника только в синтетическом режиме, с сохранением административной проверки и транзакцией; CI ожидается.
