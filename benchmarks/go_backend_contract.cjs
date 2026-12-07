@@ -154,6 +154,14 @@ async function reviewParity(binary,tmp,source,jwt){
    await check('GET',url,1,undefined,404);
    await check('DELETE',url,1,undefined,404);
   }
+  const signal={name:'Synthetic new signal',type:' analog input ',description:'Fixture',totalCount:2,category:'Test',connectionType:'2-wire',voltage:'24V'};
+  const createdSignal=await check('POST','/api/signals',1,signal,201);
+  await check('POST','/api/signals',1,signal,400);
+  await check('PUT','/api/signals/'+createdSignal.id,1,{type:'bad'},400);
+  await check('PUT','/api/signals/99999',1,{name:'Missing'},404);
+  await check('PUT','/api/signals/'+createdSignal.id,1,{description:null,totalCount:5,category:'Revised'},200);
+  await check('PUT','/api/signals/'+createdSignal.id,1,{type:'DO',name:'Synthetic renamed'},200);
+  await check('GET','/api/signals?type=DO',1,undefined,200);
   const device={systemCode:' SYN ',equipmentCode:'EQ',lineNumber:' L1 ',cabinetName:' CAB ',deviceDesignation:'D-NEW',deviceType:'Motor',description:'Synthetic',parentId:1,projectId:1};
   const createdDevice=await check('POST','/api/devices',1,device,201);
   const deviceURL='/api/devices/'+createdDevice.id;
@@ -180,7 +188,8 @@ async function reviewParity(binary,tmp,source,jwt){
    const references=await all('SELECT * FROM device_references ORDER BY id');
    const kips=await all('SELECT * FROM kips ORDER BY id');
    const zras=await all('SELECT * FROM zras ORDER BY id');
-   return normalizeReview({reviews,timings,versions,remarks,annotations,devices,references,kips,zras});
+   const signals=await all("SELECT * FROM signals ORDER BY id");
+   return normalizeReview({reviews,timings,versions,remarks,annotations,devices,references,kips,zras,signals});
   }finally{await new Promise(resolve=>db.close(resolve))}
  }
  assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));

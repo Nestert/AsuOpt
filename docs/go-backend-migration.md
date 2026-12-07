@@ -93,14 +93,14 @@ Express остаётся рабочим сервером, пока все мар
 | `POST /api/projects/:id/copy` | projectRoutes | tested – phase 3 |
 | `GET /api/projects/:id/stats` | projectRoutes | tested – phase 2 |
 | `GET /api/signals` | signalRoutes | tested – phase 20 |
-| `GET /api/signals/summary` | signalRoutes | ported – CI pending |
+| `GET /api/signals/summary` | signalRoutes | tested – phase 21 |
 | `GET /api/signals/type/:type` | signalRoutes | tested – phase 20 |
-| `GET /api/signals/device/:deviceId` | signalRoutes | ported – CI pending |
+| `GET /api/signals/device/:deviceId` | signalRoutes | tested – phase 21 |
 | `POST /api/signals/assign` | signalRoutes | remaining |
-| `POST /api/signals` | signalRoutes | remaining |
+| `POST /api/signals` | signalRoutes | ported – CI pending |
 | `DELETE /api/signals/clear` | signalRoutes | remaining |
 | `DELETE /api/signals/device/:deviceId/signal/:signalId` | signalRoutes | remaining |
-| `PUT /api/signals/:id` | signalRoutes | remaining |
+| `PUT /api/signals/:id` | signalRoutes | ported – CI pending |
 | `DELETE /api/signals/:id` | signalRoutes | remaining |
 | `GET /api/zra` | zraRoutes | remaining |
 | `GET /api/zra/:id` | zraRoutes | remaining |
@@ -145,3 +145,5 @@ Express остаётся рабочим сервером, пока все мар
 Этап 20: список сигналов, фильтры проекта и типа, поиск и пагинация. Контрактные проверки ожидают CI.
 
 [CI этапа 20](https://github.com/Nestert/AsuOpt/actions/runs/47753161680): 54/89 маршрутов. Этап 21 — сводка сигналов по типу и получение связей с устройством, ожидает CI.
+
+[CI этапа 21](https://github.com/Nestert/AsuOpt/actions/runs/47767853621): 56/89 маршрутов. Этап 22 — создание/изменение сигналов, сравнение HTTP и строк сигналов в клонированных синтетических БД; CI ожидается.
