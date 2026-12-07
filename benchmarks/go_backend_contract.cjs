@@ -246,6 +246,17 @@ async function main(){
   for(const t of ['AI','AO','DI','DO','unknown'])await same('GET','/api/signals/type/'+t);
   for(const q of ['', '?projectId=1','?projectId=2','?projectId=99999'])await same('GET','/api/signals/summary'+q);
   for(const id of [1,2,3,4,5,99999])await same('GET','/api/signals/device/'+id);
+  for(const catalog of ['kip','zra']){
+   await same('GET','/api/'+catalog);
+   for(const id of [1,99999])await same('GET','/api/'+catalog+'/'+id);
+   const all=await request(go,'GET','/api/'+catalog,token);
+   assert.equal(all.status,200);
+   for(const project of [1,2,99999]){
+    const filtered=await request(go,'GET','/api/'+catalog+'?projectId='+project,token);
+    assert.equal(filtered.status,200);
+    assert.deepEqual(filtered.json,all.json.filter(x=>x.deviceReference?.projectId===project));
+   }
+  }
   for(const q of ['', '?projectId=1','?projectId=2','?q=Sensor','?limit=1&offset=0','?limit=2&offset=1&sort=posDesignation&order=desc','?offset=1','?projectId=99999'])await same('GET','/api/device-references'+q);
   for(const id of [1,2,3,99999])await same('GET','/api/device-references/'+id);
   for(const ids of [[1],[2,1],[99999],[1,1],[]])await same('POST','/api/device-references/by-ids',token,{ids});

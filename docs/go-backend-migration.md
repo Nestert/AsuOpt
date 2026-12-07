@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 60 проверены, ещё 2 реализованы)
+## Матрица маршрутов (89 всего; 62 проверены, ещё 4 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -81,8 +81,8 @@ Express остаётся рабочим сервером, пока все мар
 | `POST /api/import/assign-signals-all` | importRoutes | remaining |
 | `POST /api/import/temp` | importRoutes | remaining |
 | `GET /api/import/stats` | importRoutes | remaining |
-| `GET /api/kip` | kipRoutes | remaining |
-| `GET /api/kip/:id` | kipRoutes | remaining |
+| `GET /api/kip` | kipRoutes | implemented – phase 25 |
+| `GET /api/kip/:id` | kipRoutes | implemented – phase 25 |
 | `PUT /api/kip/:id` | kipRoutes | remaining |
 | `GET /api/projects` | projectRoutes | tested – phase 2 |
 | `POST /api/projects` | projectRoutes | tested – phase 3 |
@@ -98,12 +98,12 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/signals/device/:deviceId` | signalRoutes | tested – phase 21 |
 | `POST /api/signals/assign` | signalRoutes | tested – phase 23 |
 | `POST /api/signals` | signalRoutes | tested – phase 22 |
-| `DELETE /api/signals/clear` | signalRoutes | implemented – phase 24 |
+| `DELETE /api/signals/clear` | signalRoutes | tested – phase 24 |
 | `DELETE /api/signals/device/:deviceId/signal/:signalId` | signalRoutes | tested – phase 23 |
 | `PUT /api/signals/:id` | signalRoutes | tested – phase 22 |
-| `DELETE /api/signals/:id` | signalRoutes | implemented – phase 24 |
-| `GET /api/zra` | zraRoutes | remaining |
-| `GET /api/zra/:id` | zraRoutes | remaining |
+| `DELETE /api/signals/:id` | signalRoutes | tested – phase 24 |
+| `GET /api/zra` | zraRoutes | implemented – phase 25 |
+| `GET /api/zra/:id` | zraRoutes | implemented – phase 25 |
 | `PUT /api/zra/:id` | zraRoutes | remaining |
 
 ## Проверка первого этапа
@@ -151,3 +151,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI этапа 22](https://github.com/Nestert/AsuOpt/actions/runs/47786680716): 58/89 маршрутов. Этап 23 — назначение и удаление связей, пересчёт итогов в транзакции; не создаёт устройство при отсутствующем сигнале, в отличие от старого контроллера. Проверки ожидают CI.
 
 [CI этапа 23](https://github.com/Nestert/AsuOpt/actions/runs/47815187679): 60/89. Этап 24 — удаление сигнала и очистка справочника только в синтетическом режиме, с сохранением административной проверки и транзакцией; CI ожидается.
+
+[CI этапа 24](https://github.com/Nestert/AsuOpt/actions/runs/47848125305): 62/89. Этап 25 — чтение КИП и ЗРА, включая связанный справочник. Фильтр проекта использует project_id связанного устройства (в TS отсутствует projectId в модели КИП/ЗРА); отдельная проверка ожидаемого фильтра. CI ожидается.
