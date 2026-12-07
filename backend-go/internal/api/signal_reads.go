@@ -53,3 +53,41 @@ func(s Server) listSignals(w http.ResponseWriter,r *http.Request,_ auth.User){
 func(s Server) signalsByType(w http.ResponseWriter,r *http.Request,_ auth.User){
  out,e:=s.signalRows(r.Context(),"type=? ORDER BY name ASC",r.PathValue("type"));if e!=nil{writeJSON(w,500,map[string]string{"error":"Ошибка при получении сигналов по типу"});return};writeJSON(w,200,out)
 }
+
+func(s Server) signalSummary(w http.ResponseWriter,r *http.Request,_ auth.User){
+ failure:=func(){writeJSON(w,500,map[string]string{"error":"Ошибка при получении сводки по сигналам"})}
+ query:="SELECT type,SUM(totalCount) FROM signals GROUP BY type ORDER BY type ASC"
+ args:=[]any{}
+ if project:=r.URL.Query().Get("projectId");project!=""{
+  id,e:=strconv.Atoi(strings.TrimSpace(project));if e!=nil{failure();return}
+  query="SELECT s.type,SUM(ds.count) FROM signals s JOIN device_signals ds ON ds.signalId=s.id JOIN device_references dr ON dr.id=ds.deviceId WHERE dr.project_id=? GROUP BY s.type ORDER BY s.type ASC"
+  args=append(args,id)
+ }
+ rows,e:=s.DB.QueryContext(r.Context(),query,args...);if e!=nil{failure();return};defer rows.Close()
+ out:=[]map[string]any{}
+ for rows.Next(){var kind string;var count int64;if e=rows.Scan(&kind,&count);e!=nil{failure();return};out=append(out,map[string]any{"type":kind,"totalCount":count})}
+ if rows.Err()!=nil{failure();return}
+ writeJSON(w,200,out)
+}
+
+func(s Server) deviceSignals(w http.ResponseWriter,r *http.Request,_ auth.User){
+ failure:=func(){writeJSON(w,500,map[string]string{"error":"Ошибка при получении сигналов устройства"})}
+ id,e:=strconv.Atoi(r.PathValue("deviceId"))
+ if e!=nil{writeJSON(w,404,map[string]string{"error":"Устройство не найдено"});return}
+ var exists int
+ if e=s.DB.QueryRowContext(r.Context(),"SELECT EXISTS(SELECT 1 FROM devices WHERE id=? UNION ALL SELECT 1 FROM device_references WHERE id=?)",id,id).Scan(&exists);e!=nil{failure();return}
+ if exists==0{writeJSON(w,404,map[string]string{"error":"Устройство не найдено"});return}
+ rows,e:=s.DB.QueryContext(r.Context(),"SELECT ds.id,ds.deviceId,ds.signalId,ds.count,CAST(ds.createdAt AS TEXT),CAST(ds.updatedAt AS TEXT),s.id,s.name,s.type,s.description,s.totalCount,s.category,s.connectionType,s.voltage,CAST(s.createdAt AS TEXT),CAST(s.updatedAt AS TEXT) FROM device_signals ds LEFT JOIN signals s ON s.id=ds.signalId WHERE ds.deviceId=? ORDER BY ds.id",id)
+ if e!=nil{failure();return};defer rows.Close()
+ out:=[]map[string]any{}
+ for rows.Next(){
+  var rowID,deviceID,signalID,count int;var created,updated sql.NullString
+  var sid,total sql.NullInt64;var name,kind,description,category,connection,voltage,sc,su sql.NullString
+  if e=rows.Scan(&rowID,&deviceID,&signalID,&count,&created,&updated,&sid,&name,&kind,&description,&total,&category,&connection,&voltage,&sc,&su);e!=nil{failure();return}
+  var signal any
+  if sid.Valid{signal=map[string]any{"id":sid.Int64,"name":strOrNull(name),"type":strOrNull(kind),"description":strOrNull(description),"totalCount":total.Int64,"category":strOrNull(category),"connectionType":strOrNull(connection),"voltage":strOrNull(voltage),"createdAt":isoTime(sc),"updatedAt":isoTime(su)}}
+  out=append(out,map[string]any{"id":rowID,"deviceId":deviceID,"signalId":signalID,"count":count,"createdAt":isoTime(created),"updatedAt":isoTime(updated),"signal":signal})
+ }
+ if rows.Err()!=nil{failure();return}
+ writeJSON(w,200,out)
+}

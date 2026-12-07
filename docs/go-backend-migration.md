@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 52 проверены, ещё 2 реализованы)
+## Матрица маршрутов (89 всего; 54 проверены, ещё 2 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -92,10 +92,10 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/projects/:id/export` | projectRoutes | tested – phase 3 |
 | `POST /api/projects/:id/copy` | projectRoutes | tested – phase 3 |
 | `GET /api/projects/:id/stats` | projectRoutes | tested – phase 2 |
-| `GET /api/signals` | signalRoutes | ported – CI pending |
-| `GET /api/signals/summary` | signalRoutes | remaining |
-| `GET /api/signals/type/:type` | signalRoutes | ported – CI pending |
-| `GET /api/signals/device/:deviceId` | signalRoutes | remaining |
+| `GET /api/signals` | signalRoutes | tested – phase 20 |
+| `GET /api/signals/summary` | signalRoutes | ported – CI pending |
+| `GET /api/signals/type/:type` | signalRoutes | tested – phase 20 |
+| `GET /api/signals/device/:deviceId` | signalRoutes | ported – CI pending |
 | `POST /api/signals/assign` | signalRoutes | remaining |
 | `POST /api/signals` | signalRoutes | remaining |
 | `DELETE /api/signals/clear` | signalRoutes | remaining |
@@ -143,3 +143,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI Go backend migration](https://github.com/Nestert/AsuOpt/actions/runs/47634971979): 41 из 89 маршрутов. Этап 15 — создание, изменение и удаление устройства, сравнение HTTP и состояния синтетической БД.
 
 Этап 20: список сигналов, фильтры проекта и типа, поиск и пагинация. Контрактные проверки ожидают CI.
+
+[CI этапа 20](https://github.com/Nestert/AsuOpt/actions/runs/47753161680): 54/89 маршрутов. Этап 21 — сводка сигналов по типу и получение связей с устройством, ожидает CI.
