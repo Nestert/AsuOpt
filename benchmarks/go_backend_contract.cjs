@@ -142,6 +142,14 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('POST',remark(5,'verify'),3,{decision:'reopened',comment:'more work'},409);
   await check('POST',remark(2,'verify'),3,{decision:'reopened',comment:'review again'},200);
   await check('GET','/api/documents/1/remarks',1,undefined,200);
+  for(const [catalog,fields] of [['kip',{manufacturer:'Revised fixture',controlPoints:5,note:'Test'}],['zra',{valveType:'Revised fixture',fittingsCount:4,note:'Test'}]]){
+   const url='/api/'+catalog+'/1';
+   await check('PUT',url,1,fields,200);
+   await check('PUT',url,1,{note:null},200);
+   await check('PUT',url,1,{note:null},200);
+   await check('GET',url,1,undefined,200);
+   await check('PUT','/api/'+catalog+'/99999',1,fields,404);
+  }
   const cRef=await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-KIP',deviceType:'Synthetic',projectId:1},dataType:'kip',kip:{manufacturer:'Fixture',controlPoints:4}},201);
   const rURL='/api/device-references/'+cRef.reference.id;
   await check('PUT',rURL,1,{description:'Changed',systemCode:'SYS'},200);
