@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 51 проверены, ещё 1 реализован)
+## Матрица маршрутов (89 всего; 52 проверены, ещё 2 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -31,7 +31,7 @@ Express остаётся рабочим сервером, пока все мар
 | `PUT /api/device-references/batch` | deviceReferenceRoutes | remaining |
 | `GET /api/device-references/:id` | deviceReferenceRoutes | tested – phase 17 |
 | `PUT /api/device-references/:id` | deviceReferenceRoutes | tested – phase 18 |
-| `DELETE /api/device-references/:id` | deviceReferenceRoutes | ported – CI pending |
+| `DELETE /api/device-references/:id` | deviceReferenceRoutes | tested – phase 19 |
 | `POST /api/device-references` | deviceReferenceRoutes | tested – phase 18 |
 | `GET /api/devices/tree` | deviceRoutes | tested – phase 14 |
 | `GET /api/devices` | deviceRoutes | tested – phase 13 |
@@ -92,9 +92,9 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/projects/:id/export` | projectRoutes | tested – phase 3 |
 | `POST /api/projects/:id/copy` | projectRoutes | tested – phase 3 |
 | `GET /api/projects/:id/stats` | projectRoutes | tested – phase 2 |
-| `GET /api/signals` | signalRoutes | remaining |
+| `GET /api/signals` | signalRoutes | ported – CI pending |
 | `GET /api/signals/summary` | signalRoutes | remaining |
-| `GET /api/signals/type/:type` | signalRoutes | remaining |
+| `GET /api/signals/type/:type` | signalRoutes | ported – CI pending |
 | `GET /api/signals/device/:deviceId` | signalRoutes | remaining |
 | `POST /api/signals/assign` | signalRoutes | remaining |
 | `POST /api/signals` | signalRoutes | remaining |
@@ -141,3 +141,5 @@ Express остаётся рабочим сервером, пока все мар
 Этап 14: дерево устройств и ленивое чтение дочерних узлов. Полная загрузка сохраняет ограниченную глубину Sequelize; пароль создателя проекта никогда не читается и не возвращается. Контрактные проверки на синтетическом дереве с четырьмя уровнями.
 
 [CI Go backend migration](https://github.com/Nestert/AsuOpt/actions/runs/47634971979): 41 из 89 маршрутов. Этап 15 — создание, изменение и удаление устройства, сравнение HTTP и состояния синтетической БД.
+
+Этап 20: список сигналов, фильтры проекта и типа, поиск и пагинация. Контрактные проверки ожидают CI.
