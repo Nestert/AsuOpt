@@ -68,10 +68,13 @@ func(s Server) importKip(w http.ResponseWriter,r *http.Request,u auth.User){s.im
 func(s Server) importZra(w http.ResponseWriter,r *http.Request,u auth.User){s.importDevices(w,r,u,"zra")}
 func(s Server) importDevices(w http.ResponseWriter,r *http.Request,u auth.User,kind string){
  if !importAdmin(w,u)||!s.allowWrite(w){return}
- fail:=func(status int,msg string){writeJSON(w,status,map[string]any{"success":false,"message":msg})}
  pid:=int64(1)
  if v:=r.URL.Query().Get("projectId");v!=""{n,e:=strconv.ParseInt(v,10,64);if e!=nil||n<=0{projectValidation(w);return};pid=n}
  raw,mapping,ok:=s.importCSVPayload(w,r);if !ok{return}
+ s.importDeviceCSV(w,r,kind,pid,raw,mapping)
+}
+func(s Server) importDeviceCSV(w http.ResponseWriter,r *http.Request,kind string,pid int64,raw []byte,mapping map[string]string){
+ fail:=func(status int,msg string){writeJSON(w,status,map[string]any{"success":false,"message":msg})}
  reader:=csv.NewReader(bytes.NewReader(raw));reader.FieldsPerRecord=-1
  headers,e:=reader.Read();if e!=nil&&e!=io.EOF{fail(400,"Некорректный CSV");return}
  ctx:=r.Context();tx,e:=s.DB.BeginTx(ctx,nil);if e!=nil{fail(500,"Ошибка при импорте");return};defer tx.Rollback()

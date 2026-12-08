@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 79 проверены, ещё 2 реализованы)
+## Матрица маршрутов (89 всего; 81 проверен, ещё 1 реализован)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -77,9 +77,9 @@ Express остаётся рабочим сервером, пока все мар
 | `POST /api/import/kip` | importRoutes | tested – phase 31 |
 | `POST /api/import/zra` | importRoutes | tested – phase 31 |
 | `POST /api/import/signal-categories` | importRoutes | tested – phase 30 |
-| `POST /api/import/assign-signals/:deviceType` | importRoutes | implemented – phase 32 (CI pending) |
-| `POST /api/import/assign-signals-all` | importRoutes | implemented – phase 32 (CI pending) |
-| `POST /api/import/temp` | importRoutes | remaining |
+| `POST /api/import/assign-signals/:deviceType` | importRoutes | tested – phase 32 |
+| `POST /api/import/assign-signals-all` | importRoutes | tested – phase 32 |
+| `POST /api/import/temp` | importRoutes | implemented – phase 33 (CI pending) |
 | `GET /api/import/stats` | importRoutes | tested – phase 29 |
 | `GET /api/kip` | kipRoutes | tested – phase 25 |
 | `GET /api/kip/:id` | kipRoutes | tested – phase 25 |
@@ -171,3 +171,7 @@ Express остаётся рабочим сервером, пока все мар
 ### Phase 32: назначение сигналов по категориям
 
 Только синтетический стенд и администратор. Намеренные отличия от Express: точное нормализованное совпадение (без подстрок), конфликт ID/проекта/позиции отклоняется атомарно, итоговые количества рассчитываются как SUM(count), а не число строк. Для массового назначения используются явные категории ЗРА/схемы КИП. Тесты фиксируют ожидаемые результаты; это не полная совместимость с устаревшим fuzzy matching. Перед production необходима проверка правил с пользователем.
+
+### Phase 33: импорт из tmp
+
+Импорт КИП/ЗРА из предварительно размещённого CSV в синтетической директории tmp. Только администратор, обычный файл с расширением CSV, ограниченный размер и UTF-8; общий атомарный импорт, проект 1 как в Express. Добавлены контрактные проверки обоих типов, дубликатов и прав. CI pending.

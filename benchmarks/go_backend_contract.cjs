@@ -224,6 +224,18 @@ async function reviewParity(binary,tmp,source,jwt){
   // Verify the Go transaction rolls back on an invalid count, including its reference.
   const invalidForm=new FormData();invalidForm.append('file',new Blob(['Позиционное обозначение ОТХ,Тип прибора,Количество точек контроля\nSYN-ROLLBACK-1,Датчик,1\nSYN-ROLLBACK-2,Датчик,bad\n']),'invalid.csv');
   const invalidResponse=await fetch(b.url+'/api/import/kip',{method:'POST',headers:{Authorization:'Bearer '+token(19)},body:invalidForm});assert.equal(invalidResponse.status,400);
+  // Synthetic files provisioned by the fixture, independent of preview uploads.
+  for(const dir of dirs){
+   fs.mkdirSync(path.join(dir,'tmp'),{recursive:true});
+   fs.writeFileSync(path.join(dir,'tmp','kip-fixture.csv'),'Позиционное обозначение ОТХ,Тип прибора\nSYN-TEMP-KIP,Датчик\n');
+   fs.writeFileSync(path.join(dir,'tmp','zra-fixture.csv'),'Позиция запорной арматуры,Конструктивное исполнение\nSYN-TEMP-ZRA,Клапан\n');
+  }
+  for(const kind of ['kip','zra']){
+   const body={fileName:kind+'-fixture.csv',type:kind};
+   const first=await check('POST','/api/import/temp',19,body,200);assert.equal(first.count,1);
+   const repeat=await check('POST','/api/import/temp',19,body,200);assert.equal(repeat.count,0);
+   await check('POST','/api/import/temp',3,body,403);
+  }
   // Preview -> import verifies the real two-step UI flow on each fixture.
   for(const backend of [a,b]){
    const f=new FormData();f.append('file',new Blob(['Категория;Вид сигнала;Описание сигнала\nТест 3;DO;Команда\n'],{type:'text/csv'}),'preview.csv');
