@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 71 проверен, ещё 3 реализованы)
+## Матрица маршрутов (89 всего; 74 проверены, ещё 2 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -20,7 +20,7 @@ Express остаётся рабочим сервером, пока все мар
 | `POST /api/auth/login` | authRoutes | tested – phase 2 |
 | `GET /api/auth/me` | authRoutes | tested – phase 1 |
 | `POST /api/auth/logout` | authRoutes | tested – phase 1 |
-| `GET /api/database/tables` | databaseRoutes | implemented – phase 28 (CI pending) |
+| `GET /api/database/tables` | databaseRoutes | tested – phase 28 |
 | `DELETE /api/database/tables/:tableName` | databaseRoutes | remaining |
 | `GET /api/device-references` | deviceReferenceRoutes | tested – phase 17 |
 | `GET /api/device-references/tree` | deviceReferenceRoutes | tested – phase 16 |
@@ -69,18 +69,18 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/documents/:id/comparisons/:comparisonId` | documentRoutes | tested – phase 5 |
 | `GET /api/documents/:id/comparisons/:comparisonId/download` | documentRoutes | tested – phase 9 |
 | `DELETE /api/documents/:id` | documentRoutes | tested – phase 12 |
-| `GET /api/exports/excel` | exportRoutes | implemented – phase 28 (CI pending) |
-| `POST /api/exports/signals` | exportRoutes | implemented – phase 28 (CI pending) |
+| `GET /api/exports/excel` | exportRoutes | tested – phase 28 |
+| `POST /api/exports/signals` | exportRoutes | tested – phase 28 |
 | `POST /api/exports/signals/pdf` | exportRoutes | remaining |
 | `POST /api/exports/questionnaire` | exportRoutes | remaining |
-| `POST /api/import/analyze` | importRoutes | remaining |
+| `POST /api/import/analyze` | importRoutes | implemented – phase 29 (CI pending) |
 | `POST /api/import/kip` | importRoutes | remaining |
 | `POST /api/import/zra` | importRoutes | remaining |
 | `POST /api/import/signal-categories` | importRoutes | remaining |
 | `POST /api/import/assign-signals/:deviceType` | importRoutes | remaining |
 | `POST /api/import/assign-signals-all` | importRoutes | remaining |
 | `POST /api/import/temp` | importRoutes | remaining |
-| `GET /api/import/stats` | importRoutes | remaining |
+| `GET /api/import/stats` | importRoutes | implemented – phase 29 (CI pending) |
 | `GET /api/kip` | kipRoutes | tested – phase 25 |
 | `GET /api/kip/:id` | kipRoutes | tested – phase 25 |
 | `PUT /api/kip/:id` | kipRoutes | tested – phase 26 |
@@ -159,3 +159,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI этапа 26](https://github.com/Nestert/AsuOpt/actions/runs/47886409048): 68/89. Этап 27 — три маршрута сводки по типам устройств, включая устройства без сигналов и фильтр проекта. GET не создаёт тестовые справочники при пустом результате (исправление побочного эффекта TS). Проверки ожидают CI.
 
 [CI этапа 27](https://github.com/Nestert/AsuOpt/actions/runs/47907486588): 71/89. Этап 28 — список таблиц для администратора, два экспорта XLSX, сравнение содержимого через ExcelJS и тест структуры пакета. Проверки ожидают CI.
+
+[CI этапа 28](https://github.com/Nestert/AsuOpt/actions/runs/47975927031): 74/89. Этап 29 — статистика импортированных справочников и предварительный анализ CSV: сохранение временного файла только на синтетическом стенде, ограничение 10 МБ, UTF-8, строгий разбор CSV. Проверки ожидают CI.

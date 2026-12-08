@@ -253,6 +253,22 @@ async function main(){
   await same('GET','/api/database/tables',reviewer);
   const anonymousTables=await request(go,'GET','/api/database/tables',null);
   assert.equal(anonymousTables.status,401);
+  const adminToken=jwt.sign({id:19},secret,{expiresIn:'24h'});
+  await same('GET','/api/import/stats',adminToken);
+  await same('GET','/api/import/stats',reviewer);
+  const csvCases=['name,type\nPT-1,AI\nPT-2,DI\nPT-3,AO\nPT-4,DO\n','Название;Описание\r\nКИП;"значение; единица"\r\n','name,type\n"PT,1",AI\n','name,type\n',''];
+  async function analyzeCsv(backend,bytes){
+   const form=new FormData();form.append('file',new Blob([bytes],{type:'text/csv'}),'synthetic.csv');
+   const res=await fetch(backend.url+'/api/import/analyze',{method:'POST',headers:{Authorization:'Bearer '+adminToken},body:form});
+   assert.equal(res.status,200,await res.clone().text());const result=await res.json();
+   assert.equal(path.basename(result.tempFileName),result.tempFileName);
+   const stored=fs.readFileSync(path.join(server,'uploads',result.tempFileName),'utf8');assert.equal(stored,bytes);
+   delete result.tempFileName;return result;
+  }
+  for(const raw of csvCases)assert.deepEqual(await analyzeCsv(go,raw),await analyzeCsv(ts,raw));
+  await same('POST','/api/import/analyze',reviewer);
+  const missingCSV=await request(go,'POST','/api/import/analyze',adminToken);
+  assert.equal(missingCSV.status,400);
   const ExcelJS=modules(server).req('exceljs');
   async function deviceWorkbook(s){
    const res=await fetch(s.url+'/api/exports/excel',{headers:{Authorization:'Bearer '+token}});

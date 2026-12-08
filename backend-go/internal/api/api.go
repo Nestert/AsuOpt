@@ -48,6 +48,8 @@ func (s Server) Handler()http.Handler{
  mux.HandleFunc("GET /api/exports/excel",wrap(s.exportDevices))
  mux.HandleFunc("POST /api/exports/signals",wrap(s.exportSignalsExcel))
  mux.HandleFunc("GET /api/database/tables",wrap(s.databaseTables))
+ mux.HandleFunc("GET /api/import/stats",wrap(s.importStats))
+ mux.HandleFunc("POST /api/import/analyze",wrap(s.analyzeImport))
  mux.HandleFunc("GET /api/projects",wrap(s.projects))
  mux.HandleFunc("POST /api/projects",wrap(s.createProject))
  mux.HandleFunc("PUT /api/projects/{id}",wrap(s.updateProject))
