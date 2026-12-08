@@ -198,6 +198,23 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('GET','/api/signals/summary',1,undefined,200);
   const empty=await check('DELETE','/api/signals/clear',19,undefined,200);
   assert.equal(empty.deletedCount,0);
+  const categoryCSV='Категория;Вид сигнала;Описание сигнала;Тип подключения;Напряжение\nТест;ai;Температура;2-провод;4-20mA\nТест;MODBUS;Состояние;;24V\nТест;ai;Температура;2-провод;4-20mA\nТест;;Пропуск;;\n';
+  async function categoryUpload(backend,raw,map){
+   const f=new FormData();f.append('file',new Blob([raw],{type:'text/csv'}),'categories.csv');if(map)f.append('columnMap',JSON.stringify(map));
+   const r=await fetch(backend.url+'/api/import/signal-categories',{method:'POST',headers:{Authorization:'Bearer '+token(19)},body:f});assert.equal(r.status,200,await r.clone().text());return r.json();
+  }
+  for(const [raw,map,expected] of [[categoryCSV,null,2],[categoryCSV,null,0],['group;kind;text\nТест 2;АНАЛОГ ВЫХОД;Задание\n',{category:'group',signalType:'kind',description:'text'},1]]){
+   const left=await categoryUpload(a,raw,map),right=await categoryUpload(b,raw,map);assert.deepEqual(right,left);assert.equal(right.count,expected);count++;
+  }
+  await check('POST','/api/import/signal-categories',3,undefined,403);
+  await check('POST','/api/import/signal-categories',19,{},400);
+  // Preview -> import verifies the real two-step UI flow on each fixture.
+  for(const backend of [a,b]){
+   const f=new FormData();f.append('file',new Blob(['Категория;Вид сигнала;Описание сигнала\nТест 3;DO;Команда\n'],{type:'text/csv'}),'preview.csv');
+   const preview=await fetch(backend.url+'/api/import/analyze',{method:'POST',headers:{Authorization:'Bearer '+token(19)},body:f});assert.equal(preview.status,200);const previewResult=await preview.json();
+   const imported=await request(backend,'POST','/api/import/signal-categories',token(19),{tempFileName:previewResult.tempFileName});assert.equal(imported.status,200);assert.equal(imported.json.count,1);
+  }count++;
+
 
 
 

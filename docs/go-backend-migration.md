@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 74 проверены, ещё 2 реализованы)
+## Матрица маршрутов (89 всего; 76 проверены, ещё 1 реализован)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -73,14 +73,14 @@ Express остаётся рабочим сервером, пока все мар
 | `POST /api/exports/signals` | exportRoutes | tested – phase 28 |
 | `POST /api/exports/signals/pdf` | exportRoutes | remaining |
 | `POST /api/exports/questionnaire` | exportRoutes | remaining |
-| `POST /api/import/analyze` | importRoutes | implemented – phase 29 (CI pending) |
+| `POST /api/import/analyze` | importRoutes | tested – phase 29 |
 | `POST /api/import/kip` | importRoutes | remaining |
 | `POST /api/import/zra` | importRoutes | remaining |
-| `POST /api/import/signal-categories` | importRoutes | remaining |
+| `POST /api/import/signal-categories` | importRoutes | implemented – phase 30 (CI pending) |
 | `POST /api/import/assign-signals/:deviceType` | importRoutes | remaining |
 | `POST /api/import/assign-signals-all` | importRoutes | remaining |
 | `POST /api/import/temp` | importRoutes | remaining |
-| `GET /api/import/stats` | importRoutes | implemented – phase 29 (CI pending) |
+| `GET /api/import/stats` | importRoutes | tested – phase 29 |
 | `GET /api/kip` | kipRoutes | tested – phase 25 |
 | `GET /api/kip/:id` | kipRoutes | tested – phase 25 |
 | `PUT /api/kip/:id` | kipRoutes | tested – phase 26 |
@@ -161,3 +161,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI этапа 27](https://github.com/Nestert/AsuOpt/actions/runs/47907486588): 71/89. Этап 28 — список таблиц для администратора, два экспорта XLSX, сравнение содержимого через ExcelJS и тест структуры пакета. Проверки ожидают CI.
 
 [CI этапа 28](https://github.com/Nestert/AsuOpt/actions/runs/47975927031): 74/89. Этап 29 — статистика импортированных справочников и предварительный анализ CSV: сохранение временного файла только на синтетическом стенде, ограничение 10 МБ, UTF-8, строгий разбор CSV. Проверки ожидают CI.
+
+[CI этапа 29](https://github.com/Nestert/AsuOpt/actions/runs/47990784328): 76/89. Этап 30 — импорт категорий сигналов из CSV, включая прямую загрузку и предварительный анализ, сопоставление колонок и исключение дубликатов. Синтетическая БД, атомарная транзакция; ошибочный CSV отклоняется целиком. Временные файлы только созданные Go-превью. CI ожидается.
