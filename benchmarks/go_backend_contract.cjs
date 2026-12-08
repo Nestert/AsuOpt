@@ -249,6 +249,30 @@ async function main(){
    count++;
   }
   await same('GET','/api/auth/me');await same('GET','/api/auth/me',reviewer);await same('POST','/api/auth/logout');
+  await same('GET','/api/database/tables',jwt.sign({id:19},secret,{expiresIn:'24h'}));
+  await same('GET','/api/database/tables',reviewer);
+  const anonymousTables=await request(go,'GET','/api/database/tables',null);
+  assert.equal(anonymousTables.status,401);
+  const ExcelJS=modules(server).req('exceljs');
+  async function deviceWorkbook(s){
+   const res=await fetch(s.url+'/api/exports/excel',{headers:{Authorization:'Bearer '+token}});
+   assert.equal(res.status,200);assert.equal(res.headers.get('content-disposition'),'attachment; filename=devices.xlsx');
+   const book=new ExcelJS.Workbook();await book.xlsx.load(Buffer.from(await res.arrayBuffer()));
+   const sheet=book.getWorksheet('Список устройств');assert.ok(sheet);assert.equal(sheet.getRow(1).font.bold,true);
+   return sheet.getSheetValues().map(row=>row&&Array.from(row,cell=>cell??null));
+  }
+  assert.deepEqual(await deviceWorkbook(go),await deviceWorkbook(ts));
+  async function signalWorkbook(s,body){
+   const res=await fetch(s.url+'/api/exports/signals',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+   assert.equal(res.status,200);assert.match(res.headers.get('content-disposition'),/^attachment; filename=signals_export_\d{4}-\d{2}-\d{2}\.xlsx$/);
+   const book=new ExcelJS.Workbook();await book.xlsx.load(Buffer.from(await res.arrayBuffer()));
+   const sheet=book.getWorksheet('Сигналы устройств');assert.ok(sheet);assert.equal(sheet.getRow(1).font.bold,true);assert.ok(sheet.autoFilter);
+   return sheet.getSheetValues().map(row=>row&&Array.from(row,cell=>cell??null));
+  }
+  for(const body of [{columns:['name','type','count']},{columns:['device','deviceType','voltage','description','category','connectionType'],include_plc:true},{columns:['count'],include_plc:true},{columns:[],include_plc:true}]){
+   assert.deepEqual(await signalWorkbook(go,body),await signalWorkbook(ts,body));
+  }
+
   const p=fixture.projectId;
   for(const q of ['', '?projectId=1','?projectId=1&filterByProject=true','?projectId=2&filterByProject=true','?projectId=99999&filterByProject=true','?type=AI','?q=pressure','?q=4-20mA','?limit=1&offset=1&sort=totalCount&order=desc','?offset=1','?q=missing','?limit=0'])await same('GET','/api/signals'+q);
   for(const t of ['AI','AO','DI','DO','unknown'])await same('GET','/api/signals/type/'+t);

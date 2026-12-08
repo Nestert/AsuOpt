@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 68 проверены, ещё 3 реализованы)
+## Матрица маршрутов (89 всего; 71 проверен, ещё 3 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -20,7 +20,7 @@ Express остаётся рабочим сервером, пока все мар
 | `POST /api/auth/login` | authRoutes | tested – phase 2 |
 | `GET /api/auth/me` | authRoutes | tested – phase 1 |
 | `POST /api/auth/logout` | authRoutes | tested – phase 1 |
-| `GET /api/database/tables` | databaseRoutes | remaining |
+| `GET /api/database/tables` | databaseRoutes | implemented – phase 28 (CI pending) |
 | `DELETE /api/database/tables/:tableName` | databaseRoutes | remaining |
 | `GET /api/device-references` | deviceReferenceRoutes | tested – phase 17 |
 | `GET /api/device-references/tree` | deviceReferenceRoutes | tested – phase 16 |
@@ -42,9 +42,9 @@ Express остаётся рабочим сервером, пока все мар
 | `POST /api/devices` | deviceRoutes | tested – phase 15 |
 | `PUT /api/devices/:id` | deviceRoutes | tested – phase 15 |
 | `DELETE /api/devices/:id` | deviceRoutes | tested – phase 15 |
-| `GET /api/device-type-signals/unique-device-types` | deviceTypeSignalRoutes | implemented – phase 27 (CI pending) |
-| `GET /api/device-type-signals/unique-device-types-reference` | deviceTypeSignalRoutes | implemented – phase 27 (CI pending) |
-| `GET /api/device-type-signals/summary` | deviceTypeSignalRoutes | implemented – phase 27 (CI pending) |
+| `GET /api/device-type-signals/unique-device-types` | deviceTypeSignalRoutes | tested – phase 27 |
+| `GET /api/device-type-signals/unique-device-types-reference` | deviceTypeSignalRoutes | tested – phase 27 |
+| `GET /api/device-type-signals/summary` | deviceTypeSignalRoutes | tested – phase 27 |
 | `GET /api/documents/page` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/control-board-page` | documentRoutes | tested – phase 1 |
 | `GET /api/documents/control-board` | documentRoutes | tested – phase 5 |
@@ -69,8 +69,8 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/documents/:id/comparisons/:comparisonId` | documentRoutes | tested – phase 5 |
 | `GET /api/documents/:id/comparisons/:comparisonId/download` | documentRoutes | tested – phase 9 |
 | `DELETE /api/documents/:id` | documentRoutes | tested – phase 12 |
-| `GET /api/exports/excel` | exportRoutes | remaining |
-| `POST /api/exports/signals` | exportRoutes | remaining |
+| `GET /api/exports/excel` | exportRoutes | implemented – phase 28 (CI pending) |
+| `POST /api/exports/signals` | exportRoutes | implemented – phase 28 (CI pending) |
 | `POST /api/exports/signals/pdf` | exportRoutes | remaining |
 | `POST /api/exports/questionnaire` | exportRoutes | remaining |
 | `POST /api/import/analyze` | importRoutes | remaining |
@@ -157,3 +157,5 @@ Express остаётся рабочим сервером, пока все мар
 [CI этапа 25](https://github.com/Nestert/AsuOpt/actions/runs/47860389083): 66/89. Этап 26 — обновление карточек КИП/ЗРА, ограничено синтетической БД. Явные null и неизменённые значения сохраняются, идентификатор и ссылка на устройство не редактируются этим маршрутом. Проверки ожидают CI.
 
 [CI этапа 26](https://github.com/Nestert/AsuOpt/actions/runs/47886409048): 68/89. Этап 27 — три маршрута сводки по типам устройств, включая устройства без сигналов и фильтр проекта. GET не создаёт тестовые справочники при пустом результате (исправление побочного эффекта TS). Проверки ожидают CI.
+
+[CI этапа 27](https://github.com/Nestert/AsuOpt/actions/runs/47907486588): 71/89. Этап 28 — список таблиц для администратора, два экспорта XLSX, сравнение содержимого через ExcelJS и тест структуры пакета. Проверки ожидают CI.
