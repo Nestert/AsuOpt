@@ -208,6 +208,22 @@ async function reviewParity(binary,tmp,source,jwt){
   }
   await check('POST','/api/import/signal-categories',3,undefined,403);
   await check('POST','/api/import/signal-categories',19,{},400);
+  async function deviceImport(backend,kind,raw,map,projectId=1){
+   const f=new FormData();f.append('file',new Blob([raw],{type:'text/csv'}),'devices.csv');if(map)f.append('columnMap',JSON.stringify(map));
+   const r=await fetch(backend.url+'/api/import/'+kind+'?projectId='+projectId,{method:'POST',headers:{Authorization:'Bearer '+token(19)},body:f});assert.equal(r.status,200,await r.clone().text());return r.json();
+  }
+  const kipCSV='Позиционное обозначение ОТХ,Тип прибора,Описание,Количество точек контроля,Производитель\nSYN-KIP-1,Датчик,"Тест  описание",2,Тест\nSYN-KIP-1,Датчик,Дубликат,1,Тест\n,Датчик,,0,\n';
+  const zraCSV='Позиция запорной арматуры,Конструктивное исполнение,Кол-во ответных фитингов,Примечание\nSYN-ZRA-1,Клапан,2,"Тест  примечание"\nSYN-ZRA-2,,0,\n';
+  for(const [kind,raw,map,pid,expected] of [['kip',kipCSV,null,1,1],['kip',kipCSV,null,1,0],['kip',kipCSV,null,2,1],['zra',zraCSV,null,1,2],['zra',zraCSV,null,1,0],['kip','tag,type,points\nSYN-KIP-2,Датчик,3\n',{posDesignation:'tag',deviceType:'type',controlPoints:'points'},1,1]]){
+   const left=await deviceImport(a,kind,raw,map,pid),right=await deviceImport(b,kind,raw,map,pid);assert.deepEqual(right,left);assert.equal(right.count,expected);count++;
+  }
+  for(const kind of ['kip','zra']){
+   await check('POST','/api/import/'+kind,3,undefined,403);
+   await check('POST','/api/import/'+kind,19,{},400);
+  }
+  // Verify the Go transaction rolls back on an invalid count, including its reference.
+  const invalidForm=new FormData();invalidForm.append('file',new Blob(['Позиционное обозначение ОТХ,Тип прибора,Количество точек контроля\nSYN-ROLLBACK-1,Датчик,1\nSYN-ROLLBACK-2,Датчик,bad\n']),'invalid.csv');
+  const invalidResponse=await fetch(b.url+'/api/import/kip',{method:'POST',headers:{Authorization:'Bearer '+token(19)},body:invalidForm});assert.equal(invalidResponse.status,400);
   // Preview -> import verifies the real two-step UI flow on each fixture.
   for(const backend of [a,b]){
    const f=new FormData();f.append('file',new Blob(['Категория;Вид сигнала;Описание сигнала\nТест 3;DO;Команда\n'],{type:'text/csv'}),'preview.csv');

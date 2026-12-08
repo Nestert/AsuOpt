@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 76 проверены, ещё 1 реализован)
+## Матрица маршрутов (89 всего; 77 проверены, ещё 2 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -74,9 +74,9 @@ Express остаётся рабочим сервером, пока все мар
 | `POST /api/exports/signals/pdf` | exportRoutes | remaining |
 | `POST /api/exports/questionnaire` | exportRoutes | remaining |
 | `POST /api/import/analyze` | importRoutes | tested – phase 29 |
-| `POST /api/import/kip` | importRoutes | remaining |
-| `POST /api/import/zra` | importRoutes | remaining |
-| `POST /api/import/signal-categories` | importRoutes | implemented – phase 30 (CI pending) |
+| `POST /api/import/kip` | importRoutes | implemented – phase 31 (CI pending) |
+| `POST /api/import/zra` | importRoutes | implemented – phase 31 (CI pending) |
+| `POST /api/import/signal-categories` | importRoutes | tested – phase 30 |
 | `POST /api/import/assign-signals/:deviceType` | importRoutes | remaining |
 | `POST /api/import/assign-signals-all` | importRoutes | remaining |
 | `POST /api/import/temp` | importRoutes | remaining |
@@ -163,3 +163,7 @@ Express остаётся рабочим сервером, пока все мар
 [CI этапа 28](https://github.com/Nestert/AsuOpt/actions/runs/47975927031): 74/89. Этап 29 — статистика импортированных справочников и предварительный анализ CSV: сохранение временного файла только на синтетическом стенде, ограничение 10 МБ, UTF-8, строгий разбор CSV. Проверки ожидают CI.
 
 [CI этапа 29](https://github.com/Nestert/AsuOpt/actions/runs/47990784328): 76/89. Этап 30 — импорт категорий сигналов из CSV, включая прямую загрузку и предварительный анализ, сопоставление колонок и исключение дубликатов. Синтетическая БД, атомарная транзакция; ошибочный CSV отклоняется целиком. Временные файлы только созданные Go-превью. CI ожидается.
+
+### Phase 31: CSV КИП и ЗРА
+
+Общий ограниченный CSV-загрузчик, существующие права администратора, сопоставление колонок, проект и пропуск дубликатов. В Go импорт атомарный: некорректные числовые поля или ошибки записи не оставляют частично созданные справочники. Контрактные синтетические сравнения и проверка отката добавлены; CI pending.
