@@ -254,6 +254,17 @@ async function main(){
   for(const t of ['AI','AO','DI','DO','unknown'])await same('GET','/api/signals/type/'+t);
   for(const q of ['', '?projectId=1','?projectId=2','?projectId=99999'])await same('GET','/api/signals/summary'+q);
   for(const id of [1,2,3,4,5,99999])await same('GET','/api/signals/device/'+id);
+  await same('GET','/api/device-type-signals/unique-device-types');
+  for(const q of ['', '?projectId=1','?projectId=2','?projectId=99999']){
+   await same('GET','/api/device-type-signals/unique-device-types-reference'+q);
+   await same('GET','/api/device-type-signals/summary'+q);
+  }
+  const typesSummary=await request(go,'GET','/api/device-type-signals/summary',token);
+  assert.equal(typesSummary.status,200);
+  assert.deepEqual(typesSummary.json,{deviceTypeSignals:[
+   {deviceType:'Other',deviceCount:1,aiCount:0,aoCount:0,diCount:0,doCount:0},
+   {deviceType:'Synthetic',deviceCount:3,aiCount:3,aoCount:0,diCount:3,doCount:0}
+  ],summary:{totalAI:3,totalAO:0,totalDI:3,totalDO:0,totalSignals:6,totalDevices:4}});
   for(const catalog of ['kip','zra']){
    await same('GET','/api/'+catalog);
    for(const id of [1,99999])await same('GET','/api/'+catalog+'/'+id);
