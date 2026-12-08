@@ -53,6 +53,7 @@ func (s Server) Handler()http.Handler{
  mux.HandleFunc("POST /api/import/signal-categories",wrap(s.importSignalCategories))
  mux.HandleFunc("POST /api/import/kip",wrap(s.importKip))
  mux.HandleFunc("POST /api/import/zra",wrap(s.importZra))
+ mux.HandleFunc("POST /api/import/temp",wrap(s.importFromTemp))
  mux.HandleFunc("POST /api/import/assign-signals/{deviceType}",wrap(s.importAssignByType))
  mux.HandleFunc("POST /api/import/assign-signals-all",wrap(s.importAssignAll))
  mux.HandleFunc("GET /api/projects",wrap(s.projects))
