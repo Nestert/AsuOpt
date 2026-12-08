@@ -45,6 +45,9 @@ func (s Server) Handler()http.Handler{
  }
  mux.HandleFunc("POST /api/auth/register",s.register)
  mux.HandleFunc("POST /api/auth/login",s.login)
+ mux.HandleFunc("GET /api/exports/excel",wrap(s.exportDevices))
+ mux.HandleFunc("POST /api/exports/signals",wrap(s.exportSignalsExcel))
+ mux.HandleFunc("GET /api/database/tables",wrap(s.databaseTables))
  mux.HandleFunc("GET /api/projects",wrap(s.projects))
  mux.HandleFunc("POST /api/projects",wrap(s.createProject))
  mux.HandleFunc("PUT /api/projects/{id}",wrap(s.updateProject))
