@@ -283,7 +283,7 @@ async function main(){
   await reviewParity(binary,tmp,server,jwt);
   const token=jwt.sign({id:1},secret,{expiresIn:'24h'}),reviewer=jwt.sign({id:3},secret,{expiresIn:'24h'});
   ts=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',server],{});
-  go=await start(binary,['--db',path.join(server,'database.sqlite'),'--connections','4','--write-fixture'],{ASUOPT_GO_JWT_SECRET:secret});
+  go=await start(binary,['--db',path.join(server,'database.sqlite'),'--connections','4','--write-fixture','--pdf-worker',path.join(root,'server/src/workers/render_pdf_page.py')],{ASUOPT_GO_JWT_SECRET:secret});
   let count=0;
   async function same(method,route,tok=token,body){
    const a=await request(ts,method,route,tok,body),b=await request(go,method,route,tok,body);
@@ -333,6 +333,20 @@ async function main(){
   for(const body of [{columns:['name','type','count']},{columns:['device','deviceType','voltage','description','category','connectionType'],include_plc:true},{columns:['count'],include_plc:true},{columns:[],include_plc:true}]){
    assert.deepEqual(await signalWorkbook(go,body),await signalWorkbook(ts,body));
   }
+
+  const pdfBody={columns:['name','type','count'],include_plc:true};
+  const pdfRes=await fetch(go.url+'/api/exports/signals/pdf',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(pdfBody)});
+  assert.equal(pdfRes.status,200);assert.equal(pdfRes.headers.get('content-type'),'application/pdf');
+  assert.match(pdfRes.headers.get('content-disposition'),/^attachment; filename=signals_export_\d{4}-\d{2}-\d{2}\.pdf$/);
+  const pdfBytes=Buffer.from(await pdfRes.arrayBuffer());
+  const extracted=require('child_process').execFileSync('python3',['-c','import sys,fitz; d=fitz.open("pdf",sys.stdin.buffer.read());print("".join(p.get_text() for p in d))'],{input:pdfBytes,encoding:'utf8'});
+  assert.ok(extracted.includes('Экспорт сигналов устройств'));
+  assert.ok(extracted.includes('Название сигнала'));
+  assert.ok(extracted.includes('ПЛК'));
+  const expectedRows=await signalWorkbook(ts,pdfBody);
+  for(const row of expectedRows.slice(2)) for(const val of row||[]) if(val!==null&&val!=='') assert.ok(extracted.includes(String(val)),String(val));
+  assert.equal((await request(go,'POST','/api/exports/signals/pdf',token,{columns:[]})).status,400);
+  assert.equal((await request(go,'POST','/api/exports/signals/pdf',null,pdfBody)).status,401);
 
   const p=fixture.projectId;
   for(const q of ['', '?projectId=1','?projectId=1&filterByProject=true','?projectId=2&filterByProject=true','?projectId=99999&filterByProject=true','?type=AI','?q=pressure','?q=4-20mA','?limit=1&offset=1&sort=totalCount&order=desc','?offset=1','?q=missing','?limit=0'])await same('GET','/api/signals'+q);
