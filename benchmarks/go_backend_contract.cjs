@@ -55,11 +55,40 @@ async function reviewParity(binary,tmp,source,jwt){
   assert.deepEqual(normalizeReview(reports[1]),normalizeReview(reports[0]));count++;
   const pdf=fs.readFileSync(path.join(source,'uploads/documents/synthetic-1.pdf'));
   const pdfVersion=await upload(1,pdf,'Revised sheet.pdf','application/pdf');
-  // TS currently joins uploads twice; validate corrected Go extraction against the known PDF content.
-  const pdfReport=await waitReport(b,1,pdfVersion.comparisonId);
-  assert.equal(pdfReport.status,'DONE');assert.equal(pdfReport.reportJson.pageCount,2);assert.equal(pdfReport.reportJson.changedPages,1);
-  assert.deepEqual(pdfReport.reportJson.diffs[0].added,['Synthetic revision 1']);assert.deepEqual(pdfReport.reportJson.diffs[0].removed,['Synthetic revision 3']);
-  await waitReport(a,1,pdfVersion.comparisonId);count++;
+  const readPair=async(doc,revision)=>Promise.all([a,b].map(backend=>waitReport(backend,doc,revision.comparisonId)));
+  for(const report of await readPair(1,pdfVersion)){
+   assert.equal(report.status,'DONE');assert.equal(report.reportJson.pageCount,2);assert.equal(report.reportJson.changedPages,1);
+   assert.deepEqual(report.reportJson.diffs[0].added,['Synthetic revision 1']);assert.deepEqual(report.reportJson.diffs[0].removed,['Synthetic revision 3']);
+  }
+  count++;
+  // Upload the same PDF bytes to both servers. A drawn line represents a sheet with no text layer.
+  const PDFDocument=modules(source).req('pdfkit');
+  const makePDF=pages=>new Promise((resolve,reject)=>{
+   const pdf=new PDFDocument({autoFirstPage:false}),chunks=[];
+   pdf.on('data',chunk=>chunks.push(chunk)).on('end',()=>resolve(Buffer.concat(chunks))).on('error',reject);
+   for(const text of pages){pdf.addPage();if(text)pdf.text(text);else pdf.moveTo(20,20).lineTo(80,80).stroke();}
+   pdf.end();
+  });
+  const revision=async pages=>readPair(created.id,await upload(created.id,await makePDF(pages),'Parameters.pdf','application/pdf'));
+  await revision(['100\n150\n100','Valve']); // previous version was not a PDF
+  for(const report of await revision(['100\n150\n150','Valve'])){
+   assert.equal(report.status,'DONE');assert.deepEqual(report.reportJson.diffs[0],{page:1,changed:true,added:['150'],removed:['100']});
+   assert.match(report.reportText,/− 100/);assert.match(report.reportText,/\+ 150/);
+  }
+  for(const report of await revision(['100\n150','Valve'])){
+   assert.match(report.reportText,/− 150/);assert.doesNotMatch(report.reportText,/Страница удалена/);
+  }
+  for(const report of await revision(['100\n150']))assert.match(report.reportText,/Страница удалена/);
+  for(const report of await revision(['100\n150','Valve']))assert.match(report.reportText,/Новая страница/);
+  for(const report of await revision(['100\n150','Valve'])){
+   assert.equal(report.reportJson.changedPages,0);assert.match(report.reportText,/Текст не изменился/);
+  }
+  for(const report of await revision(['150\n100','Valve'])){
+   assert.match(report.reportText,/Изменился порядок строк/);
+  }
+  for(const report of await revision(['150\n100',''])){
+   assert.equal(report.status,'FAILED');assert.match(report.warnings.join(' '),/2/);assert.doesNotMatch(report.reportText||'',/не изменился/);
+  }
   const disposable=await create({projectId:1,name:'Synthetic disposable doc'},true,201);
   await check('DELETE','/api/documents/'+disposable.id,1,undefined,200);
   await check('GET','/api/documents/'+disposable.id,1,undefined,404);

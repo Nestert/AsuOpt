@@ -5,32 +5,13 @@ import { spawn } from 'child_process';
 import { DocumentComparison, DocumentVersion } from '../models/Document';
 
 const WORKER_PATH = path.join(__dirname, '../workers/extract_pdf_text.py');
-const UPLOADS_BASE = path.join(__dirname, '../../uploads');
+const SERVER_ROOT = path.join(__dirname, '../..');
 
 // ─── Нормализация текста ────────────────────────────────────────────────────
 
-// Поля, которые нормализуем (штамп, дата, номер ревизии, номер страницы)
-const NOISE_PATTERNS = [
-  // Дата/время: ДД.ММ.ГГГГ, ГГГГ-ММ-ДД
-  /\b\d{2}[./]\d{2}[./]\d{4}\b/g,
-  /\b\d{4}-\d{2}-\d{2}\b/g,
-  // Время
-  /\b\d{1,2}:\d{2}(:\d{2})?\b/g,
-  // Номер ревизии (Рев. 01, Rev. A, ред. 2)
-  /\b(Рев|Rev|рев|ред)\s*[.:]?\s*[\dA-Za-zА-Яа-я]+\b/g,
-  // Страница X из Y / Лист N
-  /\b(Страница|Лист|стр\.|Sheet|Page)\s*\d+\s*(из|of)?\s*\d*\b/gi,
-  // Одиночный номер в конце строки (типичный номер листа в штампе)
-  /^\s*\d{1,4}\s*$/gm,
-];
-
+// Без координат штампа нельзя отличить его числа и даты от значений прибора.
 function normalizeText(text: string): string {
-  let t = text;
-  for (const rx of NOISE_PATTERNS) {
-    t = t.replace(rx, ' ');
-  }
-  // Нормализация пробелов и переносов
-  return t
+  return text
     .replace(/\r\n/g, '\n')
     .replace(/[ \t]+/g, ' ')
     .split('\n')
@@ -79,6 +60,18 @@ interface PageDiff {
   changed: boolean;
 }
 
+// Сохраняем порядок и число повторений: одинаковые уставки могут быть в разных строках.
+function subtractLines(lines: string[], other: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const line of other) counts.set(line, (counts.get(line) ?? 0) + 1);
+  return lines.filter(line => {
+    const count = counts.get(line) ?? 0;
+    if (!count) return true;
+    counts.set(line, count - 1);
+    return false;
+  });
+}
+
 function diffPages(basePages: PdfExtractResult['pages'], targetPages: PdfExtractResult['pages']): PageDiff[] {
   const maxPages = Math.max(basePages.length, targetPages.length);
   const diffs: PageDiff[] = [];
@@ -120,11 +113,10 @@ function diffPages(basePages: PdfExtractResult['pages'], targetPages: PdfExtract
       continue;
     }
 
-    const bLines = new Set(bNorm.split('\n').filter(l => l.trim()));
-    const tLines = new Set(tNorm.split('\n').filter(l => l.trim()));
-
-    const added = [...tLines].filter(l => !bLines.has(l));
-    const removed = [...bLines].filter(l => !tLines.has(l));
+    const bLines = bNorm.split('\n');
+    const tLines = tNorm.split('\n');
+    const added = subtractLines(tLines, bLines);
+    const removed = subtractLines(bLines, tLines);
 
     diffs.push({ page: bPage.page, baseText: bNorm, targetText: tNorm, added, removed, changed: true });
   }
@@ -144,17 +136,18 @@ function buildReportText(diffs: PageDiff[], baseVersion: number, targetVersion: 
   ];
 
   if (changedPages.length === 0) {
-    lines.push('Изменений не обнаружено.');
+    lines.push('Текст не изменился. Графика не сравнивалась.');
     return lines.join('\n');
   }
 
   for (const d of changedPages) {
     lines.push(`──── Лист ${d.page} ────`);
-    if (d.removed.length > 0 && d.added.length === 0) {
+    if (!d.targetText) {
       lines.push('  Страница удалена в новой версии.');
-    } else if (d.removed.length === 0 && d.added.length > 0 && !d.baseText) {
+    } else if (!d.baseText) {
       lines.push('  Новая страница.');
     } else {
+      if (!d.removed.length && !d.added.length) lines.push('  Изменился порядок строк.');
       if (d.removed.length > 0) {
         lines.push('  Удалено:');
         for (const l of d.removed) lines.push(`    − ${l}`);
@@ -190,8 +183,8 @@ export async function runComparison(comparisonId: number): Promise<void> {
     const baseVersion = (comparison as any).baseVersion as DocumentVersion;
     const targetVersion = (comparison as any).targetVersion as DocumentVersion;
 
-    const basePath = path.join(UPLOADS_BASE, baseVersion.storagePath);
-    const targetPath = path.join(UPLOADS_BASE, targetVersion.storagePath);
+    const basePath = path.join(SERVER_ROOT, baseVersion.storagePath);
+    const targetPath = path.join(SERVER_ROOT, targetVersion.storagePath);
 
     // Проверяем что оба файла — PDF (best-effort по mime или расширению)
     const isPdf = (v: DocumentVersion) =>
@@ -230,10 +223,12 @@ export async function runComparison(comparisonId: number): Promise<void> {
 
     allWarnings.push(...baseExtract.warnings, ...targetExtract.warnings);
 
-    if (baseExtract.pages.length === 0 && targetExtract.pages.length === 0) {
+    if ([baseExtract, targetExtract].some(v => !v.pages.length || v.pages.some(p => !p.text.trim()))) {
+      const message = 'Сравнение недоступно: не на всех листах обеих версий удалось извлечь текст.';
+      allWarnings.push(message);
       await comparison.update({
-        status: 'DONE',
-        reportText: 'Текст не удалось извлечь ни из одного файла.',
+        status: 'FAILED',
+        reportText: message,
         reportJson: JSON.stringify({ diffs: [], pageCount: 0 }),
         warnings: JSON.stringify(allWarnings),
         finishedAt: new Date(),

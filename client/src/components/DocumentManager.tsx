@@ -516,7 +516,7 @@ const DocumentManagerContent: React.FC = () => {
         return (
           <Space size={4}>
             {comparisonStatusTag(record.comparisonStatus)}
-            {record.comparisonStatus === 'DONE' && record.comparisonId && (
+            {(record.comparisonStatus === 'DONE' || record.comparisonStatus === 'FAILED') && record.comparisonId && (
               <Tooltip title="Просмотр отчёта">
                 <Button
                   icon={<DiffOutlined />}

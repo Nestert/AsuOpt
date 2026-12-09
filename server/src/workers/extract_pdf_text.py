@@ -50,8 +50,8 @@ def extract(pdf_path, out_path):
 
     for i, page in enumerate(doc):
         text = page.get_text("text")
-        # Считаем страницу сканированной если текста менее 20 символов
-        is_scanned = len(text.strip()) < 20
+        # Даже одна цифра может быть содержимым листа.
+        is_scanned = not text.strip()
         if is_scanned:
             warnings.append(f"Страница {i+1}: текст не извлечён (возможно скан). OCR не выполнялся.")
         pages.append({

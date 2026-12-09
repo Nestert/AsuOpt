@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node dist/server.js",
     "dev": "nodemon src/server.ts",
-    "build": "tsc",
+    "build": "tsc && node -e \"require('fs').cpSync('src/workers/extract_pdf_text.py', 'dist/workers/extract_pdf_text.py')\"",
     "import-data": "ts-node src/scripts/importTempFiles.ts",
     "clear-db": "ts-node src/scripts/clearDatabase.ts",
     "migrate-signals": "ts-node src/scripts/migrateSignalTable.ts",

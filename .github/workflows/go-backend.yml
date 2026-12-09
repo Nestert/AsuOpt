@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'backend-go/**'
+      - 'server/src/services/comparisonService.ts'
+      - 'server/src/workers/extract_pdf_text.py'
       - 'server/src/workers/export_signals_pdf.py'
       - 'server/src/workers/test_export_signals_pdf.py'
       - 'benchmarks/go_backend_contract.cjs'
