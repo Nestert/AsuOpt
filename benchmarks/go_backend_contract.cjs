@@ -185,11 +185,37 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('GET',rURL,1,undefined,200);
   const zRef=await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-ZRA',deviceType:'Other',projectId:1},dataType:'zra',zra:{valveType:'Fixture',fittingsCount:2}},201);
   const uRef=await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-UNKNOWN',deviceType:'Other',projectId:1},dataType:'unknown'},201);
+  const batch={ids:[cRef.reference.id,zRef.reference.id,uRef.reference.id],updates:{description:'Batch fixture'},kipUpdates:{manufacturer:'Batch KIP',controlPoints:0},zraUpdates:{valveType:'Batch ZRA',fittingsCount:0}};
+  await check('PUT','/api/device-references/batch',3,batch,403);
+  for(const invalid of [
+    {...batch,ids:[cRef.reference.id,cRef.reference.id]},
+    {...batch,ids:[cRef.reference.id,999999]},
+    {...batch,updates:{projectId:2}},
+    {...batch,kipUpdates:{controlPoints:-1}}
+  ])assert.equal((await request(b,'PUT','/api/device-references/batch',token(19),invalid)).status,400);
+  for(const ref of [cRef,zRef,uRef])await check('GET','/api/device-references/'+ref.reference.id,1,undefined,200);
+  await check('PUT','/api/device-references/batch',19,batch,200);
+  for(const ref of [cRef,zRef,uRef])await check('GET','/api/device-references/'+ref.reference.id,1,undefined,200);
   for(const ref of [cRef,zRef,uRef]){
    const url='/api/device-references/'+ref.reference.id;
    await check('DELETE',url,1,undefined,200);
    await check('GET',url,1,undefined,404);
    await check('DELETE',url,1,undefined,404);
+  }
+  // Case/space variants only: keep populated record, never cross project.
+  const makeDup=(pos,projectId,linked)=>check('POST','/api/device-references',1,{reference:{posDesignation:pos,deviceType:'Dedup fixture',projectId},dataType:linked?'kip':'unknown',...(linked?{kip:{manufacturer:'Fixture'}}:{})},201);
+  const dupA=await makeDup('DEDUP-1',1,false),dupB=await makeDup(' dedup-1 ',1,true),dupOther=await makeDup('DEDUP-1',2,false);
+  const dedup='/api/device-references/duplicates?projectId=1';
+  await check('DELETE',dedup,3,undefined,403);
+  const resultDedup=await check('DELETE',dedup,19,undefined,200);assert.equal(resultDedup.count,1);
+  await check('GET','/api/device-references/'+dupA.reference.id,1,undefined,404);
+  for(const ref of [dupB,dupOther])await check('GET','/api/device-references/'+ref.reference.id,1,undefined,200);
+  await check('DELETE',dedup,19,undefined,200);
+  const conflict=await makeDup('DEDUP-1',1,true);
+  assert.equal((await request(b,'DELETE',dedup,token(19))).status,409);
+  for(const ref of [dupB,dupOther,conflict]){
+   await check('GET','/api/device-references/'+ref.reference.id,1,undefined,200);
+   await check('DELETE','/api/device-references/'+ref.reference.id,1,undefined,200);
   }
   const signal={name:'Synthetic new signal',type:' analog input ',description:'Fixture',totalCount:2,category:'Test',connectionType:'2-wire',voltage:'24V'};
   const createdSignal=await check('POST','/api/signals',1,signal,201);
@@ -298,6 +324,70 @@ async function reviewParity(binary,tmp,source,jwt){
   }finally{await new Promise(resolve=>db.close(resolve))}
  }
  assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));
+ {
+ const cleanupDirs=dirs.map((dir,i)=>path.join(tmp,'cleanup-reference-device-'+i));
+ for(let i=0;i<dirs.length;i++){
+  fs.mkdirSync(cleanupDirs[i]);
+  for(const f of ['database.sqlite','.asuopt-synthetic-fixture'])fs.copyFileSync(path.join(dirs[i],f),path.join(cleanupDirs[i],f));
+  fs.cpSync(path.join(dirs[i],'dist'),path.join(cleanupDirs[i],'dist'),{recursive:true});
+  fs.symlinkSync(path.join(root,'server/node_modules'),path.join(cleanupDirs[i],'node_modules'),'dir');
+  fs.cpSync(path.join(dirs[i],'uploads'),path.join(cleanupDirs[i],'uploads'),{recursive:true});
+ }
+ // All prior write parity is checked before clearing only synthetic copies.
+ const before=await snapshot(cleanupDirs[0]);
+ try{
+  a=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',cleanupDirs[0]],{});
+  b=await start(binary,['--db',path.join(cleanupDirs[1],'database.sqlite'),'--write-fixture'],{ASUOPT_GO_JWT_SECRET:secret});
+  for(const route of ['/api/device-references/clear','/api/devices/clear']){
+   await check('DELETE',route,3,undefined,403);
+   const cleared=await check('DELETE',route,19,undefined,200);
+   if(route.includes('references'))assert.deepEqual(cleared.deletedCounts,{references:before.references.length,kip:before.kips.length,zra:before.zras.length});
+   else assert.equal(cleared.deletedCount,before.devices.length);
+   await check('DELETE',route,19,undefined,200);
+  }
+ }finally{await stop(a);await stop(b)}
+ const after=await snapshot(cleanupDirs[1]);assert.deepEqual(after,await snapshot(cleanupDirs[0]));
+ for(const key of ['references','kips','zras','devices','links'])assert.deepEqual(after[key],[]);
+ for(const key of ['reviews','timings','versions','remarks','annotations','signals'])assert.deepEqual(after[key],before[key],key);
+
+
+ const cleanupHash=dir=>fs.readdirSync(path.join(dir,'uploads/documents'),{withFileTypes:true}).filter(f=>f.isFile()).map(f=>f.name).sort().map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,'uploads/documents',f))).digest('hex')]);
+ for(let i=0;i<dirs.length;i++)assert.deepEqual(cleanupHash(cleanupDirs[i]),cleanupHash(dirs[i]));
+ }
+
+ {
+ const cleanupDirs=dirs.map((dir,i)=>path.join(tmp,'cleanup-table-'+i));
+ for(let i=0;i<dirs.length;i++){
+  fs.mkdirSync(cleanupDirs[i]);
+  for(const f of ['database.sqlite','.asuopt-synthetic-fixture'])fs.copyFileSync(path.join(dirs[i],f),path.join(cleanupDirs[i],f));
+  fs.cpSync(path.join(dirs[i],'dist'),path.join(cleanupDirs[i],'dist'),{recursive:true});
+  fs.symlinkSync(path.join(root,'server/node_modules'),path.join(cleanupDirs[i],'node_modules'),'dir');
+  fs.cpSync(path.join(dirs[i],'uploads'),path.join(cleanupDirs[i],'uploads'),{recursive:true});
+ }
+ // Only disposable clones; snapshot normal write parity before exercising table maintenance.
+ const before=await snapshot(cleanupDirs[0]);
+ try{
+  a=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',cleanupDirs[0]],{});
+  b=await start(binary,['--db',path.join(cleanupDirs[1],'database.sqlite'),'--write-fixture'],{ASUOPT_GO_JWT_SECRET:secret});
+  const base='/api/database/tables/';
+  await check('DELETE',base+'kips',3,undefined,403);
+  for(const name of ['users','projects','device_references'])assert.equal((await request(b,'DELETE',base+name,token(19))).status,409,name);
+  assert.equal((await request(b,'DELETE',base+'document_reviews',token(19))).status,400);
+  for(const [name,key] of [['kips','kips'],['zras','zras'],['device_references','references'],['device_signals','links'],['signals','signals'],['devices','devices']]){
+   const result=await check('DELETE',base+name,19,undefined,200);assert.equal(result.deletedCount,before[key].length);
+   const repeat=await check('DELETE',base+name,19,undefined,200);assert.equal(repeat.deletedCount,0);
+  }
+  for(const name of ['device_type_signals','signal_categories']){await check('DELETE',base+name,19,undefined,200);await check('DELETE',base+name,19,undefined,200);}
+ }finally{await stop(a);await stop(b)}
+ const after=await snapshot(cleanupDirs[1]);assert.deepEqual(after,await snapshot(cleanupDirs[0]));
+ for(const key of ['references','kips','zras','devices','links','signals'])assert.deepEqual(after[key],[]);
+ for(const key of ['reviews','timings','versions','remarks','annotations'])assert.deepEqual(after[key],before[key],key);
+
+
+ const cleanupHash=dir=>fs.readdirSync(path.join(dir,'uploads/documents'),{withFileTypes:true}).filter(f=>f.isFile()).map(f=>f.name).sort().map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,'uploads/documents',f))).digest('hex')]);
+ for(let i=0;i<dirs.length;i++)assert.deepEqual(cleanupHash(cleanupDirs[i]),cleanupHash(dirs[i]));
+ }
+
  const hashes=dir=>fs.readdirSync(path.join(dir,'uploads/documents'),{withFileTypes:true}).filter(f=>f.isFile()).map(f=>f.name).sort().map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,'uploads/documents',f))).digest('hex')]);
  assert.deepEqual(hashes(dirs[0]),hashes(source));assert.deepEqual(hashes(dirs[1]),hashes(source));
  console.log('GO_REVIEW_CLONED_DB_PASS='+count+' equivalent cases and normalized review/timing/version/remark/annotation rows, parallel approvals and immutable PDF SHA');
@@ -377,6 +467,20 @@ async function main(){
   assert.equal((await request(go,'POST','/api/exports/signals/pdf',token,{columns:[]})).status,400);
   assert.equal((await request(go,'POST','/api/exports/signals/pdf',null,pdfBody)).status,401);
 
+  const questionnaireDevices=[{device:{posDesignation:'001',description:'Датчик <тест> &'},kip:{scale:'−40…+120 °C',note:false,id:123}},{device:{equipmentCode:'002'},zra:{nominalDiameter:'DN 50',pressureRating:'PN 16',fittingsCount:0}}];
+  for(const format of ['pdf','word'])for(const projectId of [undefined,1]){
+   const body={devices:questionnaireDevices,format,projectId};
+   const res=await fetch(go.url+'/api/exports/questionnaire',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+   assert.equal(res.status,200);assert.match(res.headers.get('content-disposition'),format==='pdf'?/\.pdf$/:/\.docx$/);
+   const bytes=Buffer.from(await res.arrayBuffer());
+   const extract=format==='pdf'?'import sys,fitz;d=fitz.open("pdf",sys.stdin.buffer.read());print("".join(p.get_text() for p in d))':'import sys,io,zipfile,xml.etree.ElementTree as E;z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()));r=E.fromstring(z.read("word/document.xml"));print("\\n".join(t.text or "" for t in r.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t")))';
+   const output=require('child_process').execFileSync('python3',['-c',extract],{input:bytes,encoding:'utf8'});
+   for(const str of ['Устройство 1: 001','Датчик <тест> &','Шкала: −40…+120 °C','Примечание: false','Устройство 2: 002','Номинальный диаметр: DN 50','Номинальное давление: PN 16','Количество фитингов: 0'])assert.ok(output.includes(str),str);
+   assert.ok(!output.includes('id: 123'));
+  }
+  assert.equal((await request(go,'POST','/api/exports/questionnaire',token,{format:'word'})).status,400);
+  assert.equal((await request(go,'POST','/api/exports/questionnaire',token,{devices:[],format:'other'})).status,400);
+  assert.equal((await request(go,'POST','/api/exports/questionnaire',null,{devices:[],format:'word'})).status,401);
   const p=fixture.projectId;
   for(const q of ['', '?projectId=1','?projectId=1&filterByProject=true','?projectId=2&filterByProject=true','?projectId=99999&filterByProject=true','?type=AI','?q=pressure','?q=4-20mA','?limit=1&offset=1&sort=totalCount&order=desc','?offset=1','?q=missing','?limit=0'])await same('GET','/api/signals'+q);
   for(const t of ['AI','AO','DI','DO','unknown'])await same('GET','/api/signals/type/'+t);
