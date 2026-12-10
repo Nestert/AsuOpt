@@ -72,7 +72,7 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/exports/excel` | exportRoutes | tested – phase 28 |
 | `POST /api/exports/signals` | exportRoutes | tested – phase 28 |
 | `POST /api/exports/signals/pdf` | exportRoutes | ported; CI pending |
-| `POST /api/exports/questionnaire` | exportRoutes | remaining |
+| `POST /api/exports/questionnaire` | exportRoutes | ported; CI pending |
 | `POST /api/import/analyze` | importRoutes | tested – phase 29 |
 | `POST /api/import/kip` | importRoutes | tested – phase 31 |
 | `POST /api/import/zra` | importRoutes | tested – phase 31 |
@@ -177,3 +177,5 @@ Express остаётся рабочим сервером, пока все мар
 Импорт КИП/ЗРА из предварительно размещённого CSV в синтетической директории tmp. Только администратор, обычный файл с расширением CSV, ограниченный размер и UTF-8; общий атомарный импорт, проект 1 как в Express. Добавлены контрактные проверки обоих типов, дубликатов и прав. CI pending.
 
 Экспорт PDF сигналов: общий запрос с XLSX, локальный PyMuPDF worker, A4 landscape, выбранные колонки, повторение заголовков, буквальный текст, ограничения размера/времени. Сравнение содержимого с XLSX TypeScript, а не побайтового PDF; локально 4 теста worker, Go CI ещё ожидается.
+
+Опросные листы PDF/DOCX: оба клиентских формата запроса с/без projectId, сохранение значений 0/false, буквальный текст и кириллица. Локальный worker без доступа к базе, тесты содержимого PDF и DOCX, Go CI ожидается.
