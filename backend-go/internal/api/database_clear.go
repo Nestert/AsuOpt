@@ -19,6 +19,12 @@ func(s Server) clearDatabaseTable(w http.ResponseWriter,r *http.Request,u auth.U
  }
  if !s.allowWrite(w){return}
  ctx:=r.Context();tx,e:=s.DB.BeginTx(ctx,nil);if e!=nil{writeError(w,internal());return};defer tx.Rollback()
+ // Older fixtures can lack these two optional engineering tables.
+ if name=="device_type_signals"||name=="signal_categories"{
+  var exists int
+  if e=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)",name).Scan(&exists);e!=nil{writeError(w,internal());return}
+  if exists==0{if e=tx.Commit();e!=nil{writeError(w,internal());return};writeJSON(w,200,map[string]any{"success":true,"message":"Таблица "+name+" успешно очищена","deletedCount":0});return}
+ }
  var count int
  // name is selected exclusively from the fixed allowlist above.
  if e=tx.QueryRowContext(ctx,"SELECT COUNT(*) FROM "+name).Scan(&count);e!=nil{writeError(w,internal());return}
