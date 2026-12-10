@@ -83,6 +83,7 @@ func (s Server) Handler()http.Handler{
  mux.HandleFunc("POST /api/device-references",wrap(s.createReference))
  mux.HandleFunc("PUT /api/device-references/{id}",wrap(s.updateReference))
  mux.HandleFunc("DELETE /api/device-references/{id}",wrap(s.deleteReference))
+ mux.HandleFunc("DELETE /api/device-references/duplicates",wrap(s.deduplicateReferences))
  mux.HandleFunc("GET /api/kip",wrap(s.listKip))
  mux.HandleFunc("GET /api/kip/{id}",wrap(s.getKip))
  mux.HandleFunc("PUT /api/kip/{id}",wrap(s.updateKip))

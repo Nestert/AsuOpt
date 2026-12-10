@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 81 проверен, ещё 1 реализован)
+## Матрица маршрутов (89 всего; 83 проверены, ещё 1 реализован)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -25,7 +25,7 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/device-references` | deviceReferenceRoutes | tested – phase 17 |
 | `GET /api/device-references/tree` | deviceReferenceRoutes | tested – phase 16 |
 | `DELETE /api/device-references/clear` | deviceReferenceRoutes | remaining |
-| `DELETE /api/device-references/duplicates` | deviceReferenceRoutes | remaining |
+| `DELETE /api/device-references/duplicates` | deviceReferenceRoutes | ported – CI pending |
 | `GET /api/device-references/search` | deviceReferenceRoutes | tested – phase 16 |
 | `POST /api/device-references/by-ids` | deviceReferenceRoutes | tested – phase 17 |
 | `PUT /api/device-references/batch` | deviceReferenceRoutes | remaining |
@@ -177,3 +177,5 @@ Express остаётся рабочим сервером, пока все мар
 Импорт КИП/ЗРА из предварительно размещённого CSV в синтетической директории tmp. Только администратор, обычный файл с расширением CSV, ограниченный размер и UTF-8; общий атомарный импорт, проект 1 как в Express. Добавлены контрактные проверки обоих типов, дубликатов и прав. CI pending.
 
 Экспорт PDF сигналов: общий запрос с XLSX, локальный PyMuPDF worker, A4 landscape, выбранные колонки, повторение заголовков, буквальный текст, ограничения размера/времени. Сравнение содержимого с XLSX TypeScript, а не побайтового PDF; локально 4 теста worker, Go CI ещё ожидается.
+
+Dedup: администратор, только синтетическая БД. Группировка по проекту и нормализованному обозначению, сохранение заполненной карточки. Если удаляемая карточка содержит отличающиеся данные или связанную КИП/ЗРА, весь запрос отклоняется (409), вместо потери сведений. Контракт CI ещё не выполнен.
