@@ -185,6 +185,17 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('GET',rURL,1,undefined,200);
   const zRef=await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-ZRA',deviceType:'Other',projectId:1},dataType:'zra',zra:{valveType:'Fixture',fittingsCount:2}},201);
   const uRef=await check('POST','/api/device-references',1,{reference:{posDesignation:'NEW-UNKNOWN',deviceType:'Other',projectId:1},dataType:'unknown'},201);
+  const batch={ids:[cRef.reference.id,zRef.reference.id,uRef.reference.id],updates:{description:'Batch fixture'},kipUpdates:{manufacturer:'Batch KIP',controlPoints:0},zraUpdates:{valveType:'Batch ZRA',fittingsCount:0}};
+  await check('PUT','/api/device-references/batch',3,batch,403);
+  for(const invalid of [
+    {...batch,ids:[cRef.reference.id,cRef.reference.id]},
+    {...batch,ids:[cRef.reference.id,999999]},
+    {...batch,updates:{projectId:2}},
+    {...batch,kipUpdates:{controlPoints:-1}}
+  ])assert.equal((await request(b,'PUT','/api/device-references/batch',token(1),invalid)).status,400);
+  for(const ref of [cRef,zRef,uRef])await check('GET','/api/device-references/'+ref.reference.id,1,undefined,200);
+  await check('PUT','/api/device-references/batch',1,batch,200);
+  for(const ref of [cRef,zRef,uRef])await check('GET','/api/device-references/'+ref.reference.id,1,undefined,200);
   for(const ref of [cRef,zRef,uRef]){
    const url='/api/device-references/'+ref.reference.id;
    await check('DELETE',url,1,undefined,200);
