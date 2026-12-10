@@ -298,6 +298,23 @@ async function reviewParity(binary,tmp,source,jwt){
   }finally{await new Promise(resolve=>db.close(resolve))}
  }
  assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));
+ // All prior write parity is checked before clearing only synthetic copies.
+ const before=await snapshot(dirs[0]);
+ try{
+  a=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',dirs[0]],{});
+  b=await start(binary,['--db',path.join(dirs[1],'database.sqlite'),'--write-fixture'],{ASUOPT_GO_JWT_SECRET:secret});
+  for(const route of ['/api/device-references/clear','/api/devices/clear']){
+   await check('DELETE',route,3,undefined,403);
+   const cleared=await check('DELETE',route,19,undefined,200);
+   if(route.includes('references'))assert.deepEqual(cleared.deletedCounts,{references:before.references.length,kip:before.kips.length,zra:before.zras.length});
+   else assert.equal(cleared.deletedCount,before.devices.length);
+   await check('DELETE',route,19,undefined,200);
+  }
+ }finally{await stop(a);await stop(b)}
+ const after=await snapshot(dirs[1]);assert.deepEqual(after,await snapshot(dirs[0]));
+ for(const key of ['references','kips','zras','devices','links'])assert.deepEqual(after[key],[]);
+ for(const key of ['reviews','timings','versions','remarks','annotations','signals'])assert.deepEqual(after[key],before[key],key);
+
  const hashes=dir=>fs.readdirSync(path.join(dir,'uploads/documents'),{withFileTypes:true}).filter(f=>f.isFile()).map(f=>f.name).sort().map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,'uploads/documents',f))).digest('hex')]);
  assert.deepEqual(hashes(dirs[0]),hashes(source));assert.deepEqual(hashes(dirs[1]),hashes(source));
  console.log('GO_REVIEW_CLONED_DB_PASS='+count+' equivalent cases and normalized review/timing/version/remark/annotation rows, parallel approvals and immutable PDF SHA');

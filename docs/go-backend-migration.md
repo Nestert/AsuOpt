@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 81 проверен, ещё 1 реализован)
+## Матрица маршрутов (89 всего; 83 проверены, ещё 2 реализованы)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -24,7 +24,7 @@ Express остаётся рабочим сервером, пока все мар
 | `DELETE /api/database/tables/:tableName` | databaseRoutes | remaining |
 | `GET /api/device-references` | deviceReferenceRoutes | tested – phase 17 |
 | `GET /api/device-references/tree` | deviceReferenceRoutes | tested – phase 16 |
-| `DELETE /api/device-references/clear` | deviceReferenceRoutes | remaining |
+| `DELETE /api/device-references/clear` | deviceReferenceRoutes | ported – CI pending |
 | `DELETE /api/device-references/duplicates` | deviceReferenceRoutes | remaining |
 | `GET /api/device-references/search` | deviceReferenceRoutes | tested – phase 16 |
 | `POST /api/device-references/by-ids` | deviceReferenceRoutes | tested – phase 17 |
@@ -37,7 +37,7 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/devices` | deviceRoutes | tested – phase 13 |
 | `GET /api/devices/search` | deviceRoutes | tested – phase 13 |
 | `GET /api/devices/:parentId/children` | deviceRoutes | tested – phase 14 |
-| `DELETE /api/devices/clear` | deviceRoutes | remaining |
+| `DELETE /api/devices/clear` | deviceRoutes | ported – CI pending |
 | `GET /api/devices/:id` | deviceRoutes | tested – phase 13 |
 | `POST /api/devices` | deviceRoutes | tested – phase 15 |
 | `PUT /api/devices/:id` | deviceRoutes | tested – phase 15 |
@@ -177,3 +177,5 @@ Express остаётся рабочим сервером, пока все мар
 Импорт КИП/ЗРА из предварительно размещённого CSV в синтетической директории tmp. Только администратор, обычный файл с расширением CSV, ограниченный размер и UTF-8; общий атомарный импорт, проект 1 как в Express. Добавлены контрактные проверки обоих типов, дубликатов и прав. CI pending.
 
 Экспорт PDF сигналов: общий запрос с XLSX, локальный PyMuPDF worker, A4 landscape, выбранные колонки, повторение заголовков, буквальный текст, ограничения размера/времени. Сравнение содержимого с XLSX TypeScript, а не побайтового PDF; локально 4 теста worker, Go CI ещё ожидается.
+
+Очистка справочников и дерева устройств: только администратор и синтетическая БД. Единая транзакция, внешние ключи включены, связи удаляются перед родительскими записями. Контракт проверяет счётчики, повтор, запрет неадминистратору и неизменность документации/сигналов после очистки копии. CI pending.
