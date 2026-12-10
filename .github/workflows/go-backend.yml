@@ -13,6 +13,8 @@ on:
       - 'benchmarks/go_board_compare.cjs'
       - '.github/workflows/go-backend.yml'
       - 'docs/go-backend-migration.md'
+      - 'tests/e2e/pdf_review.py'
+      - 'client/**'
 jobs:
   contract:
     runs-on: ubuntu-24.04
@@ -53,3 +55,16 @@ jobs:
           cat go.sum
       - name: Cross-backend HTTP contract tests
         run: node benchmarks/go_backend_contract.cjs backend-go/asuopt-go
+      - name: Build React for same-origin Go browser test
+        working-directory: client
+        env:
+          REACT_APP_API_URL: http://localhost:3000/api
+        run: npm ci && npm run build
+      - name: Install Chromium for Go browser parity
+        run: |
+          python3 -m pip install playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+      - name: React browser acceptance through Go
+        env:
+          ASUOPT_E2E_BACKEND: go
+        run: python3 tests/e2e/pdf_review.py

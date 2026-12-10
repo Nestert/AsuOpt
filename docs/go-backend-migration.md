@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 83 в master, 6 перенесены в интеграционную ветку, CI pending)
+## Матрица маршрутов (89 всего; все перенесены в master и проверены интеграционным CI)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -21,14 +21,14 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/auth/me` | authRoutes | tested – phase 1 |
 | `POST /api/auth/logout` | authRoutes | tested – phase 1 |
 | `GET /api/database/tables` | databaseRoutes | tested – phase 28 |
-| `DELETE /api/database/tables/:tableName` | databaseRoutes | ported – integration CI pending |
+| `DELETE /api/database/tables/:tableName` | databaseRoutes | tested – integrated PR61 |
 | `GET /api/device-references` | deviceReferenceRoutes | tested – phase 17 |
 | `GET /api/device-references/tree` | deviceReferenceRoutes | tested – phase 16 |
-| `DELETE /api/device-references/clear` | deviceReferenceRoutes | ported – integration CI pending |
-| `DELETE /api/device-references/duplicates` | deviceReferenceRoutes | ported – integration CI pending |
+| `DELETE /api/device-references/clear` | deviceReferenceRoutes | tested – integrated PR61 |
+| `DELETE /api/device-references/duplicates` | deviceReferenceRoutes | tested – integrated PR61 |
 | `GET /api/device-references/search` | deviceReferenceRoutes | tested – phase 16 |
 | `POST /api/device-references/by-ids` | deviceReferenceRoutes | tested – phase 17 |
-| `PUT /api/device-references/batch` | deviceReferenceRoutes | ported – integration CI pending |
+| `PUT /api/device-references/batch` | deviceReferenceRoutes | tested – integrated PR61 |
 | `GET /api/device-references/:id` | deviceReferenceRoutes | tested – phase 17 |
 | `PUT /api/device-references/:id` | deviceReferenceRoutes | tested – phase 18 |
 | `DELETE /api/device-references/:id` | deviceReferenceRoutes | tested – phase 19 |
@@ -37,7 +37,7 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/devices` | deviceRoutes | tested – phase 13 |
 | `GET /api/devices/search` | deviceRoutes | tested – phase 13 |
 | `GET /api/devices/:parentId/children` | deviceRoutes | tested – phase 14 |
-| `DELETE /api/devices/clear` | deviceRoutes | ported – integration CI pending |
+| `DELETE /api/devices/clear` | deviceRoutes | tested – integrated PR61 |
 | `GET /api/devices/:id` | deviceRoutes | tested – phase 13 |
 | `POST /api/devices` | deviceRoutes | tested – phase 15 |
 | `PUT /api/devices/:id` | deviceRoutes | tested – phase 15 |
@@ -182,3 +182,5 @@ Express остаётся рабочим сервером, пока все мар
 
 ## Итоговая интеграция
 PR56–60 независимо реализовали последние 6 маршрутов. Объединённый контракт выполняет очистку справочников/дерева и отдельных таблиц на двух независимых парах синтетических копий после общей проверки остальных write side effects. Защищены users/projects, карточки с конфликтами и зависимостями; внешние ключи остаются включёнными. Административные записи пока fixture-only. Cutover не выполнялся.
+
+После слияния PR61 (7341982), push CI зелёный. Браузерный CI с Node ранее не доказывал работу React через Go. Добавлен отдельный прогон того же сценария: build React с same-origin loopback API, Go на новом маркированном fixture, тестовый шлюз HTTP без имитации ответов, сервер за пределы loopback не выходит. Полная работа React/Go ещё ожидает CI; production CORS, native Windows, backup/restore и cutover отдельно.
