@@ -192,9 +192,9 @@ async function reviewParity(binary,tmp,source,jwt){
     {...batch,ids:[cRef.reference.id,999999]},
     {...batch,updates:{projectId:2}},
     {...batch,kipUpdates:{controlPoints:-1}}
-  ])assert.equal((await request(b,'PUT','/api/device-references/batch',token(1),invalid)).status,400);
+  ])assert.equal((await request(b,'PUT','/api/device-references/batch',token(19),invalid)).status,400);
   for(const ref of [cRef,zRef,uRef])await check('GET','/api/device-references/'+ref.reference.id,1,undefined,200);
-  await check('PUT','/api/device-references/batch',1,batch,200);
+  await check('PUT','/api/device-references/batch',19,batch,200);
   for(const ref of [cRef,zRef,uRef])await check('GET','/api/device-references/'+ref.reference.id,1,undefined,200);
   for(const ref of [cRef,zRef,uRef]){
    const url='/api/device-references/'+ref.reference.id;
