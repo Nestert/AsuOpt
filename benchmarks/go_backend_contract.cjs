@@ -298,6 +298,25 @@ async function reviewParity(binary,tmp,source,jwt){
   }finally{await new Promise(resolve=>db.close(resolve))}
  }
  assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));
+ // Only disposable clones; snapshot normal write parity before exercising table maintenance.
+ const before=await snapshot(dirs[0]);
+ try{
+  a=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',dirs[0]],{});
+  b=await start(binary,['--db',path.join(dirs[1],'database.sqlite'),'--write-fixture'],{ASUOPT_GO_JWT_SECRET:secret});
+  const base='/api/database/tables/';
+  await check('DELETE',base+'kips',3,undefined,403);
+  for(const name of ['users','projects','device_references'])assert.equal((await request(b,'DELETE',base+name,token(19))).status,409,name);
+  assert.equal((await request(b,'DELETE',base+'document_reviews',token(19))).status,400);
+  for(const [name,key] of [['kips','kips'],['zras','zras'],['device_references','references'],['device_signals','links'],['signals','signals'],['devices','devices']]){
+   const result=await check('DELETE',base+name,19,undefined,200);assert.equal(result.deletedCount,before[key].length);
+   const repeat=await check('DELETE',base+name,19,undefined,200);assert.equal(repeat.deletedCount,0);
+  }
+  for(const name of ['device_type_signals','signal_categories']){await check('DELETE',base+name,19,undefined,200);await check('DELETE',base+name,19,undefined,200);}
+ }finally{await stop(a);await stop(b)}
+ const after=await snapshot(dirs[1]);assert.deepEqual(after,await snapshot(dirs[0]));
+ for(const key of ['references','kips','zras','devices','links','signals'])assert.deepEqual(after[key],[]);
+ for(const key of ['reviews','timings','versions','remarks','annotations'])assert.deepEqual(after[key],before[key],key);
+
  const hashes=dir=>fs.readdirSync(path.join(dir,'uploads/documents'),{withFileTypes:true}).filter(f=>f.isFile()).map(f=>f.name).sort().map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,'uploads/documents',f))).digest('hex')]);
  assert.deepEqual(hashes(dirs[0]),hashes(source));assert.deepEqual(hashes(dirs[1]),hashes(source));
  console.log('GO_REVIEW_CLONED_DB_PASS='+count+' equivalent cases and normalized review/timing/version/remark/annotation rows, parallel approvals and immutable PDF SHA');
