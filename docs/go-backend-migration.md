@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 81 проверен, ещё 1 реализован)
+## Матрица маршрутов (89 всего; 83 проверены, ещё 1 реализован)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -21,7 +21,7 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/auth/me` | authRoutes | tested – phase 1 |
 | `POST /api/auth/logout` | authRoutes | tested – phase 1 |
 | `GET /api/database/tables` | databaseRoutes | tested – phase 28 |
-| `DELETE /api/database/tables/:tableName` | databaseRoutes | remaining |
+| `DELETE /api/database/tables/:tableName` | databaseRoutes | ported – CI pending |
 | `GET /api/device-references` | deviceReferenceRoutes | tested – phase 17 |
 | `GET /api/device-references/tree` | deviceReferenceRoutes | tested – phase 16 |
 | `DELETE /api/device-references/clear` | deviceReferenceRoutes | remaining |
@@ -177,3 +177,5 @@ Express остаётся рабочим сервером, пока все мар
 Импорт КИП/ЗРА из предварительно размещённого CSV в синтетической директории tmp. Только администратор, обычный файл с расширением CSV, ограниченный размер и UTF-8; общий атомарный импорт, проект 1 как в Express. Добавлены контрактные проверки обоих типов, дубликатов и прав. CI pending.
 
 Экспорт PDF сигналов: общий запрос с XLSX, локальный PyMuPDF worker, A4 landscape, выбранные колонки, повторение заголовков, буквальный текст, ограничения размера/времени. Сравнение содержимого с XLSX TypeScript, а не побайтового PDF; локально 4 теста worker, Go CI ещё ожидается.
+
+Управление таблицами: строго фиксированный список инженерных таблиц, admin и маркированная синтетическая БД; транзакция, FK включены. Намеренное отличие от legacy: отказ в очистке users/projects и device_references при наличии КИП/ЗРА; не отключать FK и не оставлять сирот. Контракт на одноразовых копиях сравнивает допустимые операции с TS, проверяет запреты и независимость документации. CI pending.
