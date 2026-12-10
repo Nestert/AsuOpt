@@ -1,6 +1,11 @@
-"""Browser smoke test on an isolated in-memory AsuOpt and synthetic PDF only."""
+"""Browser smoke test, TypeScript baseline or Go on a new disposable fixture."""
 from contextlib import ExitStack
 import hashlib
+import http.client
+import http.server
+import re
+import shutil
+import threading
 import os
 from pathlib import Path
 import subprocess
@@ -13,7 +18,8 @@ from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "http://localhost:3000"
-API = "http://localhost:3001/api"
+GO_MODE = os.environ.get("ASUOPT_E2E_BACKEND") == "go"
+API = BASE + "/api" if GO_MODE else "http://localhost:3001/api"
 PASSWORD = "Synthetic-test-only-2026!"
 
 
@@ -65,20 +71,88 @@ def main():
             stack.callback(stop, process)
             return process
 
-        backend = start(["node", "dist/server.js"], ROOT / "server",
-                        {**os.environ, "NODE_ENV": "test", "PORT": "3001"})
-        client = start(["python3", "-m", "http.server", "3000", "--bind", "127.0.0.1"],
-                       ROOT / "client" / "build", os.environ.copy())
-        try:
-            wait_for(BASE, client)
+        if GO_MODE:
+            fixture = Path(stack.enter_context(tempfile.TemporaryDirectory())).resolve()
+            fixture_name = str(fixture)
+            shutil.copytree(ROOT / "server" / "dist", fixture / "dist")
+            (fixture / "node_modules").symlink_to(ROOT / "server" / "node_modules", target_is_directory=True)
+            subprocess.run(["node", "-e",
+                            "require('./benchmarks/go_board_compare.cjs').seed(process.argv[1],0).catch(e=>{console.error(e);process.exitCode=1})",
+                            fixture_name], cwd=ROOT, check=True)
+            (fixture / "uploads" / "documents").mkdir(parents=True, exist_ok=True)
+            backend = start([str(ROOT / "backend-go" / "asuopt-go"), "--db",
+                             str(fixture / "database.sqlite"), "--write-fixture", "--pdf-worker",
+                             str(ROOT / "server" / "src" / "workers" / "render_pdf_page.py")],
+                            fixture, {**os.environ, "ASUOPT_GO_JWT_SECRET": "synthetic-browser-fixture-only-2026-test-secret"})
             for _ in range(120):
                 if backend.poll() is not None:
-                    raise RuntimeError(f"Backend exited: {backend.returncode}")
-                if "Система полностью инициализирована" in (Path(logs) / "server.log").read_text():
+                    raise RuntimeError(f"Go backend exited: {backend.returncode}")
+                ready = re.search(r"READY http://127\.0\.0\.1:(\d+)", (Path(logs) / f"{fixture.name}.log").read_text())
+                if ready:
                     break
                 time.sleep(.25)
             else:
-                raise RuntimeError("Backend initialization did not complete")
+                raise RuntimeError("Go backend initialization did not complete")
+            # Fixed loopback upstream; this is a test-only same-origin gateway.
+            # The actual React browser makes HTTP requests to the Go handler;
+            # no simulated or intercepted API responses. Production CORS and deployment are separate.
+            port = int(ready.group(1))
+            class Gateway(http.server.SimpleHTTPRequestHandler):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, directory=str(ROOT / "client" / "build"), **kwargs)
+                def forward(self):
+                    if not self.path.startswith("/api/"):
+                        self.send_error(404)
+                        return
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length < 0 or length > 52 * 1024 * 1024:
+                        self.send_error(413)
+                        return
+                    headers = {k: v for k, v in self.headers.items() if k.lower() in
+                               {"authorization", "content-type", "accept", "range", "if-none-match"}}
+                    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+                    try:
+                        connection.request(self.command, self.path, self.rfile.read(length), headers)
+                        result = connection.getresponse()
+                        body = result.read()
+                        self.send_response(result.status)
+                        for k, v in result.getheaders():
+                            if k.lower() not in {"connection", "transfer-encoding", "content-length", "date", "server"}:
+                                self.send_header(k, v)
+                        self.send_header("Content-Length", str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body)
+                    finally:
+                        connection.close()
+                def do_GET(self):
+                    if self.path.startswith("/api/"):
+                        self.forward()
+                    else:
+                        super().do_GET()
+                do_POST = do_PUT = do_DELETE = do_PATCH = forward
+            gateway = http.server.ThreadingHTTPServer(("127.0.0.1", 3000), Gateway)
+            thread = threading.Thread(target=gateway.serve_forever, daemon=True)
+            thread.start()
+            stack.callback(gateway.server_close)
+            stack.callback(gateway.shutdown)
+        else:
+            fixture = ROOT / "server"
+            backend = start(["node", "dist/server.js"], fixture,
+                            {**os.environ, "NODE_ENV": "test", "PORT": "3001"})
+            client = start(["python3", "-m", "http.server", "3000", "--bind", "127.0.0.1"],
+                           ROOT / "client" / "build", os.environ.copy())
+        try:
+            if not GO_MODE:
+                wait_for(BASE, client)
+                for _ in range(120):
+                    if backend.poll() is not None:
+                        raise RuntimeError(f"Backend exited: {backend.returncode}")
+                    if "Система полностью инициализирована" in (Path(logs) / "server.log").read_text():
+                        break
+                    time.sleep(.25)
+                else:
+                    raise RuntimeError("Backend initialization did not complete")
+            print("Running browser suite with " + ("Go" if GO_MODE else "TypeScript"))
             with sync_playwright() as p:
                 api = p.request.new_context(base_url=API)
                 def register(name):
@@ -94,7 +168,7 @@ def main():
                 }))
                 document_id = doc["id"]
                 version_id = doc["latestVersion"]["id"]
-                fixture_path = ROOT / "server" / "uploads" / "documents" / str(document_id) / "v1_synthetic-A0.pdf"
+                fixture_path = fixture / "uploads" / "documents" / str(document_id) / "v1_synthetic-A0.pdf"
                 stack.callback(fixture_path.unlink, missing_ok=True)
                 endpoint = API + f"/documents/{document_id}/versions/{version_id}"
                 checked(api.put(endpoint + "/review", headers=headers, data={
@@ -106,7 +180,9 @@ def main():
                 page.goto(BASE)
                 page.get_by_placeholder("Имя пользователя").fill("synthetic-reviewer")
                 page.get_by_placeholder("Пароль").fill(PASSWORD)
-                page.get_by_role("button", name="Войти").click()
+                with page.expect_response(lambda r: r.url == API + "/auth/login" and r.request.method == "POST") as login_response:
+                    page.get_by_role("button", name="Войти").click()
+                assert login_response.value.ok
                 expect(page.get_by_role("tab", name="Документы")).to_be_visible()
                 # Reload once to emulate returning to a signed-in workspace.
                 page.reload()
@@ -178,7 +254,7 @@ def main():
                     "changeComment": "Corrected tag",
                     "file": {"name": "synthetic-corrected.pdf", "mimeType": "application/pdf", "buffer": corrected_data}
                 }))
-                correction_path = ROOT / "server" / "uploads" / "documents" / str(document_id) / "v2_synthetic-corrected.pdf"
+                correction_path = fixture / "uploads" / "documents" / str(document_id) / "v2_synthetic-corrected.pdf"
                 stack.callback(correction_path.unlink, missing_ok=True)
                 owner_page = browser.new_page(viewport={"width": 1600, "height": 1200})
                 owner_page.goto(BASE)
@@ -217,7 +293,7 @@ def main():
                     "projectId": str(project_id), "name": "Synthetic overdue drawing",
                     "file": {"name": "synthetic-overdue.pdf", "mimeType": "application/pdf", "buffer": data}
                 }))
-                overdue_path = ROOT / "server" / "uploads" / "documents" / str(overdue["id"]) / "v1_synthetic-overdue.pdf"
+                overdue_path = fixture / "uploads" / "documents" / str(overdue["id"]) / "v1_synthetic-overdue.pdf"
                 stack.callback(overdue_path.unlink, missing_ok=True)
                 checked(api.put(API + f'/documents/{overdue["id"]}/versions/{overdue["latestVersion"]["id"]}/review', headers=headers, data={
                     "revisionLabel": "B", "dueDate": "2000-01-01", "executorIds": [owner["user"]["id"]],
@@ -255,7 +331,7 @@ def main():
                         "projectId": str(project_id), "name": f"ZZ synthetic {idx:03d}",
                         "file": {"name": "synthetic-page.pdf", "mimeType": "application/pdf", "buffer": data}
                     }))
-                    extra_path = ROOT / "server" / "uploads" / "documents" / str(extra["id"]) / "v1_synthetic-page.pdf"
+                    extra_path = fixture / "uploads" / "documents" / str(extra["id"]) / "v1_synthetic-page.pdf"
                     stack.callback(extra_path.unlink, missing_ok=True)
                 page.reload()
                 page.get_by_role("tab", name="Документы").click()
