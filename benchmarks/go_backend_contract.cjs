@@ -191,6 +191,21 @@ async function reviewParity(binary,tmp,source,jwt){
    await check('GET',url,1,undefined,404);
    await check('DELETE',url,1,undefined,404);
   }
+  // Case/space variants only: keep populated record, never cross project.
+  const makeDup=(pos,projectId,linked)=>check('POST','/api/device-references',1,{reference:{posDesignation:pos,deviceType:'Dedup fixture',projectId},dataType:linked?'kip':'unknown',...(linked?{kip:{manufacturer:'Fixture'}}:{})},201);
+  const dupA=await makeDup('DEDUP-1',1,false),dupB=await makeDup(' dedup-1 ',1,true),dupOther=await makeDup('DEDUP-1',2,false);
+  const dedup='/api/device-references/duplicates?projectId=1';
+  await check('DELETE',dedup,3,undefined,403);
+  const resultDedup=await check('DELETE',dedup,19,undefined,200);assert.equal(resultDedup.count,1);
+  await check('GET','/api/device-references/'+dupA.reference.id,1,undefined,404);
+  for(const ref of [dupB,dupOther])await check('GET','/api/device-references/'+ref.reference.id,1,undefined,200);
+  await check('DELETE',dedup,19,undefined,200);
+  const conflict=await makeDup('DEDUP-1',1,true);
+  assert.equal((await request(b,'DELETE',dedup,token(19))).status,409);
+  for(const ref of [dupB,dupOther,conflict]){
+   await check('GET','/api/device-references/'+ref.reference.id,1,undefined,200);
+   await check('DELETE','/api/device-references/'+ref.reference.id,1,undefined,200);
+  }
   const signal={name:'Synthetic new signal',type:' analog input ',description:'Fixture',totalCount:2,category:'Test',connectionType:'2-wire',voltage:'24V'};
   const createdSignal=await check('POST','/api/signals',1,signal,201);
   await check('POST','/api/signals',1,signal,400);
