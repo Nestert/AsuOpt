@@ -7,6 +7,8 @@ on:
       - 'server/src/workers/extract_pdf_text.py'
       - 'server/src/workers/export_signals_pdf.py'
       - 'server/src/workers/test_export_signals_pdf.py'
+      - 'server/src/workers/questionnaire_export.py'
+      - 'server/src/workers/test_questionnaire_export.py'
       - 'benchmarks/go_backend_contract.cjs'
       - 'benchmarks/go_board_compare.cjs'
       - '.github/workflows/go-backend.yml'
@@ -35,7 +37,9 @@ jobs:
       - name: Install PDF worker dependencies
         run: python3 -m pip install -r server/requirements-documents.txt
       - name: Test PDF export worker
-        run: python3 server/src/workers/test_export_signals_pdf.py
+        run: |
+          python3 server/src/workers/test_export_signals_pdf.py
+          python3 server/src/workers/test_questionnaire_export.py
       - name: Build existing TypeScript backend
         run: cd server && npm ci && npm run build
       - name: Build and test Go backend

@@ -12,7 +12,7 @@
 
 Express остаётся рабочим сервером, пока все маршруты не проверены. Не считаем код ported протестированным без CI. Пробные Go-реализации не экспонируются наружу. Не удалять TS до полной эквивалентности и отдельного решения. Требуются отдельные проверки CORS/rate limit, обработки файлов и production-конфигурации. В foundation истечение JWT обязательно; рабочие TS-токены имеют exp 24 часа.
 
-## Матрица маршрутов (89 всего; 81 проверен, ещё 1 реализован)
+## Матрица маршрутов (89 всего; 83 в master, 6 перенесены в интеграционную ветку, CI pending)
 
 | Метод и маршрут | Модуль | Статус Go |
 |---|---|---|
@@ -21,14 +21,14 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/auth/me` | authRoutes | tested – phase 1 |
 | `POST /api/auth/logout` | authRoutes | tested – phase 1 |
 | `GET /api/database/tables` | databaseRoutes | tested – phase 28 |
-| `DELETE /api/database/tables/:tableName` | databaseRoutes | remaining |
+| `DELETE /api/database/tables/:tableName` | databaseRoutes | ported – integration CI pending |
 | `GET /api/device-references` | deviceReferenceRoutes | tested – phase 17 |
 | `GET /api/device-references/tree` | deviceReferenceRoutes | tested – phase 16 |
-| `DELETE /api/device-references/clear` | deviceReferenceRoutes | remaining |
-| `DELETE /api/device-references/duplicates` | deviceReferenceRoutes | remaining |
+| `DELETE /api/device-references/clear` | deviceReferenceRoutes | ported – integration CI pending |
+| `DELETE /api/device-references/duplicates` | deviceReferenceRoutes | ported – integration CI pending |
 | `GET /api/device-references/search` | deviceReferenceRoutes | tested – phase 16 |
 | `POST /api/device-references/by-ids` | deviceReferenceRoutes | tested – phase 17 |
-| `PUT /api/device-references/batch` | deviceReferenceRoutes | remaining |
+| `PUT /api/device-references/batch` | deviceReferenceRoutes | ported – integration CI pending |
 | `GET /api/device-references/:id` | deviceReferenceRoutes | tested – phase 17 |
 | `PUT /api/device-references/:id` | deviceReferenceRoutes | tested – phase 18 |
 | `DELETE /api/device-references/:id` | deviceReferenceRoutes | tested – phase 19 |
@@ -37,7 +37,7 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/devices` | deviceRoutes | tested – phase 13 |
 | `GET /api/devices/search` | deviceRoutes | tested – phase 13 |
 | `GET /api/devices/:parentId/children` | deviceRoutes | tested – phase 14 |
-| `DELETE /api/devices/clear` | deviceRoutes | remaining |
+| `DELETE /api/devices/clear` | deviceRoutes | ported – integration CI pending |
 | `GET /api/devices/:id` | deviceRoutes | tested – phase 13 |
 | `POST /api/devices` | deviceRoutes | tested – phase 15 |
 | `PUT /api/devices/:id` | deviceRoutes | tested – phase 15 |
@@ -72,7 +72,7 @@ Express остаётся рабочим сервером, пока все мар
 | `GET /api/exports/excel` | exportRoutes | tested – phase 28 |
 | `POST /api/exports/signals` | exportRoutes | tested – phase 28 |
 | `POST /api/exports/signals/pdf` | exportRoutes | ported; CI pending |
-| `POST /api/exports/questionnaire` | exportRoutes | remaining |
+| `POST /api/exports/questionnaire` | exportRoutes | ported; CI pending |
 | `POST /api/import/analyze` | importRoutes | tested – phase 29 |
 | `POST /api/import/kip` | importRoutes | tested – phase 31 |
 | `POST /api/import/zra` | importRoutes | tested – phase 31 |
@@ -177,3 +177,8 @@ Express остаётся рабочим сервером, пока все мар
 Импорт КИП/ЗРА из предварительно размещённого CSV в синтетической директории tmp. Только администратор, обычный файл с расширением CSV, ограниченный размер и UTF-8; общий атомарный импорт, проект 1 как в Express. Добавлены контрактные проверки обоих типов, дубликатов и прав. CI pending.
 
 Экспорт PDF сигналов: общий запрос с XLSX, локальный PyMuPDF worker, A4 landscape, выбранные колонки, повторение заголовков, буквальный текст, ограничения размера/времени. Сравнение содержимого с XLSX TypeScript, а не побайтового PDF; локально 4 теста worker, Go CI ещё ожидается.
+
+Опросные листы PDF/DOCX: оба клиентских формата запроса с/без projectId, сохранение значений 0/false, буквальный текст и кириллица. Локальный worker без доступа к базе, тесты содержимого PDF и DOCX, Go CI ожидается.
+
+## Итоговая интеграция
+PR56–60 независимо реализовали последние 6 маршрутов. Объединённый контракт выполняет очистку справочников/дерева и отдельных таблиц на двух независимых парах синтетических копий после общей проверки остальных write side effects. Защищены users/projects, карточки с конфликтами и зависимостями; внешние ключи остаются включёнными. Административные записи пока fixture-only. Cutover не выполнялся.
