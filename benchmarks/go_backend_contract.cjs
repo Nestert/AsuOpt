@@ -377,6 +377,20 @@ async function main(){
   assert.equal((await request(go,'POST','/api/exports/signals/pdf',token,{columns:[]})).status,400);
   assert.equal((await request(go,'POST','/api/exports/signals/pdf',null,pdfBody)).status,401);
 
+  const questionnaireDevices=[{device:{posDesignation:'001',description:'Датчик <тест> &'},kip:{scale:'−40…+120 °C',note:false,id:123}},{device:{equipmentCode:'002'},zra:{nominalDiameter:'DN 50',pressureRating:'PN 16',fittingsCount:0}}];
+  for(const format of ['pdf','word'])for(const projectId of [undefined,1]){
+   const body={devices:questionnaireDevices,format,projectId};
+   const res=await fetch(go.url+'/api/exports/questionnaire',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+   assert.equal(res.status,200);assert.match(res.headers.get('content-disposition'),format==='pdf'?/\.pdf$/:/\.docx$/);
+   const bytes=Buffer.from(await res.arrayBuffer());
+   const extract=format==='pdf'?'import sys,fitz;d=fitz.open("pdf",sys.stdin.buffer.read());print("".join(p.get_text() for p in d))':'import sys,io,zipfile,xml.etree.ElementTree as E;z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()));r=E.fromstring(z.read("word/document.xml"));print("\\n".join(t.text or "" for t in r.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t")))';
+   const output=require('child_process').execFileSync('python3',['-c',extract],{input:bytes,encoding:'utf8'});
+   for(const str of ['Устройство 1: 001','Датчик <тест> &','Шкала: −40…+120 °C','Примечание: false','Устройство 2: 002','Номинальный диаметр: DN 50','Номинальное давление: PN 16','Количество фитингов: 0'])assert.ok(output.includes(str),str);
+   assert.ok(!output.includes('id: 123'));
+  }
+  assert.equal((await request(go,'POST','/api/exports/questionnaire',token,{format:'word'})).status,400);
+  assert.equal((await request(go,'POST','/api/exports/questionnaire',token,{devices:[],format:'other'})).status,400);
+  assert.equal((await request(go,'POST','/api/exports/questionnaire',null,{devices:[],format:'word'})).status,401);
   const p=fixture.projectId;
   for(const q of ['', '?projectId=1','?projectId=1&filterByProject=true','?projectId=2&filterByProject=true','?projectId=99999&filterByProject=true','?type=AI','?q=pressure','?q=4-20mA','?limit=1&offset=1&sort=totalCount&order=desc','?offset=1','?q=missing','?limit=0'])await same('GET','/api/signals'+q);
   for(const t of ['AI','AO','DI','DO','unknown'])await same('GET','/api/signals/type/'+t);
