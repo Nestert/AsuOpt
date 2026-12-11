@@ -188,3 +188,17 @@ PR56–60 независимо реализовали последние 6 ма�
 ### Сквозная инженерная приёмка (отдельная синтетическая база)
 
 Новый сценарий запускает реальный Go-backend на свежем проекте без ранее импортированных приборов. Проверяются предварительный просмотр и повторный импорт CSV для КИП, ЗРА и категорий сигналов, назначение двух сигналов по точной категории, реестр, Excel/PDF сигналов, опросный лист PDF/DOCX из фактически прочитанных карточек, сохранение ведущих нулей, количества 0 и кириллицы. Маркер `GO_ENGINEERING_ACCEPTANCE_PASS` появляется только после всех утверждений. Это HTTP-цепочка, не проверка всех кнопок React и не гарантии готовности к переключению рабочей базы. Существующая глобальная семантика экспортов не меняется.
+
+### Native frontend preview
+
+The Go fixture launcher can now serve a separately built React frontend on
+the same loopback origin as the API using `--web-root` and `--port`.
+A frontend build must be separate from the database/upload directory.
+Build React with `REACT_APP_API_URL=/api` for a portable same-origin origin.
+Only the compiled static frontend and existing authenticated API are served;
+the storage directory is not a static web root. The normal synthetic marker,
+database name check, explicit secret and fixture-only write gate remain
+unchanged. The default random loopback port and API-only mode are unchanged.
+This is an isolated home-staging preview, not authorisation to use an existing
+database or switch the running service. The full browser suite now runs both
+through the test gateway and directly against the native Go frontend.
