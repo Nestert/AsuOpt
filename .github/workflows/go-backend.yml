@@ -12,6 +12,7 @@ on:
       - 'benchmarks/go_backend_contract.cjs'
       - 'benchmarks/go_board_compare.cjs'
       - 'benchmarks/go_current_performance.cjs'
+      - 'benchmarks/go_rollback_rehearsal.cjs'
       - '.github/workflows/go-backend.yml'
       - 'docs/go-backend-migration.md'
       - 'tests/e2e/pdf_review.py'
@@ -60,6 +61,8 @@ jobs:
         run: |
           node benchmarks/go_current_performance.cjs 1000 backend-go/asuopt-go
           node benchmarks/go_current_performance.cjs 10000 backend-go/asuopt-go
+      - name: Synthetic sequential rollback rehearsal
+        run: node benchmarks/go_rollback_rehearsal.cjs backend-go/asuopt-go
       - name: Build React for same-origin Go browser test
         working-directory: client
         env:
