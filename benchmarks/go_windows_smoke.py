@@ -6,6 +6,7 @@ import json
 import os
 import queue
 import sqlite3
+import socket
 import subprocess
 import sys
 import tempfile
@@ -71,6 +72,52 @@ def smoke(binary, directory, write):
     conn.close()
     assert hashlib.sha256(db.read_bytes()).hexdigest()==before, "Read-only HTTP request changed fixture DB"
     print("PASS", directory.name, "write-fixture" if write else "read-only")
+def profile_smoke(binary, directory):
+    directory.mkdir()
+    data=directory/"data";data.mkdir()
+    web=directory/"web";web.mkdir()
+    worker=directory/"worker";worker.mkdir()
+    db=data/"database.sqlite"
+    with sqlite3.connect(db) as conn:
+        conn.executescript("CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT,email TEXT,role TEXT,is_active INTEGER); INSERT INTO users VALUES(1,'fixture-user','test@example.test','user',1);")
+    conn.close()
+    (data/".asuopt-synthetic-fixture").write_bytes(MARKER)
+    (web/"index.html").write_text("<html>synthetic preview</html>",encoding="utf-8")
+    (worker/"render.py").write_text("# not invoked by this read-only smoke\n",encoding="utf-8")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1",0))
+        port=sock.getsockname()[1]
+    profile={"schema":1,"mode":"synthetic-home-preview","database":"data/database.sqlite","frontend":"web","pdf_worker":"worker/render.py","port":port,"connections":2,"write_fixture":False}
+    config=directory/"profile.json"
+    config.write_text(json.dumps(profile),encoding="utf-8")
+    before=hashlib.sha256(db.read_bytes()).hexdigest()
+    env=dict(os.environ,ASUOPT_GO_JWT_SECRET=SECRET)
+    with subprocess.Popen([str(binary),"--profile",str(config)],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace") as child:
+        try:
+            url=f"http://127.0.0.1:{port}"
+            for _ in range(100):
+                if child.poll() is not None:
+                    raise RuntimeError("profile startup failed: "+child.stdout.read())
+                try:
+                    with urllib.request.urlopen(url,timeout=1) as response:
+                        assert response.status==200 and response.read()==b"<html>synthetic preview</html>"
+                    break
+                except OSError:
+                    time.sleep(.2)
+            else:
+                raise RuntimeError("profile readiness timeout")
+            request=urllib.request.Request(url+"/api/auth/me",headers={"Authorization":"Bearer "+token()})
+            with urllib.request.urlopen(request,timeout=10) as response:
+                assert response.status==200 and json.load(response)["username"]=="fixture-user"
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:child.wait(timeout=10)
+                except subprocess.TimeoutExpired:child.kill();child.wait(timeout=10)
+    assert hashlib.sha256(db.read_bytes()).hexdigest()==before
+    print("WINDOWS_PROFILE_SMOKE_PASS: relative config, native frontend, authenticated read; no real data")
+
+
 def main():
     binary=Path(sys.argv[1]).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="asuopt-go-windows-") as directory:
@@ -78,6 +125,7 @@ def main():
         for i,name in enumerate(("ascii", "Проверка документов")):
             for write in (False,True):
                 smoke(binary,root/(name+("-rw" if write else "-ro")),write)
+        profile_smoke(binary,root/"profile")
     print("WINDOWS_FIXTURE_SMOKE_PASS=4 synthetic startup+authenticated read cases; no real data")
 if __name__=="__main__":
     main()
