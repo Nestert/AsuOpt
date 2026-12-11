@@ -89,6 +89,29 @@ class Pilot(unittest.TestCase):
         self.assertEqual((self.root/'rollback/server/database.sqlite').read_bytes(),
                          (self.snap/'server/database.sqlite').read_bytes())
 
+    def test_mismatched_identity_and_damaged_snapshot(self):
+        # Numeric equality without a matching designation is never a valid join.
+        with closing(sqlite3.connect(self.source/'server/database.sqlite')) as db:
+            db.execute("""INSERT INTO devices(systemCode,equipmentCode,lineNumber,cabinetName,id,deviceDesignation,
+                deviceType,project_id,createdAt,updatedAt) VALUES('','','','',1,'ДРУГОЙ','AI',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""")
+            db.execute("""INSERT INTO device_signals(deviceId,signalId,count,createdAt,updatedAt)
+                VALUES(1,1,2,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""")
+            db.commit()
+        self.prepare()
+        with serve(self.dest) as url:
+            self.login(url)
+            self.assertEqual(self.request('pilot')['unresolved'],1)
+            self.assertEqual(self.request('v2/projects/1/devices/1')['assignments'],[])
+        result=subprocess.run([GO,'--restored',self.dest,'--edit','--pdf-worker',
+            ROOT/'server/src/workers/render_pdf_page.py'],capture_output=True,timeout=15)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn(b'unresolved legacy links',result.stderr)
+        with (self.snap/'server/database.sqlite').open('ab') as file:
+            file.write(b'broken')
+        result=subprocess.run([sys.executable,TOOL,'pilot',self.snap,'--destination',self.root/'broken'],capture_output=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertFalse((self.root/'broken').exists())
+
     def test_registry(self):
         self.prepare()
         with serve(self.dest,True) as url:

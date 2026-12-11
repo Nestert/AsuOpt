@@ -36,6 +36,10 @@ jobs:
     steps:
       - run: apt-get update && apt-get install -y build-essential git
       - uses: actions/checkout@v4
+      - name: Allow Go to read the mounted checkout revision
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --verify HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
