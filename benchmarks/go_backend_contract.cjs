@@ -485,6 +485,23 @@ async function main(){
   await same('GET','/api/auth/me');await same('GET','/api/auth/me',reviewer);await same('POST','/api/auth/logout');
   await same('GET','/api/database/tables',jwt.sign({id:19},secret,{expiresIn:'24h'}));
   await same('GET','/api/database/tables',reviewer);
+  // Go-only read-only snapshot of the actual synthetic model fixture.
+  const snapshotURL='/api/projects/'+fixture.projectId+'/impact-snapshot';
+  const beforeSnapshot=require('crypto').createHash('sha256').update(fs.readFileSync(path.join(server,'database.sqlite'))).digest('hex');
+  const snap=await request(go,'GET',snapshotURL,token),repeat=await request(go,'GET',snapshotURL,token),foreignSnap=await request(go,'GET','/api/projects/2/impact-snapshot',token);
+  assert.equal(snap.status,200);assert.equal(repeat.status,200);assert.equal(foreignSnap.status,200);
+  assert.equal(snap.json.schema,1);assert.equal(snap.json.partial,true);assert.equal(snap.json.snapshot.projectId,fixture.projectId);
+  assert.equal(snap.json.snapshot.id,repeat.json.snapshot.id);assert.deepEqual(snap.json.snapshot.objects,repeat.json.snapshot.objects);
+  const objs=snap.json.snapshot.objects;
+  assert.ok(objs.some(o=>o.key.kind==='physical_instance'&&o.fields.tag==='P-101'&&o.fields.cabinet==='CAB-1'));
+  assert.ok(objs.some(o=>o.key.kind==='device_reference'&&o.fields.tag==='XT-BENCH'&&!('cabinet' in o.fields)));
+  assert.ok(objs.some(o=>o.key.kind==='signal_assignment'&&o.fields.reference==='2'&&o.fields.quantity==='3'));
+  assert.ok(!objs.some(o=>o.fields.tag==='P-201'||o.fields.tag==='XT-ARCHIVE'));
+  assert.ok(foreignSnap.json.snapshot.objects.some(o=>o.key.kind==='physical_instance'&&o.fields.tag==='P-201'));
+  assert.equal((await request(go,'GET',snapshotURL,null)).status,401);
+  assert.equal((await request(go,'GET','/api/projects/999999/impact-snapshot',token)).status,404);
+  assert.equal(require('crypto').createHash('sha256').update(fs.readFileSync(path.join(server,'database.sqlite'))).digest('hex'),beforeSnapshot);
+  console.log('GO_IMPACT_SNAPSHOT_PASS: project-scoped typed registry, stable read-only content ID, no database changes');
   const anonymousTables=await request(go,'GET','/api/database/tables',null);
   assert.equal(anonymousTables.status,401);
   const adminToken=jwt.sign({id:19},secret,{expiresIn:'24h'});
