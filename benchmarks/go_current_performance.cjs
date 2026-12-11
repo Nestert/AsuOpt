@@ -1,7 +1,7 @@
 /** Synthetic localhost benchmark of current migration backend. No working database. */
 const fs=require('fs'),path=require('path'),os=require('os'),assert=require('assert/strict');
 const {performance}=require('perf_hooks'),{execFileSync}=require('child_process');
-const {seed,start,stop,compare,secret}=require('./go_board_compare.cjs');
+const {seed,modules,start,stop,compare,secret}=require('./go_board_compare.cjs');
 const root=path.resolve(__dirname,'..');
 const stats=x=>{const y=x.slice().sort((a,b)=>a-b);return Object.fromEntries([.5,.95,.99].map(p=>['p'+p*100,+y[Math.ceil(p*y.length)-1].toFixed(3)]))};
 function proc(pid){const t=fs.readFileSync('/proc/'+pid+'/stat','utf8'),f=t.slice(t.lastIndexOf(')')+2).split(' '),s=fs.readFileSync('/proc/'+pid+'/status','utf8');return {ticks:Number(f[11])+Number(f[12]),peakMiB:Number(s.match(/VmHWM:\s+(\d+)/)?.[1]||0)/1024}}
@@ -13,6 +13,7 @@ async function main(){
  let svc;
  try{
   const fixture=await seed(source,n,{projectsFixture:true}),tick=Number(execFileSync('getconf',['CLK_TCK'],{encoding:'utf8'}));
+  fixture.tokens=Array.from({length:20},(_,i)=>modules(source).req('jsonwebtoken').sign({id:i+1},secret,{expiresIn:'24h'}));
   const base='/api/documents/control-board-page?projectId='+fixture.projectId+'&date=2026-12-05&pageSize=50';
   const doc='/api/documents/page?projectId='+fixture.projectId+'&pageSize=50&page=1';
   const proj='/api/projects/'+fixture.projectId;
