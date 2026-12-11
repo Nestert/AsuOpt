@@ -4,6 +4,7 @@ on:
     paths:
       - 'backend-go/**'
       - 'benchmarks/go_windows_smoke.py'
+      - 'benchmarks/go_windows_active_pdf.py'
       - '.github/workflows/go-windows.yml'
 jobs:
   native:
@@ -43,3 +44,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Synthetic Windows path, readback and graceful console stop
         run: python -X utf8 benchmarks/go_windows_smoke.py backend-go/asuopt-go.exe
+      - name: Native shutdown with active synthetic PDF comparison
+        run: |
+          $venv = Join-Path $env:RUNNER_TEMP 'asuopt-pdf-venv'
+          python -m venv $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $py = Join-Path $venv 'Scripts\python.exe'
+          $py3 = Join-Path $venv 'Scripts\python3.exe'
+          if (-not (Test-Path -LiteralPath $py3)) { Copy-Item -LiteralPath $py -Destination $py3 }
+          & $py -m pip install -r server/requirements-documents.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $py3 -c 'import fitz'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $py -X utf8 -B benchmarks/go_windows_active_pdf.py backend-go/asuopt-go.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

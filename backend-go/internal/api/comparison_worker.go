@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -132,7 +131,7 @@ func (s Server) extractVersion(ctx context.Context, v version) (extractedPDF, er
 	out := filepath.Join(dir, "text.json")
 	deadline, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(deadline, "python3", filepath.Join(filepath.Dir(s.PDFWorker), "extract_pdf_text.py"), rf, out)
+	cmd := pdfWorkerCommand(deadline, "python3", filepath.Join(filepath.Dir(s.PDFWorker), "extract_pdf_text.py"), rf, out)
 	if e = cmd.Run(); e != nil {
 		return result, e
 	}

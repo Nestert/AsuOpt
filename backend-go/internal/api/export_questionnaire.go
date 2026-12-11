@@ -5,7 +5,6 @@ import (
  "context"
  "encoding/json"
  "net/http"
- "os/exec"
  "path/filepath"
  "strconv"
  "time"
@@ -31,7 +30,7 @@ func(s Server) exportQuestionnaire(w http.ResponseWriter,r *http.Request,_ auth.
  if s.PDFWorker==""{fail();return}
  payload,e:=json.Marshal(body);if e!=nil||len(payload)>2<<20{fail();return}
  ctx,cancel:=context.WithTimeout(r.Context(),25*time.Second);defer cancel()
- cmd:=exec.CommandContext(ctx,"python3",filepath.Join(filepath.Dir(s.PDFWorker),"questionnaire_export.py"));cmd.Stdin=bytes.NewReader(payload)
+ cmd:=pdfWorkerCommand(ctx,"python3",filepath.Join(filepath.Dir(s.PDFWorker),"questionnaire_export.py"));cmd.Stdin=bytes.NewReader(payload)
  data,e:=cmd.Output();if e!=nil||len(data)>64<<20{fail();return}
  ext,mime,magic:="pdf","application/pdf","%PDF-"
  if body.Format=="word"{ext,mime,magic="docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document","PK"}
