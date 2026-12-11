@@ -33,7 +33,8 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && localStorage.getItem('token') &&
+      error.config?.headers?.Authorization === 'Bearer '+localStorage.getItem('token')) {
       // Токен истек или недействителен
       localStorage.removeItem('token');
       localStorage.removeItem('user');
@@ -50,10 +51,10 @@ export const apiClient = api;
 // Сервис для работы с устройствами
 export const deviceService = {
   // Получить все устройства
-  getAllDevices: async (projectId?: number): Promise<DeviceReference[]> => {
+  getAllDevices: async (projectId: number, signal?: AbortSignal): Promise<DeviceReference[]> => {
     try {
       const params = projectId ? { projectId } : {};
-      const response = await api.get('/device-references', { params });
+      const response = await api.get('/device-references', { params, signal });
       return response.data;
     } catch (error) {
       console.error('API: ошибка в getAllDevices:', error);
@@ -184,10 +185,14 @@ export const deviceService = {
   },
 
   // Получить несколько устройств по ID
-  getDevicesByIds: async (ids: number[]): Promise<DeviceFullData[]> => {
+  getDevicesByIds: async (ids: number[], projectId: number): Promise<DeviceFullData[]> => {
     try {
-      const response = await api.post('/device-references/by-ids', { ids });
-      return response.data;
+      const {data} = await api.post<DeviceFullData[]>('/device-references/by-ids', { ids });
+      const expected = new Set(ids);
+      if (!data.every(({reference})=>reference.projectId===projectId && expected.delete(reference.id)) || expected.size) {
+        throw new Error('Полученные устройства не соответствуют выбору в проекте');
+      }
+      return data;
     } catch (error) {
       console.error('API: ошибка в getDevicesByIds:', error);
       throw error;

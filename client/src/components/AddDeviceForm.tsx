@@ -1,3 +1,4 @@
+import { useDraft } from '../workspace/location';
 import React, { useState } from 'react';
 import { Modal, Form, Input, Button, Select, Divider, App } from 'antd';
 import { deviceService } from '../services/api';
@@ -9,7 +10,7 @@ interface AddDeviceFormProps {
   visible: boolean;
   onCancel: () => void;
   onSuccess: () => void;
-  parentId?: number | null;
+  systemCode?: string;
   projectId?: number | null;
 }
 
@@ -19,7 +20,7 @@ interface NewDeviceData {
     posDesignation: string;
     deviceType: string;
     description: string;
-    parentId?: number | null;
+    systemCode?: string;
     projectId?: number | null;
   };
   dataType: 'unknown' | 'kip' | 'zra';
@@ -27,11 +28,22 @@ interface NewDeviceData {
   zra?: Partial<Zra>;
 }
 
-const AddDeviceForm: React.FC<AddDeviceFormProps> = ({ visible, onCancel, onSuccess, parentId, projectId }) => {
+const AddDeviceForm: React.FC<AddDeviceFormProps> = ({
+  visible,
+  onCancel,
+  onSuccess,
+  systemCode,
+  projectId,
+}) => {
   const [form] = Form.useForm();
   const [deviceType, setDeviceType] = useState<string>('unknown');
   const [loading, setLoading] = useState(false);
-  
+
+  const [dirty, setDirty] = useState(false);
+  useDraft(dirty, loading);
+  const cancel = () => {
+    if (!loading && (!form.isFieldsTouched() || window.confirm('Отменить создание устройства?'))) onCancel();
+  };
   const { message } = App.useApp();
 
   // Обработчик изменения типа устройства
@@ -44,18 +56,19 @@ const AddDeviceForm: React.FC<AddDeviceFormProps> = ({ visible, onCancel, onSucc
     try {
       setLoading(true);
       const values = await form.validateFields();
-      
+
       // Подготовка данных устройства
       const deviceData: NewDeviceData = {
         reference: {
           posDesignation: values.posDesignation,
-          deviceType: values.deviceType,
+          deviceType: values.engineeringType.trim(),
+          systemCode: values.systemCode?.trim(),
           description: values.description || '',
           ...(projectId ? { projectId } : {}),
         },
         dataType: values.deviceType as 'unknown' | 'kip' | 'zra',
       };
-      
+
       // Добавление специфичных данных в зависимости от типа устройства
       if (values.deviceType === 'kip') {
         deviceData.kip = {
@@ -76,15 +89,9 @@ const AddDeviceForm: React.FC<AddDeviceFormProps> = ({ visible, onCancel, onSucc
           // Другие поля ЗРА можно добавить здесь
         };
       }
-      
-      // Добавление parentId, если он передан
-      if (parentId) {
-        deviceData.reference.parentId = parentId;
-      }
 
-      // Отправка запроса на создание устройства
       await deviceService.createDevice(deviceData);
-      
+
       message.success('Устройство успешно добавлено');
       form.resetFields();
       onSuccess();
@@ -150,9 +157,9 @@ const AddDeviceForm: React.FC<AddDeviceFormProps> = ({ visible, onCancel, onSucc
     <Modal
       open={visible}
       title="Добавление нового устройства"
-      onCancel={onCancel}
+      onCancel={cancel}
       footer={[
-        <Button key="back" onClick={onCancel}>
+        <Button key="back" onClick={cancel}>
           Отмена
         </Button>,
         <Button key="submit" type="primary" loading={loading} onClick={handleSubmit}>
@@ -162,10 +169,11 @@ const AddDeviceForm: React.FC<AddDeviceFormProps> = ({ visible, onCancel, onSucc
       width={700}
     >
       <Form
+        onValuesChange={() => setDirty(true)}
         form={form}
         layout="vertical"
         name="add_device_form"
-        initialValues={{ deviceType: 'unknown' }}
+        initialValues={{ deviceType: 'unknown', systemCode }}
       >
         <Divider orientation="left">Основная информация</Divider>
         <Form.Item
@@ -175,10 +183,20 @@ const AddDeviceForm: React.FC<AddDeviceFormProps> = ({ visible, onCancel, onSucc
         >
           <Input placeholder="Введите обозначение позиции" />
         </Form.Item>
-        
+
+        <Form.Item
+          name="engineeringType"
+          label="Тип устройства"
+          rules={[{ required: true, whitespace: true, message: 'Укажите инженерный тип' }]}
+        >
+          <Input placeholder="Например, датчик давления" />
+        </Form.Item>
+        <Form.Item name="systemCode" label="Код системы">
+          <Input />
+        </Form.Item>
         <Form.Item
           name="deviceType"
-          label="Тип устройства"
+          label="Категория данных"
           rules={[{ required: true, message: 'Выберите тип устройства!' }]}
         >
           <Select placeholder="Выберите тип устройства" onChange={handleDeviceTypeChange}>
@@ -187,15 +205,15 @@ const AddDeviceForm: React.FC<AddDeviceFormProps> = ({ visible, onCancel, onSucc
             <Option value="zra">ЗРА (запорно-регулирующая арматура)</Option>
           </Select>
         </Form.Item>
-        
+
         <Form.Item name="description" label="Описание">
           <Input.TextArea rows={3} placeholder="Введите описание устройства" />
         </Form.Item>
-        
+
         {renderDeviceTypeFields()}
       </Form>
     </Modal>
   );
 };
 
-export default AddDeviceForm; 
+export default AddDeviceForm;

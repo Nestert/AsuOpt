@@ -10,6 +10,7 @@ interface AuthProviderProps {
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [expired,setExpired]=useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   const isAuthenticated = !!user;
@@ -25,6 +26,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       localStorage.setItem('user', JSON.stringify(userData));
 
       // Устанавливаем пользователя в состоянии
+      setExpired(false);
       setUser(userData);
     } catch (error) {
       console.error('Ошибка входа:', error);
@@ -43,6 +45,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       localStorage.setItem('user', JSON.stringify(newUser));
 
       // Устанавливаем пользователя в состоянии
+      setExpired(false);
       setUser(newUser);
     } catch (error) {
       console.error('Ошибка регистрации:', error);
@@ -89,6 +92,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   useEffect(() => {
     const handleUnauthorized = () => {
+      setExpired(true);
       setUser(null);
       setIsLoading(false);
     };
@@ -101,7 +105,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const value: AuthContextType = {
     user,
-    isAuthenticated,
+    isAuthenticated,expired,
     isLoading,
     login,
     register,

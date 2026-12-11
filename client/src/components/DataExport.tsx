@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Card, Button, Typography, Spin, Alert, App, Tabs } from 'antd';
 import { FileExcelOutlined } from '@ant-design/icons';
 import SignalExport from './SignalExport';
-import { useProject } from '../contexts/ProjectContext';
+import { useUrl } from '../workspace/location';
 import { exportService } from '../services/api';
 
 const { Title } = Typography;
@@ -20,7 +20,7 @@ const DataExport: React.FC = () => {
 const DataExportContent: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const { message: msg } = App.useApp();
-  const { currentProjectId } = useProject();
+  const { params, change } = useUrl();
 
   // Обработчик экспорта устройств в Excel
   const handleExportDevices = async () => {
@@ -48,23 +48,22 @@ const DataExportContent: React.FC = () => {
 
   return (
     <div className="data-export">
-      <Title level={3}>Экспорт данных</Title>
-
+      <h1>Экспорт данных</h1>
       <Alert
-        message="Экспорт данных системы"
-        description="Вы можете экспортировать данные устройств и сигналов в различных форматах (Excel, PDF)."
+        style={{ marginBlock: 16 }}
+        message="Выгрузка по всей системе"
+        description="Выбранный проект, поиск, фильтры и отмеченные строки не ограничивают состав этих отчётов."
         type="info"
         showIcon
-        style={{ marginBottom: 16 }}
       />
-
       <Tabs
-        defaultActiveKey="signals"
+        activeKey={params.get('report') === 'devices' ? 'devices' : 'signals'}
+        onChange={(report) => change({ report })}
         items={[
           {
             key: 'signals',
             label: 'Экспорт сигналов',
-            children: <SignalExport projectId={currentProjectId} />
+            children: <SignalExport />,
           },
           {
             key: 'devices',
@@ -72,23 +71,15 @@ const DataExportContent: React.FC = () => {
             children: (
               <Card variant="borderless">
                 <Title level={4}>Экспорт устройств</Title>
-                <Alert
-                  message="Экспорт всех устройств"
-                  description="Этот экспорт включает все устройства из системы в формате Excel."
-                  type="info"
-                  showIcon
-                  style={{ marginBottom: 16 }}
-                />
-
-                 <Button
-                   type="primary"
-                   onClick={handleExportDevices}
-                   loading={loading}
-                   icon={<FileExcelOutlined />}
-                   size="large"
-                 >
-                   Экспортировать устройства в Excel
-                 </Button>
+                <Button
+                  type="primary"
+                  onClick={handleExportDevices}
+                  loading={loading}
+                  icon={<FileExcelOutlined />}
+                  size="large"
+                >
+                  Экспортировать устройства в Excel
+                </Button>
 
                 {loading && (
                   <div style={{ marginTop: 16, textAlign: 'center' }}>
@@ -97,7 +88,7 @@ const DataExportContent: React.FC = () => {
                   </div>
                 )}
               </Card>
-            )
+            ),
           },
         ]}
       />

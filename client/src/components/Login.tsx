@@ -4,7 +4,7 @@ import { UserOutlined, LockOutlined } from '@ant-design/icons';
 import { useAuth } from '../contexts/AuthContext';
 import { LoginRequest } from '../interfaces/User';
 
-const { Title, Text, Link } = Typography;
+const { Title, Text } = Typography;
 
 interface LoginProps {
   onSwitchToRegister?: () => void;
@@ -33,48 +33,26 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
   };
 
   return (
-    <div style={{
-      display: 'flex',
-      justifyContent: 'center',
-      alignItems: 'center',
-      minHeight: '100vh',
-      background: '#f0f2f5'
-    }}>
-      <Card
-        style={{ width: 400, boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
-        bodyStyle={{ padding: '32px' }}
-      >
-        <Space direction="vertical" size="large" style={{ width: '100%', textAlign: 'center' }}>
-          <div>
-            <Title level={2} style={{ marginBottom: 8 }}>АСУ ТП</Title>
-            <Text type="secondary">Вход в систему управления устройствами</Text>
-          </div>
+    <div className="auth-form">
+      <Card variant="borderless" styles={{ body: { padding: 0 } }}>
+        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <Title level={2} style={{ margin: 0 }}>
+            Вход в систему
+          </Title>
 
-          {error && (
-            <Alert
-              message={error}
-              type="error"
-              showIcon
-              closable
-              onClose={() => setError(null)}
-            />
-          )}
+          {error && <Alert message={error} type="error" showIcon closable onClose={() => setError(null)} />}
 
-          <Form
-            form={form}
-            layout="vertical"
-            onFinish={handleSubmit}
-            size="large"
-          >
+          <Form form={form} layout="vertical" onFinish={handleSubmit} size="large">
             <Form.Item
               name="username"
               rules={[
                 { required: true, message: 'Пожалуйста, введите имя пользователя' },
-                { min: 3, message: 'Имя пользователя должно содержать минимум 3 символа' }
+                { min: 3, message: 'Имя пользователя должно содержать минимум 3 символа' },
               ]}
             >
               <Input
                 prefix={<UserOutlined />}
+                aria-label="Имя пользователя"
                 placeholder="Имя пользователя"
                 autoComplete="username"
               />
@@ -84,24 +62,19 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
               name="password"
               rules={[
                 { required: true, message: 'Пожалуйста, введите пароль' },
-                { min: 6, message: 'Пароль должен содержать минимум 6 символов' }
+                { min: 6, message: 'Пароль должен содержать минимум 6 символов' },
               ]}
             >
               <Input.Password
                 prefix={<LockOutlined />}
+                aria-label="Пароль"
                 placeholder="Пароль"
                 autoComplete="current-password"
               />
             </Form.Item>
 
             <Form.Item>
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={loading}
-                block
-                size="large"
-              >
+              <Button type="primary" htmlType="submit" loading={loading} block size="large">
                 Войти
               </Button>
             </Form.Item>
@@ -110,17 +83,9 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
           <div style={{ textAlign: 'center' }}>
             <Text type="secondary">
               Нет аккаунта?{' '}
-              <Link onClick={onSwitchToRegister}>
+              <Button type="link" onClick={onSwitchToRegister}>
                 Зарегистрироваться
-              </Link>
-            </Text>
-          </div>
-
-          <div style={{ padding: '16px', background: '#f6f6f6', borderRadius: '4px' }}>
-            <Text type="secondary" style={{ fontSize: '12px' }}>
-              <strong>Тестовые учетные данные:</strong><br />
-              Admin: admin / admin123<br />
-              User: user / admin123
+              </Button>
             </Text>
           </div>
         </Space>

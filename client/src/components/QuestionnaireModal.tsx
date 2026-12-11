@@ -5,31 +5,38 @@ import { deviceService, exportService } from '../services/api';
 
 interface QuestionnaireModalProps {
   visible: boolean;
+  projectId: number;
   deviceIds: number[];
   onClose: () => void;
 }
 
 const { Option } = Select;
 
-const QuestionnaireModal: React.FC<QuestionnaireModalProps> = ({ visible, deviceIds, onClose }) => {
+const QuestionnaireModal: React.FC<QuestionnaireModalProps> = ({
+  visible,
+  projectId,
+  deviceIds,
+  onClose,
+}) => {
   const [format, setFormat] = useState<'pdf' | 'word'>('pdf');
   const [loading, setLoading] = useState(false);
 
   const handleGenerate = async () => {
     setLoading(true);
     try {
-      const devicesData = await deviceService.getDevicesByIds(deviceIds);
-      
+      const devicesData = await deviceService.getDevicesByIds(deviceIds, projectId);
+
       // Преобразуем формат DeviceFullData в формат { device, kip, zra }
-      const transformedDevices = devicesData.map((d: any) => ({
+      const transformedDevices = devicesData.map((d) => ({
         device: d.reference,
         kip: d.kip,
-        zra: d.zra
+        zra: d.zra,
       }));
-      
+
       const blob = await exportService.generateQuestionnaire({
         devices: transformedDevices,
-        format
+        projectId,
+        format,
       });
       const url = window.URL.createObjectURL(blob);
 
@@ -61,25 +68,21 @@ const QuestionnaireModal: React.FC<QuestionnaireModalProps> = ({ visible, device
         <Button key="cancel" onClick={onClose}>
           Отмена
         </Button>,
-        <Button 
-          key="generate" 
-          type="primary" 
+        <Button
+          key="generate"
+          type="primary"
           loading={loading}
           icon={format === 'pdf' ? <FilePdfOutlined /> : <FileWordOutlined />}
           onClick={handleGenerate}
         >
           Сгенерировать {format.toUpperCase()}
-        </Button>
+        </Button>,
       ]}
     >
       <Space direction="vertical" style={{ width: '100%' }}>
         <div>
           <span>Формат: </span>
-          <Select
-            value={format}
-            onChange={setFormat}
-            style={{ width: 120 }}
-          >
+          <Select value={format} onChange={setFormat} style={{ width: 120 }}>
             <Option value="pdf">PDF</Option>
             <Option value="word">Word</Option>
           </Select>

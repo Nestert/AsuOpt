@@ -4,7 +4,7 @@ import { UserOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
 import { useAuth } from '../contexts/AuthContext';
 import { RegisterRequest } from '../interfaces/User';
 
-const { Title, Text, Link } = Typography;
+const { Title, Text } = Typography;
 
 interface RegisterProps {
   onSwitchToLogin?: () => void;
@@ -33,50 +33,31 @@ const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
   };
 
   return (
-    <div style={{
-      display: 'flex',
-      justifyContent: 'center',
-      alignItems: 'center',
-      minHeight: '100vh',
-      background: '#f0f2f5'
-    }}>
-      <Card
-        style={{ width: 400, boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
-        bodyStyle={{ padding: '32px' }}
-      >
-        <Space direction="vertical" size="large" style={{ width: '100%', textAlign: 'center' }}>
-          <div>
-            <Title level={2} style={{ marginBottom: 8 }}>АСУ ТП</Title>
-            <Text type="secondary">Регистрация в системе управления устройствами</Text>
-          </div>
+    <div className="auth-form">
+      <Card variant="borderless" styles={{ body: { padding: 0 } }}>
+        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <Title level={2} style={{ margin: 0 }}>
+            Регистрация
+          </Title>
 
-          {error && (
-            <Alert
-              message={error}
-              type="error"
-              showIcon
-              closable
-              onClose={() => setError(null)}
-            />
-          )}
+          {error && <Alert message={error} type="error" showIcon closable onClose={() => setError(null)} />}
 
-          <Form
-            form={form}
-            layout="vertical"
-            onFinish={handleSubmit}
-            size="large"
-          >
+          <Form form={form} layout="vertical" onFinish={handleSubmit} size="large">
             <Form.Item
               name="username"
               rules={[
                 { required: true, message: 'Пожалуйста, введите имя пользователя' },
                 { min: 3, message: 'Имя пользователя должно содержать минимум 3 символа' },
                 { max: 50, message: 'Имя пользователя не должно превышать 50 символов' },
-                { pattern: /^[a-zA-Z0-9_]+$/, message: 'Имя пользователя может содержать только буквы, цифры и подчеркивание' }
+                {
+                  pattern: /^[a-zA-Z0-9_]+$/,
+                  message: 'Имя пользователя может содержать только буквы, цифры и подчеркивание',
+                },
               ]}
             >
               <Input
                 prefix={<UserOutlined />}
+                aria-label="Имя пользователя"
                 placeholder="Имя пользователя"
                 autoComplete="username"
               />
@@ -86,25 +67,22 @@ const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
               name="email"
               rules={[
                 { required: true, message: 'Пожалуйста, введите email' },
-                { type: 'email', message: 'Пожалуйста, введите корректный email' }
+                { type: 'email', message: 'Пожалуйста, введите корректный email' },
               ]}
             >
-              <Input
-                prefix={<MailOutlined />}
-                placeholder="Email"
-                autoComplete="email"
-              />
+              <Input prefix={<MailOutlined />} aria-label="Email" placeholder="Email" autoComplete="email" />
             </Form.Item>
 
             <Form.Item
               name="password"
               rules={[
                 { required: true, message: 'Пожалуйста, введите пароль' },
-                { min: 6, message: 'Пароль должен содержать минимум 6 символов' }
+                { min: 6, message: 'Пароль должен содержать минимум 6 символов' },
               ]}
             >
               <Input.Password
                 prefix={<LockOutlined />}
+                aria-label="Пароль"
                 placeholder="Пароль"
                 autoComplete="new-password"
               />
@@ -127,19 +105,14 @@ const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
             >
               <Input.Password
                 prefix={<LockOutlined />}
+                aria-label="Подтвердите пароль"
                 placeholder="Подтвердите пароль"
                 autoComplete="new-password"
               />
             </Form.Item>
 
             <Form.Item>
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={loading}
-                block
-                size="large"
-              >
+              <Button type="primary" htmlType="submit" loading={loading} block size="large">
                 Зарегистрироваться
               </Button>
             </Form.Item>
@@ -148,9 +121,9 @@ const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
           <div style={{ textAlign: 'center' }}>
             <Text type="secondary">
               Уже есть аккаунт?{' '}
-              <Link onClick={onSwitchToLogin}>
+              <Button type="link" onClick={onSwitchToLogin}>
                 Войти
-              </Link>
+              </Button>
             </Text>
           </div>
         </Space>

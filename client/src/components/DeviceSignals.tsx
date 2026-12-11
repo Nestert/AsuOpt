@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import React, { useState } from 'react';
 import { Table, Button, Modal, Form, Select, InputNumber, Typography, Popconfirm, App } from 'antd';
 import { signalService } from '../services/api';
 import { Signal, DeviceSignal } from '../interfaces/Signal';
@@ -8,45 +9,35 @@ const { Title } = Typography;
 const { Option } = Select;
 
 interface DeviceSignalsProps {
-  deviceId: number | null;
+  deviceId: number;
+  projectId: number;
+  readonly?: boolean;
 }
 
-const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId }) => {
-  const [deviceSignals, setDeviceSignals] = useState<DeviceSignal[]>([]);
+const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId, projectId, readonly }) => {
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: ['project', projectId, 'assigned', deviceId],
+    queryFn: () => signalService.getDeviceSignals(deviceId),
+  });
+  const deviceSignals = query.data || [];
+  const fetchDeviceSignals = () => {
+    void client.invalidateQueries({ queryKey: ['project', projectId] });
+    void client.invalidateQueries({ queryKey: ['signals'] });
+  };
   const [signals, setSignals] = useState<Signal[]>([]);
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
   const { message } = App.useApp();
 
-  // Оборачиваем fetchDeviceSignals в useCallback
-  const fetchDeviceSignals = useCallback(async () => {
-    if (!deviceId) return;
-    
-    try {
-      setLoading(true);
-      const data = await signalService.getDeviceSignals(deviceId);
-      setDeviceSignals(data);
-      setLoading(false);
-    } catch (error) {
-      message.error('Не удалось загрузить сигналы устройства');
-      setLoading(false);
-    }
-  }, [deviceId, message]); // Указываем зависимости для useCallback
-
-  // Загрузка данных при изменении deviceId
-  useEffect(() => {
-    if (deviceId) {
-      fetchDeviceSignals();
-    } else {
-      setDeviceSignals([]);
-    }
-  }, [deviceId, fetchDeviceSignals]); // Оставляем fetchDeviceSignals в зависимостях useEffect
-
   // Загрузка всех доступных сигналов при открытии модального окна
   const handleAddSignal = async () => {
     try {
-      const data = await signalService.getAllSignals();
+      const data = await client.fetchQuery({
+        queryKey: ['signals'],
+        queryFn: () => signalService.getAllSignals(),
+      });
       setSignals(data);
       form.resetFields();
       setIsModalVisible(true);
@@ -61,23 +52,20 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId }) => {
       message.error('Устройство не выбрано');
       return;
     }
-    
+
     setLoading(true);
     try {
       const values = await form.validateFields();
-      
-      await signalService.assignSignalToDevice(
-        deviceId,
-        values.signalId,
-        values.count
-      );
-      
+
+      await signalService.assignSignalToDevice(deviceId, values.signalId, values.count);
+
       message.success('Сигнал успешно назначен устройству');
       setIsModalVisible(false);
       fetchDeviceSignals();
     } catch (error: any) {
       // Более детальное отображение ошибки
-      const errorMessage = error.response?.data?.error || 'Произошла ошибка при назначении сигнала устройству';
+      const errorMessage =
+        error.response?.data?.error || 'Произошла ошибка при назначении сигнала устройству';
       console.error('Ошибка при назначении сигнала:', errorMessage);
       message.error(errorMessage);
     } finally {
@@ -88,7 +76,7 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId }) => {
   // Удаление назначения сигнала устройству
   const handleRemoveSignal = async (signalId: number) => {
     if (!deviceId) return;
-    
+
     try {
       await signalService.removeSignalFromDevice(deviceId, signalId);
       message.success('Сигнал успешно удален с устройства');
@@ -139,11 +127,7 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId }) => {
           cancelText="Нет"
           icon={<ExclamationCircleOutlined style={{ color: 'red' }} />}
         >
-          <Button 
-            icon={<DeleteOutlined />} 
-            size="small" 
-            danger
-          />
+          <Button icon={<DeleteOutlined />} size="small" danger />
         </Popconfirm>
       ),
     },
@@ -151,9 +135,7 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId }) => {
 
   // Фильтрация сигналов, которые еще не назначены устройству
   const getAvailableSignals = () => {
-    return signals.filter(signal => 
-      !deviceSignals.some(ds => ds.signalId === signal.id)
-    );
+    return signals.filter((signal) => !deviceSignals.some((ds) => ds.signalId === signal.id));
   };
 
   return (
@@ -161,27 +143,29 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId }) => {
       {deviceId ? (
         <>
           <Title level={4}>Сигналы устройства</Title>
-          
+
           {/* Кнопка добавления нового сигнала */}
           <div style={{ marginBottom: 16 }}>
-            <Button 
-              type="primary" 
-              icon={<PlusOutlined />} 
-              onClick={handleAddSignal}
-            >
+            <Button type="primary" icon={<PlusOutlined />} disabled={readonly} onClick={handleAddSignal}>
               Добавить сигнал
             </Button>
           </div>
-          
+
           {/* Таблица сигналов устройства */}
-          <Table 
-            columns={columns} 
-            dataSource={deviceSignals}
-            rowKey="id"
-            loading={loading}
-            pagination={{ pageSize: 5 }}
-          />
-          
+          {query.isError ? (
+            <Button onClick={() => query.refetch()}>Повторить загрузку сигналов</Button>
+          ) : (
+            <Table
+              scroll={{ x: 550 }}
+              size="small"
+              columns={readonly ? columns.slice(0, -1) : columns}
+              dataSource={deviceSignals}
+              rowKey="id"
+              loading={loading || query.isFetching}
+              pagination={{ pageSize: 5 }}
+            />
+          )}
+
           {/* Модальное окно для назначения сигнала */}
           <Modal
             title="Назначить сигнал устройству"
@@ -191,25 +175,21 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId }) => {
             okText="Назначить"
             cancelText="Отмена"
           >
-            <Form
-              form={form}
-              layout="vertical"
-              name="signalAssignForm"
-            >
+            <Form form={form} layout="vertical" name="signalAssignForm">
               <Form.Item
                 name="signalId"
                 label="Сигнал"
                 rules={[{ required: true, message: 'Выберите сигнал' }]}
               >
                 <Select placeholder="Выберите сигнал">
-                  {getAvailableSignals().map(signal => (
+                  {getAvailableSignals().map((signal) => (
                     <Option key={signal.id} value={signal.id}>
                       {signal.name} ({signal.type})
                     </Option>
                   ))}
                 </Select>
               </Form.Item>
-              
+
               <Form.Item
                 name="count"
                 label="Количество"
@@ -230,4 +210,4 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId }) => {
   );
 };
 
-export default DeviceSignals; 
+export default DeviceSignals;

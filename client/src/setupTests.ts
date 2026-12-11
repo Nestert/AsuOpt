@@ -22,3 +22,7 @@ beforeAll(() => {
 afterAll(() => {
   console.error = originalError;
 });
+
+Object.defineProperty(window,'matchMedia',{writable:true,value:(media:string)=>({
+  matches:false,media,addListener:jest.fn(),removeListener:jest.fn(),addEventListener:jest.fn(),removeEventListener:jest.fn()
+})});

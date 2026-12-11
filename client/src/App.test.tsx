@@ -18,14 +18,14 @@ jest.mock('./contexts/ProjectContext', () => ({
   ProjectProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   useProject: () => ({
     currentProjectId: 1,
+    currentProject: { id: 1, code: 'TEST' },
+    projects: [{ id: 1, code: 'TEST' }],
     setCurrentProjectId: jest.fn(),
     refreshProjects: jest.fn(),
   }),
 }));
 
 // Мокаем тяжелые дочерние компоненты, чтобы App-тест проверял только компоновку
-jest.mock('./components/ProjectSelector', () => () => <div>ProjectSelector</div>);
-jest.mock('./components/DeviceTree', () => () => <div>DeviceTree</div>);
 jest.mock('./components/DeviceDetails', () => () => <div>DeviceDetails</div>);
 jest.mock('./components/BatchEditModal', () => () => null);
 jest.mock('./components/QuestionnaireModal', () => () => null);
@@ -37,12 +37,20 @@ jest.mock('./components/ProjectManagement', () => () => null);
 jest.mock('./components/Login', () => () => <div>Login</div>);
 jest.mock('./components/Register', () => () => <div>Register</div>);
 
-test('renders app title', () => {
+jest.mock('./services/api', () => ({
+  apiClient: { get: async () => ({ data: { preview: false } }) },
+  deviceService: { getAllDevices: async () => [] },
+}));
+
+test('renders project navigation without administrative actions', async () => {
   render(
     <React.StrictMode>
       <App />
-    </React.StrictMode>
+    </React.StrictMode>,
   );
-  const titleElement = screen.getByText(/АСУ-Оптимизация/i);
+  const titleElement = screen.getByLabelText(/АСУ-Оптимизация/i);
   expect(titleElement).toBeInTheDocument();
+  expect(await screen.findByText('В проекте пока нет устройств')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Документация' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Сервис' })).toBeNull();
 });

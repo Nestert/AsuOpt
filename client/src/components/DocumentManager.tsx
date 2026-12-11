@@ -1,14 +1,37 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  Table, Button, Modal, Form, Input, Upload, Space, Typography,
-  Tooltip, Popconfirm, Tag, App, Alert, Spin
+  Table,
+  Button,
+  Drawer,
+  Modal,
+  Form,
+  Input,
+  Upload,
+  Space,
+  Typography,
+  Tooltip,
+  Popconfirm,
+  Tag,
+  App,
+  Alert,
+  Spin,
 } from 'antd';
 import {
-  UploadOutlined, HistoryOutlined, DownloadOutlined, DeleteOutlined,
-  PlusOutlined, FileOutlined, DiffOutlined, ReloadOutlined, WarningOutlined
+  UploadOutlined,
+  HistoryOutlined,
+  DownloadOutlined,
+  DeleteOutlined,
+  PlusOutlined,
+  FileOutlined,
+  DiffOutlined,
+  ReloadOutlined,
+  WarningOutlined,
 } from '@ant-design/icons';
 import type { UploadFile } from 'antd/es/upload/interface';
-import { apiClient, documentService } from '../services/api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useImpact } from '../workspace/useImpact';
+import { useUrl, positive, useDraft } from '../workspace/location';
+import { documentService } from '../services/api';
 import PdfReview from './PdfReview';
 import RemarkRegister from './RemarkRegister';
 import DocumentControlBoard from './DocumentControlBoard';
@@ -74,7 +97,12 @@ const triggerDownload = (blob: Blob, filename: string) => {
   window.URL.revokeObjectURL(url);
 };
 
-const reviewLabel: Record<string, string> = {draft:'В разработке',in_review:'На проверке',returned:'На доработке',approved:'Согласовано'};
+const reviewLabel: Record<string, string> = {
+  draft: 'В разработке',
+  in_review: 'На проверке',
+  returned: 'На доработке',
+  approved: 'Согласовано',
+};
 const comparisonStatusTag = (status: string | null | undefined) => {
   if (!status) return null;
   const map: Record<string, { color: string; label: string }> = {
@@ -89,20 +117,58 @@ const comparisonStatusTag = (status: string | null | undefined) => {
 
 const DocumentManagerContent: React.FC = () => {
   const { message } = App.useApp();
-  const { currentProjectId } = useProject();
+  const { currentProjectId, currentProject } = useProject();
+  const readonly = currentProject?.status === 'archived';
+  const { params, change } = useUrl();
+  const client = useQueryClient();
+  const impactEnabled = useImpact().data;
+  const section = params.get('section');
+  const boardVisible = section === 'board';
+  const impactVisible = section === 'impact' && impactEnabled;
+  const registryPage = positive(params.get('docPage'));
+  const registrySize = [20, 50, 100].find((n) => n === Number(params.get('docSize'))) || 50;
+  const registry = useQuery<{ rows: DocumentRecord[]; total: number }>({
+    queryKey: ['project', currentProjectId, 'documents', 'registry', registryPage, registrySize],
+    queryFn: () => documentService.listDocumentPage(currentProjectId!, registryPage, registrySize),
+    enabled: !!currentProjectId && !boardVisible && !impactVisible,
+  });
+  useEffect(() => {
+    const data = registry.data;
+    if (data && registryPage > 1 && !data.rows.length)
+      change({ docPage: Math.max(1, Math.ceil(data.total / registrySize)) }, true);
+  }, [registry.data, registryPage, registrySize, change]);
+  const loadDocuments = () =>
+    client.invalidateQueries({ queryKey: ['project', currentProjectId, 'documents'] });
+  const docId = positive(params.get('doc'), 0);
+  const remarks = params.get('remarks') === '1';
+  const selected = useQuery<DocumentRecord>({
+    queryKey: ['project', currentProjectId, 'documents', 'detail', docId],
+    enabled: !!docId,
+    queryFn: async () => {
+      const row = await documentService.getDocument(docId);
+      if (row.projectId !== currentProjectId || row.id !== docId) throw Error('Документ не найден в проекте');
+      return row;
+    },
+  });
+  const versionsDoc = !remarks ? selected.data : null;
+  const remarkDoc = remarks ? selected.data : null;
+  const history = useQuery<DocumentVersion[]>({
+    queryKey: ['project', currentProjectId, 'documents', 'versions', docId],
+    enabled: !!versionsDoc,
+    queryFn: () => documentService.listVersions(docId),
+    refetchOnMount: 'always',
+    refetchInterval: (q) =>
+      q.state.data?.some((v) => ['PENDING', 'RUNNING'].includes(v.comparisonStatus || '')) ? 3000 : false,
+  });
+  const closeDoc = () => {
+    change({ doc: null, remarks: null });
+    for (const view of ['registry', 'board']) {
+      void client.invalidateQueries({ queryKey: ['project', currentProjectId, 'documents', view] });
+    }
+  };
 
-  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
-  const [registryPage,setRegistryPage]=useState(1);
-  const [registrySize,setRegistrySize]=useState(50);
-  const [registryTotal,setRegistryTotal]=useState(0);
-  const registryRequest=useRef(0);
-  const activeRegistry=useRef({projectId:currentProjectId,page:registryPage,size:registrySize});
-  activeRegistry.current={projectId:currentProjectId,page:registryPage,size:registrySize};
-  const [boardVisible,setBoardVisible]=useState(false);
-  const [impactVisible,setImpactVisible]=useState(false);
-  const [impactEnabled,setImpactEnabled]=useState(false);
-  useEffect(()=>{let current=true;apiClient.get('/impact/capabilities').then(r=>{if(current)setImpactEnabled(r.data?.preview===true)}).catch(()=>{if(current)setImpactEnabled(false)});return()=>{current=false}},[]);
-  const [loading, setLoading] = useState(false);
+  const openVersions = (doc: DocumentRecord) => change({ doc: doc.id, remarks: null });
+  const refreshVersionComparisons = () => history.refetch();
 
   // Модалка создания документа
   const [createVisible, setCreateVisible] = useState(false);
@@ -117,14 +183,16 @@ const DocumentManagerContent: React.FC = () => {
   const [uploadFileList, setUploadFileList] = useState<UploadFile[]>([]);
   const [uploadLoading, setUploadLoading] = useState(false);
 
-  // Модалка истории версий
-  const [versionsVisible, setVersionsVisible] = useState(false);
-  const [versionsDoc, setVersionsDoc] = useState<DocumentRecord | null>(null);
-  const [versions, setVersions] = useState<DocumentVersion[]>([]);
-  const [versionsLoading, setVersionsLoading] = useState(false);
-  const [pdfTarget, setPdfTarget] = useState<{ doc: DocumentRecord; version: Pick<DocumentVersion, 'id' | 'versionNumber'>; page?: number } | null>(null);
-  const [remarkDoc, setRemarkDoc] = useState<DocumentRecord | null>(null);
-  const [reviewTarget, setReviewTarget] = useState<{ doc: DocumentRecord; version: DocumentVersion } | null>(null);
+  const [pdfDirty, setPdfDirty] = useState(false);
+  useDraft(createVisible || uploadVisible || pdfDirty, createLoading || uploadLoading, true);
+  const [pdfTarget, setPdfTarget] = useState<{
+    doc: DocumentRecord;
+    version: Pick<DocumentVersion, 'id' | 'versionNumber'>;
+    page?: number;
+  } | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<{ doc: DocumentRecord; version: DocumentVersion } | null>(
+    null,
+  );
 
   // Версии с активным polling сравнения (comparisonId → documentId)
   const pollingRef = useRef<Map<number, ReturnType<typeof setInterval>>>(new Map());
@@ -133,33 +201,19 @@ const DocumentManagerContent: React.FC = () => {
   const [reportVisible, setReportVisible] = useState(false);
   const [reportData, setReportData] = useState<ComparisonReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
-
-  const loadDocuments = useCallback(async () => {
-    if(activeRegistry.current.projectId!==currentProjectId||activeRegistry.current.page!==registryPage||activeRegistry.current.size!==registrySize)return;
-    const request=++registryRequest.current;
-    if (!currentProjectId) {setDocuments([]);setRegistryTotal(0);return;}
-    setLoading(true);
-    try {
-      const data = await documentService.listDocumentPage(currentProjectId,registryPage,registrySize);
-      if(request!==registryRequest.current||activeRegistry.current.projectId!==currentProjectId)return;
-      setDocuments(data.rows);setRegistryTotal(data.total);
-      if(registryPage>1&&data.rows.length===0)setRegistryPage(Math.max(1,Math.ceil(data.total/registrySize)));
-    } catch {
-      if(request===registryRequest.current)message.error('Не удалось загрузить документы');
-    } finally {
-      if(request===registryRequest.current)setLoading(false);
-    }
-  }, [currentProjectId, registryPage,registrySize,message]);
-
-  useEffect(()=>{setRegistryPage(1);setDocuments([]);setRegistryTotal(0);},[currentProjectId]);
   useEffect(() => {
-    loadDocuments();
-  }, [loadDocuments]);
+    setReviewTarget(null);
+    setPdfTarget(null);
+    setReportVisible(false);
+    setPdfDirty(false);
+  }, [docId]);
 
   // Очистка polling при unmount
   useEffect(() => {
     const map = pollingRef.current;
-    return () => { map.forEach(t => clearInterval(t)); };
+    return () => {
+      map.forEach((t) => clearInterval(t));
+    };
   }, []);
 
   // --- Создание ---
@@ -218,7 +272,12 @@ const DocumentManagerContent: React.FC = () => {
       loadDocuments();
 
       // Если запустилось сравнение — начать polling
-      if (newVersion.comparisonId && newVersion.comparisonStatus && newVersion.comparisonStatus !== 'DONE' && newVersion.comparisonStatus !== 'FAILED') {
+      if (
+        newVersion.comparisonId &&
+        newVersion.comparisonStatus &&
+        newVersion.comparisonStatus !== 'DONE' &&
+        newVersion.comparisonStatus !== 'FAILED'
+      ) {
         startComparisonPolling(uploadTargetDoc.id, newVersion.comparisonId);
         message.info('Сравнение версий запущено, статус обновится автоматически');
       }
@@ -243,11 +302,9 @@ const DocumentManagerContent: React.FC = () => {
           } else {
             message.warning('Сравнение версий завершилось с ошибкой');
           }
-          // Обновить список версий если модалка открыта
-          if (versionsVisible && versionsDoc?.id === documentId) {
-            const updated = await documentService.listVersions(documentId);
-            setVersions(updated);
-          }
+          void client.invalidateQueries({
+            queryKey: ['project', currentProjectId, 'documents', 'versions', documentId],
+          });
         }
       } catch {
         clearInterval(timer);
@@ -255,42 +312,6 @@ const DocumentManagerContent: React.FC = () => {
       }
     }, 3000);
     pollingRef.current.set(comparisonId, timer);
-  };
-
-  // --- История версий ---
-  const openVersions = async (doc: DocumentRecord) => {
-    setVersionsDoc(doc);
-    setVersionsVisible(true);
-    setVersionsLoading(true);
-    try {
-      const data = await documentService.listVersions(doc.id);
-      setVersions(data);
-    } catch {
-      message.error('Не удалось загрузить историю версий');
-    } finally {
-      setVersionsLoading(false);
-    }
-  };
-
-  const openBoardDocument=async(id:number,kind:'versions'|'remarks')=>{
-    try{
-      const doc:DocumentRecord=documents.find(d=>d.id===id)||await documentService.getDocument(id);
-      if(doc.projectId!==activeRegistry.current.projectId)return;
-      if(kind==='versions')await openVersions(doc);else setRemarkDoc(doc);
-    }catch{message.error('Не удалось открыть документ');}
-  };
-
-  const refreshVersionComparisons = async () => {
-    if (!versionsDoc) return;
-    setVersionsLoading(true);
-    try {
-      const data = await documentService.listVersions(versionsDoc.id);
-      setVersions(data);
-    } catch {
-      message.error('Не удалось обновить историю версий');
-    } finally {
-      setVersionsLoading(false);
-    }
   };
 
   // --- Скачивание ---
@@ -366,21 +387,27 @@ const DocumentManagerContent: React.FC = () => {
       render: (name: string, record: DocumentRecord) => (
         <Space>
           <FileOutlined />
-          <span>{name}</span>
-          {record.description && (
-            <Text type="secondary" style={{ fontSize: 12 }}>{record.description}</Text>
-          )}
+          <div>
+            <button className="record-name" onClick={() => openVersions(record)}>
+              {name}
+            </button>
+            {record.description && <div className="muted">{record.description}</div>}
+          </div>
         </Space>
       ),
     },
     {
       title: 'Версия',
       key: 'version',
-      width: 90,
+      width: 146,
       render: (_: unknown, record: DocumentRecord) =>
         record.latestVersion ? (
-          <Space direction="vertical" size={0}><Tag color="blue">Рев. {record.latestVersion.review?.revisionLabel || record.latestVersion.versionNumber}</Tag>
-            <Tag>{reviewLabel[record.latestVersion.review?.status || 'draft']}</Tag></Space>
+          <Space direction="vertical" size={0}>
+            <Tag color="blue">
+              Рев. {record.latestVersion.review?.revisionLabel || record.latestVersion.versionNumber}
+            </Tag>
+            <Tag>{reviewLabel[record.latestVersion.review?.status || 'draft']}</Tag>
+          </Space>
         ) : (
           <Text type="secondary">—</Text>
         ),
@@ -396,19 +423,20 @@ const DocumentManagerContent: React.FC = () => {
               {formatFileSize(record.latestVersion.fileSize)}
             </Text>
           </Space>
-        ) : '—',
+        ) : (
+          '—'
+        ),
     },
     {
       title: 'Последнее обновление',
       key: 'updatedAt',
       width: 170,
-      render: (_: unknown, record: DocumentRecord) =>
-        new Date(record.updatedAt).toLocaleString('ru-RU'),
+      render: (_: unknown, record: DocumentRecord) => new Date(record.updatedAt).toLocaleString('ru-RU'),
     },
     {
       title: 'Действия',
       key: 'actions',
-      width: 200,
+      width: 252,
       render: (_: unknown, record: DocumentRecord) => (
         <Space>
           {record.latestVersion && (
@@ -428,22 +456,33 @@ const DocumentManagerContent: React.FC = () => {
               onClick={() => openVersions(record)}
             />
           </Tooltip>
-          <Button size="small" onClick={() => setRemarkDoc(record)}>Замечания</Button>
+          <Button size="small" onClick={() => change({ doc: record.id, remarks: 1 })}>
+            Замечания
+          </Button>
           <Tooltip title="Загрузить новую версию">
             <Button
+              disabled={readonly}
+              aria-label="Загрузить новую версию"
               icon={<UploadOutlined />}
               size="small"
               onClick={() => openUploadVersion(record)}
             />
           </Tooltip>
           <Popconfirm
+            disabled={readonly}
             title="Удалить документ и все его версии?"
             onConfirm={() => handleDelete(record.id)}
             okText="Удалить"
             cancelText="Отмена"
           >
             <Tooltip title="Удалить">
-              <Button icon={<DeleteOutlined />} size="small" danger />
+              <Button
+                disabled={readonly}
+                aria-label="Удалить документ"
+                icon={<DeleteOutlined />}
+                size="small"
+                danger
+              />
             </Tooltip>
           </Popconfirm>
         </Space>
@@ -456,8 +495,13 @@ const DocumentManagerContent: React.FC = () => {
       title: 'Версия',
       dataIndex: 'versionNumber',
       key: 'versionNumber',
-      width: 80,
-      render: (v: number, record: DocumentVersion) => <Space direction="vertical" size={0}><Tag color="blue">Рев. {record.review?.revisionLabel || v}</Tag><Tag>{reviewLabel[record.review?.status || 'draft']}</Tag></Space>,
+      width: 144,
+      render: (v: number, record: DocumentVersion) => (
+        <Space direction="vertical" size={0}>
+          <Tag color="blue">Рев. {record.review?.revisionLabel || v}</Tag>
+          <Tag>{reviewLabel[record.review?.status || 'draft']}</Tag>
+        </Space>
+      ),
     },
     {
       title: 'Файл',
@@ -494,10 +538,19 @@ const DocumentManagerContent: React.FC = () => {
     {
       title: 'Проверка',
       key: 'review',
-      render: (_: unknown, record: DocumentVersion) => versionsDoc && (
-        <Space><Button size="small" onClick={() => setReviewTarget({ doc: versionsDoc, version: record })}>Карточка</Button>
-          {record.filename.toLowerCase().endsWith('.pdf') && <Button size="small" onClick={() => setPdfTarget({doc:versionsDoc,version:record})}>PDF</Button>}</Space>
-      ),
+      render: (_: unknown, record: DocumentVersion) =>
+        versionsDoc && (
+          <Space>
+            <Button size="small" onClick={() => setReviewTarget({ doc: versionsDoc, version: record })}>
+              Карточка
+            </Button>
+            {record.filename.toLowerCase().endsWith('.pdf') && (
+              <Button size="small" onClick={() => setPdfTarget({ doc: versionsDoc, version: record })}>
+                PDF
+              </Button>
+            )}
+          </Space>
+        ),
     },
     {
       title: 'Сравнение',
@@ -520,29 +573,31 @@ const DocumentManagerContent: React.FC = () => {
         return (
           <Space size={4}>
             {comparisonStatusTag(record.comparisonStatus)}
-            {(record.comparisonStatus === 'DONE' || record.comparisonStatus === 'FAILED') && record.comparisonId && (
-              <Tooltip title="Просмотр отчёта">
-                <Button
-                  icon={<DiffOutlined />}
-                  size="small"
-                  onClick={() => openReport(versionsDoc.id, record.comparisonId!)}
-                />
-              </Tooltip>
-            )}
-            {(record.comparisonStatus === 'PENDING' || record.comparisonStatus === 'RUNNING') && record.comparisonId && (
-              <Tooltip title="Обновить статус">
-                <Button
-                  icon={<ReloadOutlined spin={record.comparisonStatus === 'RUNNING'} />}
-                  size="small"
-                  onClick={() => {
-                    if (record.comparisonId) {
-                      startComparisonPolling(versionsDoc.id, record.comparisonId);
-                      refreshVersionComparisons();
-                    }
-                  }}
-                />
-              </Tooltip>
-            )}
+            {(record.comparisonStatus === 'DONE' || record.comparisonStatus === 'FAILED') &&
+              record.comparisonId && (
+                <Tooltip title="Просмотр отчёта">
+                  <Button
+                    icon={<DiffOutlined />}
+                    size="small"
+                    onClick={() => openReport(versionsDoc.id, record.comparisonId!)}
+                  />
+                </Tooltip>
+              )}
+            {(record.comparisonStatus === 'PENDING' || record.comparisonStatus === 'RUNNING') &&
+              record.comparisonId && (
+                <Tooltip title="Обновить статус">
+                  <Button
+                    icon={<ReloadOutlined spin={record.comparisonStatus === 'RUNNING'} />}
+                    size="small"
+                    onClick={() => {
+                      if (record.comparisonId) {
+                        startComparisonPolling(versionsDoc.id, record.comparisonId);
+                        refreshVersionComparisons();
+                      }
+                    }}
+                  />
+                </Tooltip>
+              )}
           </Space>
         );
       },
@@ -565,40 +620,98 @@ const DocumentManagerContent: React.FC = () => {
   ];
 
   return (
-    <div style={{ padding: 16 }}>
-      <Space style={{ marginBottom: 16, width: '100%', justifyContent: 'space-between' }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>Документы проекта</Typography.Title>
-        <Space wrap><Button disabled={!currentProjectId} onClick={()=>setBoardVisible(true)}>Доска контроля</Button>
-        {impactEnabled&&<Button disabled={!currentProjectId} onClick={()=>setImpactVisible(true)}>Матрица влияния</Button>}
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => { setCreateVisible(true); createForm.resetFields(); setCreateFileList([]); }}
-          disabled={!currentProjectId}
-        >
-          Загрузить документ
-        </Button></Space>
-      </Space>
-
-      <Table
-        rowKey="id"
-        columns={columns}
-        dataSource={documents}
-        loading={loading}
-        pagination={{current:registryPage,pageSize:registrySize,total:registryTotal,showSizeChanger:true,pageSizeOptions:[20,50,100],onChange:(page,size)=>{if(size!==registrySize){setRegistrySize(size);setRegistryPage(1);}else setRegistryPage(page);}}}
-        locale={{ emptyText: 'Нет документов' }}
-      />
-
-      <Modal title="Доска контроля документации" open={boardVisible} footer={null} width="95vw"
-        onCancel={()=>setBoardVisible(false)} destroyOnClose>
-        {boardVisible&&currentProjectId&&<DocumentControlBoard key={currentProjectId} projectId={currentProjectId}
-          openVersions={id=>void openBoardDocument(id,'versions')}
-          openRemarks={id=>void openBoardDocument(id,'remarks')}/>}
-      </Modal>
-
-      {impactEnabled&&<Modal title="Матрица влияния изменений" open={impactVisible} footer={null} width="95vw" onCancel={()=>setImpactVisible(false)} destroyOnClose>
-        {impactVisible&&currentProjectId&&<ImpactMatrix key={currentProjectId} projectId={currentProjectId} openDocument={id=>void openBoardDocument(id,'versions')}/>}
-      </Modal>}
+    <div className="docs-page">
+      <div className="page-heading">
+        <h1>Документация</h1>
+        {!readonly && (
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => {
+              setCreateVisible(true);
+              createForm.resetFields();
+              setCreateFileList([]);
+            }}
+          >
+            Загрузить документ
+          </Button>
+        )}
+      </div>
+      <div className="surface">
+        <nav aria-label="Документация" className="switcher">
+          {[
+            ['documents', 'Реестр документов'],
+            ['board', 'Доска контроля'],
+            ...(impactEnabled ? [['impact', 'Матрица влияния']] : []),
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              aria-current={key === section ? 'page' : undefined}
+              onClick={() => change({ section: key, doc: null, remarks: null })}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        {selected.isError && (
+          <Alert
+            type="error"
+            message="Не удалось открыть документ в этом проекте"
+            action={
+              <Space>
+                <Button onClick={() => selected.refetch()}>Повторить</Button>
+                <Button onClick={closeDoc}>Закрыть</Button>
+              </Space>
+            }
+          />
+        )}
+        {docId > 0 && selected.isPending && <Spin />}
+        {boardVisible ? (
+          <section aria-label="Доска контроля документации">
+            <DocumentControlBoard
+              projectId={currentProjectId!}
+              openVersions={(id) => change({ doc: id, remarks: null })}
+              openRemarks={(id) => change({ doc: id, remarks: 1 })}
+            />
+          </section>
+        ) : impactVisible ? (
+          <section aria-label="Матрица влияния изменений">
+            <ImpactMatrix
+              projectId={currentProjectId!}
+              openDocument={(id) => change({ doc: id, remarks: null })}
+            />
+          </section>
+        ) : (
+          <section aria-label="Реестр документов">
+            {registry.isError ? (
+              <Alert
+                type="error"
+                message="Не удалось загрузить документы"
+                action={<Button onClick={() => registry.refetch()}>Повторить</Button>}
+              />
+            ) : (
+              <Table
+                rowKey="id"
+                size="small"
+                scroll={{ x: 990 }}
+                columns={columns}
+                dataSource={registry.data?.rows}
+                loading={registry.isFetching}
+                pagination={{
+                  current: registryPage,
+                  pageSize: registrySize,
+                  total: registry.data?.total,
+                  showSizeChanger: true,
+                  pageSizeOptions: [20, 50, 100],
+                  onChange: (page, size) =>
+                    change({ docPage: size !== registrySize ? 1 : page, docSize: size }),
+                }}
+                locale={{ emptyText: 'Нет документов' }}
+              />
+            )}
+          </section>
+        )}
+      </div>
 
       {/* Модалка создания */}
       <Modal
@@ -660,45 +773,114 @@ const DocumentManagerContent: React.FC = () => {
         </Form>
       </Modal>
 
-      {/* Модалка истории версий */}
-      <Modal
+      <Drawer
+        aria-label={'История версий: ' + versionsDoc?.name}
         title={
-          <Space>
+          <Space wrap>
             <span>История версий: {versionsDoc?.name}</span>
-            <Button icon={<ReloadOutlined />} size="small" onClick={refreshVersionComparisons} />
+            <Button
+              aria-label="Обновить"
+              icon={<ReloadOutlined />}
+              size="small"
+              onClick={refreshVersionComparisons}
+            />
           </Space>
         }
-        open={versionsVisible}
-        onCancel={() => setVersionsVisible(false)}
-        footer={null}
-        width={920}
+        open={!!versionsDoc}
+        onClose={closeDoc}
+        width="min(1120px,100vw)"
+        destroyOnClose
       >
-        <Table
-          rowKey="id"
-          columns={versionColumns}
-          dataSource={versions}
-          loading={versionsLoading}
-          pagination={false}
-          size="small"
-        />
+        {history.isError ? (
+          <Alert
+            type="error"
+            message="Не удалось загрузить историю версий"
+            action={<Button onClick={refreshVersionComparisons}>Повторить</Button>}
+          />
+        ) : (
+          <Table
+            rowKey="id"
+            columns={versionColumns}
+            dataSource={history.data}
+            loading={history.isPending}
+            scroll={{ x: 1060 }}
+            pagination={false}
+            size="small"
+          />
+        )}
+      </Drawer>
+
+      <Modal
+        title={
+          reviewTarget
+            ? `Ревизия: ${reviewTarget.doc.name} · v${reviewTarget.version.versionNumber}`
+            : 'Ревизия'
+        }
+        open={!!reviewTarget}
+        footer={null}
+        onCancel={() => setReviewTarget(null)}
+        destroyOnClose
+      >
+        {reviewTarget && (
+          <RevisionReview
+            readonly={readonly}
+            key={reviewTarget.version.id}
+            documentId={reviewTarget.doc.id}
+            versionId={reviewTarget.version.id}
+            creatorId={reviewTarget.doc.createdBy}
+            onChanged={() => {
+              loadDocuments();
+              refreshVersionComparisons();
+            }}
+          />
+        )}
       </Modal>
 
-      <Modal title={reviewTarget ? `Ревизия: ${reviewTarget.doc.name} · v${reviewTarget.version.versionNumber}` : 'Ревизия'}
-        open={!!reviewTarget} footer={null} onCancel={() => setReviewTarget(null)} destroyOnClose>
-        {reviewTarget && <RevisionReview key={reviewTarget.version.id} documentId={reviewTarget.doc.id}
-          versionId={reviewTarget.version.id} creatorId={reviewTarget.doc.createdBy}
-          onChanged={() => { loadDocuments(); refreshVersionComparisons(); }} />}
+      <Modal
+        title={remarkDoc ? `Замечания: ${remarkDoc.name}` : 'Замечания'}
+        open={!!remarkDoc}
+        width="95vw"
+        footer={null}
+        onCancel={closeDoc}
+        destroyOnClose
+      >
+        {remarkDoc && (
+          <RemarkRegister
+            readonly={readonly}
+            key={remarkDoc.id}
+            documentId={remarkDoc.id}
+            openPdf={(version, page) => setPdfTarget({ doc: remarkDoc, version, page })}
+          />
+        )}
       </Modal>
 
-      <Modal title={remarkDoc ? `Замечания: ${remarkDoc.name}` : 'Замечания'}
-        open={!!remarkDoc} width="95vw" footer={null} onCancel={() => setRemarkDoc(null)} destroyOnClose>
-        {remarkDoc && <RemarkRegister key={remarkDoc.id} documentId={remarkDoc.id}
-          openPdf={(version, page) => setPdfTarget({doc:remarkDoc,version,page})} />}
-      </Modal>
-
-      <Modal title={pdfTarget ? `PDF: ${pdfTarget.doc.name} · v${pdfTarget.version.versionNumber}` : 'PDF'}
-        open={!!pdfTarget} width="95vw" footer={null} onCancel={() => setPdfTarget(null)} destroyOnClose>
-        {pdfTarget && <PdfReview key={pdfTarget.version.id} documentId={pdfTarget.doc.id} versionId={pdfTarget.version.id} initialPage={pdfTarget.page} />}
+      <Modal
+        title={pdfTarget ? `PDF: ${pdfTarget.doc.name} · v${pdfTarget.version.versionNumber}` : 'PDF'}
+        open={!!pdfTarget}
+        transitionName=""
+        width="100vw"
+        style={{ top: 0, maxWidth: '100vw', padding: 0, margin: 0 }}
+        styles={{ content: { minHeight: '100dvh', borderRadius: 0 } }}
+        footer={null}
+        onCancel={() => {
+          if (!pdfDirty || window.confirm('Закрыть PDF без сохранения замечания?')) {
+            setPdfDirty(false);
+            setPdfTarget(null);
+            void loadDocuments();
+          }
+        }}
+        destroyOnClose
+      >
+        {pdfTarget && (
+          <PdfReview
+            readonly={readonly}
+            onDirty={setPdfDirty}
+            key={pdfTarget.version.id}
+            documentId={pdfTarget.doc.id}
+            versionId={pdfTarget.version.id}
+            initialPage={pdfTarget.page}
+          />
+        )}
       </Modal>
 
       {/* Модалка отчёта сравнения */}
@@ -709,7 +891,10 @@ const DocumentManagerContent: React.FC = () => {
             : 'Отчёт сравнения'
         }
         open={reportVisible}
-        onCancel={() => { setReportVisible(false); setReportData(null); }}
+        onCancel={() => {
+          setReportVisible(false);
+          setReportData(null);
+        }}
         footer={
           reportData?.status === 'DONE' ? (
             <Button icon={<DownloadOutlined />} onClick={handleDownloadReport}>
@@ -740,7 +925,9 @@ const DocumentManagerContent: React.FC = () => {
                 message="Предупреждения"
                 description={
                   <ul style={{ margin: 0, paddingLeft: 16 }}>
-                    {reportData.warnings.map((w, i) => <li key={i}>{w}</li>)}
+                    {reportData.warnings.map((w, i) => (
+                      <li key={i}>{w}</li>
+                    ))}
                   </ul>
                 }
               />
@@ -754,17 +941,19 @@ const DocumentManagerContent: React.FC = () => {
             )}
 
             {reportData.status === 'DONE' && reportData.reportText && (
-              <pre style={{
-                background: '#f6f8fa',
-                border: '1px solid #d0d7de',
-                borderRadius: 6,
-                padding: 12,
-                fontSize: 12,
-                maxHeight: 400,
-                overflow: 'auto',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-              }}>
+              <pre
+                style={{
+                  background: '#f6f8fa',
+                  border: '1px solid #d0d7de',
+                  borderRadius: 6,
+                  padding: 12,
+                  fontSize: 12,
+                  maxHeight: 400,
+                  overflow: 'auto',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}
+              >
                 {reportData.reportText}
               </pre>
             )}

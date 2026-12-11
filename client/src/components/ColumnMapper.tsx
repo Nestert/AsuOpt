@@ -108,7 +108,7 @@ const ColumnMapper: React.FC<ColumnMapperProps> = ({
                     style={{ marginBottom: 16 }}
                 />
             )}
-            <Table
+            <Table scroll={{x:660}}
                 dataSource={requiredFields}
                 columns={columns}
                 pagination={false}

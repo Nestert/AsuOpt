@@ -142,7 +142,12 @@ def main():
                 stack.callback(gateway.server_close)
                 stack.callback(gateway.shutdown)
         else:
-            fixture = ROOT / "server"
+            # Keep the in-memory Node test database and all uploaded versions isolated.
+            fixture = Path(stack.enter_context(tempfile.TemporaryDirectory())).resolve() / "server"
+            shutil.copytree(ROOT / "server" / "dist", fixture / "dist")
+            shutil.copytree(ROOT / "server" / "src" / "workers", fixture / "src" / "workers")
+            (fixture / "node_modules").symlink_to(ROOT / "server" / "node_modules", target_is_directory=True)
+            (fixture / "uploads" / "documents").mkdir(parents=True, exist_ok=True)
             backend = start(["node", "dist/server.js"], fixture,
                             {**os.environ, "NODE_ENV": "test", "PORT": "3001"})
             client = start(["python3", "-m", "http.server", "3000", "--bind", "127.0.0.1"],
@@ -181,7 +186,10 @@ def main():
                     "revisionLabel": "A", "dueDate": None, "executorIds": [owner["user"]["id"]],
                     "reviewerIds": [reviewer["user"]["id"]], "status": "in_review"
                 }))
-                browser = p.chromium.launch()
+                browser = p.chromium.launch(executable_path=os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH"))
+                def open_registry(tab):
+                    tab.get_by_role("button", name="Документация", exact=True).click()
+                    tab.get_by_role("menuitem", name="Реестр документов", exact=True).click()
                 page = browser.new_page(viewport={"width": 1600, "height": 1200})
                 page.goto(BASE)
                 page.get_by_placeholder("Имя пользователя").fill("synthetic-reviewer")
@@ -189,10 +197,41 @@ def main():
                 with page.expect_response(lambda r: r.url == API + "/auth/login" and r.request.method == "POST") as login_response:
                     page.get_by_role("button", name="Войти").click()
                 assert login_response.value.ok
-                expect(page.get_by_role("tab", name="Документы")).to_be_visible()
+                expect(page.get_by_role("button", name="Документация", exact=True)).to_be_visible()
+                tag = "КИП-0007-ОЧЕНЬ-ДЛИННОЕ-ОБОЗНАЧЕНИЕ"
+                page.get_by_role("button", name="Добавить", exact=False).first.click()
+                create = page.get_by_role("dialog", name="Добавление нового устройства")
+                create.get_by_label("Обозначение позиции").fill(tag)
+                create.get_by_label("Тип устройства").fill("Датчик давления")
+                create.get_by_role("button", name="Добавить", exact=True).click()
+                select = page.get_by_role("checkbox", name="Выбрать " + tag, exact=True)
+                select.check()
+                expect(page.get_by_role("button", name="Закрыть карточку")).to_have_count(0)
+                page.get_by_role("button", name=tag, exact=True).press("Enter")
+                expect(select).to_be_checked()
+                page.get_by_role("button", name="Редактировать", exact=True).click()
+                editor = page.get_by_role("complementary", name="Карточка устройства")
+                editor.get_by_label("Описание", exact=True).fill("Ввод давления")
+                for width, height in [(1440, 900), (1280, 800), (1024, 768), (768, 1024), (390, 844), (1600, 1200)]:
+                    page.set_viewport_size({"width": width, "height": height})
+                    expect(editor.get_by_label("Описание", exact=True)).to_have_value("Ввод давления")
+                    if width < 1200:
+                        expect(page.get_by_role("dialog", name="Карточка устройства")).to_be_visible()
+                    else:
+                        expect(page.get_by_role("dialog", name="Карточка устройства")).to_have_count(0)
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.once("dialog", lambda d: d.dismiss())
+                page.get_by_role("button", name="Закрыть карточку").click()
+                expect(editor.get_by_label("Описание", exact=True)).to_have_value("Ввод давления")
+                editor.get_by_role("button", name="Сохранить", exact=True).click()
+                expect(editor.get_by_text("Ввод давления", exact=True)).to_be_visible()
+                page.reload()
+                expect(editor.get_by_text("Ввод давления", exact=True)).to_be_visible()
+                page.get_by_role("button", name="Закрыть карточку").click()
+                print("Device browser smoke test passed: create, independent selection, keyboard, draft guard, edit, reload.")
                 # Reload once to emulate returning to a signed-in workspace.
                 page.reload()
-                page.get_by_role("tab", name="Документы").click()
+                open_registry(page)
                 row = page.get_by_role("row").filter(has_text="Synthetic A0 drawing")
                 expect(row).to_be_visible(timeout=15000)
                 if GO_MODE:
@@ -203,7 +242,7 @@ def main():
                     matrix_button=page.get_by_role("button",name="Матрица влияния",exact=True)
                     expect(matrix_button).to_be_visible(timeout=15000)
                     matrix_button.click()
-                    matrix=page.get_by_role("dialog",name="Матрица влияния изменений")
+                    matrix=page.get_by_role("region",name="Матрица влияния изменений")
                     with page.expect_download() as download:
                         matrix.get_by_role("button",name="Сохранить текущий снимок").click()
                     snapshot_bytes=Path(download.value.path()).read_bytes()
@@ -230,7 +269,8 @@ def main():
                     history=page.get_by_role("dialog",name="История версий: Synthetic A0 drawing")
                     expect(history).to_be_visible()
                     history.get_by_role("button",name="Close",exact=True).click()
-                    matrix.get_by_role("button",name="Close",exact=True).click()
+                    page.once("dialog", lambda d: d.accept())
+                    page.get_by_role("button",name="Реестр документов",exact=True).click()
                     checked(api.delete(API+"/devices/"+str(created["id"]),headers=headers))
                     print("GO_IMPACT_BROWSER_PASS: download/import snapshot, compare, temporary evidence and open revision")
                 else:
@@ -242,6 +282,8 @@ def main():
                 overlay = modal.get_by_label("Графические замечания")
                 def draw(comment, x1=.10, y1=.10, x2=.22, y2=.20):
                     expect(overlay).to_be_visible()
+                    # Measure a stable sheet before starting a stroke.
+                    overlay.hover(trial=True)
                     box = overlay.bounding_box()
                     assert box is not None
                     def coords(x,y):
@@ -307,9 +349,9 @@ def main():
                 owner_page.get_by_placeholder("Имя пользователя").fill("synthetic-owner")
                 owner_page.get_by_placeholder("Пароль").fill(PASSWORD)
                 owner_page.get_by_role("button", name="Войти").click()
-                expect(owner_page.get_by_role("tab", name="Документы")).to_be_visible()
+                expect(owner_page.get_by_role("button", name="Документация", exact=True)).to_be_visible()
                 owner_page.reload()
-                owner_page.get_by_role("tab", name="Документы").click()
+                open_registry(owner_page)
                 owner_page.get_by_role("row").filter(has_text="Synthetic A0 drawing").get_by_role("button", name="Замечания", exact=True).click()
                 owner_register = owner_page.get_by_role("dialog", name="Замечания: Synthetic A0 drawing")
                 owner_card = owner_register.locator(".ant-card").filter(has_text="Rectangle remark")
@@ -347,9 +389,9 @@ def main():
                 }))
                 register.get_by_role("button", name="Close", exact=True).click()
                 page.reload()
-                page.get_by_role("tab", name="Документы").click()
+                open_registry(page)
                 page.get_by_role("button", name="Доска контроля", exact=True).click()
-                board = page.get_by_role("dialog", name="Доска контроля документации")
+                board = page.get_by_role("region", name="Доска контроля документации")
                 row_a0 = board.get_by_role("row").filter(has_text="Synthetic A0 drawing")
                 row_overdue = board.get_by_role("row").filter(has_text="Synthetic overdue drawing")
                 expect(row_a0.get_by_text("Открыто: 1 · Проверка: 0", exact=True)).to_be_visible()
@@ -371,7 +413,7 @@ def main():
                 # More than one server page; links from the board must open a document
                 # not currently loaded in the registry table.
                 register.get_by_role("button", name="Close", exact=True).click()
-                board.get_by_role("button", name="Close", exact=True).click()
+                page.get_by_role("button", name="Реестр документов", exact=True).click()
                 for idx in range(51):
                     extra = checked(api.post(API + "/documents", headers=headers, multipart={
                         "projectId": str(project_id), "name": f"ZZ synthetic {idx:03d}",
@@ -380,19 +422,19 @@ def main():
                     extra_path = fixture / "uploads" / "documents" / str(extra["id"]) / "v1_synthetic-page.pdf"
                     stack.callback(extra_path.unlink, missing_ok=True)
                 page.reload()
-                page.get_by_role("tab", name="Документы").click()
+                open_registry(page)
                 expect(page.get_by_role("row").filter(has_text="ZZ synthetic 050")).to_be_visible()
                 expect(page.get_by_role("row").filter(has_text="Synthetic A0 drawing")).to_have_count(0)
                 page.get_by_role("button", name="Доска контроля", exact=True).click()
-                board = page.get_by_role("dialog", name="Доска контроля документации")
+                board = page.get_by_role("region", name="Доска контроля документации")
                 expect(board.get_by_role("row").filter(has_text="Synthetic A0 drawing")).to_be_visible()
                 board.get_by_role("row").filter(has_text="Synthetic A0 drawing").get_by_role("button", name="Открыто: 1 · Проверка: 0").click()
                 register = page.get_by_role("dialog", name="Замечания: Synthetic A0 drawing")
                 expect(register.get_by_text("Закрыто: 1", exact=True)).to_be_visible()
                 register.get_by_role("button", name="Close", exact=True).click()
-                board.get_by_role("button", name="Close", exact=True).click()
+                page.get_by_role("button", name="Реестр документов", exact=True).click()
                 expect(board).not_to_be_visible()
-                page.get_by_role("tabpanel", name="Документы").locator(".ant-pagination-item[title='2']").click()
+                page.get_by_role("region", name="Реестр документов").locator(".ant-pagination-item[title='2']").click()
                 expect(page.get_by_role("row").filter(has_text="Synthetic A0 drawing")).to_be_visible()
                 print("Pagination browser smoke test passed: server pages and board link to document outside registry page.")
                 browser.close()

@@ -1,3 +1,4 @@
+import { useDraft } from '../workspace/location';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Modal, Form, Input, Button, Spin, Alert, Tabs, message } from 'antd';
 import { deviceService } from '../services/api';
@@ -5,6 +6,7 @@ import { DeviceFullData } from '../interfaces/DeviceReference';
 
 interface BatchEditModalProps {
   visible: boolean;
+  projectId: number;
   deviceIds: number[];
   onClose: () => void;
   onSuccess: () => void;
@@ -13,17 +15,24 @@ interface BatchEditModalProps {
 interface FieldValue {
   value: any;
   isMixed: boolean;
+  touched?: boolean;
 }
 
-const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onClose, onSuccess }) => {
+const BatchEditModal: React.FC<BatchEditModalProps> = ({
+  visible,
+  projectId,
+  deviceIds,
+  onClose,
+  onSuccess,
+}) => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
+
   const [referenceFields, setReferenceFields] = useState<Record<string, FieldValue>>({});
   const [kipFields, setKipFields] = useState<Record<string, FieldValue>>({});
   const [zraFields, setZraFields] = useState<Record<string, FieldValue>>({});
-  
+
   const [dataType, setDataType] = useState<'kip' | 'zra' | 'unknown' | 'mixed'>('mixed');
   const [hasKipData, setHasKipData] = useState(false);
   const [hasZraData, setHasZraData] = useState(false);
@@ -31,18 +40,18 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
   const loadDevices = useCallback(async () => {
     setLoading(true);
     setError(null);
-    
+
     try {
-      const data = await deviceService.getDevicesByIds(deviceIds);
-      
+      const data = await deviceService.getDevicesByIds(deviceIds, projectId);
+
       // Определяем тип данных
-      const kipCount = data.filter(d => d.dataType === 'kip').length;
-      const zraCount = data.filter(d => d.dataType === 'zra').length;
-      const unknownCount = data.filter(d => d.dataType === 'unknown').length;
-      
+      const kipCount = data.filter((d) => d.dataType === 'kip').length;
+      const zraCount = data.filter((d) => d.dataType === 'zra').length;
+      const unknownCount = data.filter((d) => d.dataType === 'unknown').length;
+
       setHasKipData(kipCount > 0);
       setHasZraData(zraCount > 0);
-      
+
       if (kipCount > 0 && zraCount === 0 && unknownCount === 0) {
         setDataType('kip');
       } else if (zraCount > 0 && kipCount === 0 && unknownCount === 0) {
@@ -52,28 +61,27 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
       } else {
         setDataType('mixed');
       }
-      
+
       // Анализируем поля reference
       const refFields = analyzeReferenceFields(data);
       setReferenceFields(refFields);
-      
+
       // Анализируем поля KIP (только если все устройства KIP)
       if (kipCount === data.length && kipCount > 0) {
         setKipFields(analyzeKipFields(data));
       }
-      
+
       // Анализируем поля ZRA (только если все устройства ZRA)
       if (zraCount === data.length && zraCount > 0) {
         setZraFields(analyzeZraFields(data));
       }
-      
     } catch (err) {
       console.error('Ошибка при загрузке устройств:', err);
       setError('Не удалось загрузить данные устройств');
     } finally {
       setLoading(false);
     }
-  }, [deviceIds]);
+  }, [deviceIds, projectId]);
 
   useEffect(() => {
     if (visible && deviceIds.length > 0) {
@@ -83,123 +91,182 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
 
   const analyzeReferenceFields = (devices: DeviceFullData[]): Record<string, FieldValue> => {
     const fields: Record<string, FieldValue> = {};
-    const fieldNames = ['posDesignation', 'deviceType', 'description', 'parentSystem', 'systemCode', 'equipmentCode', 'lineNumber', 'cabinetName', 'plcType', 'exVersion'];
-    
-    fieldNames.forEach(fieldName => {
-      const values = devices.map(d => (d.reference as any)[fieldName]);
-      const uniqueValues = Array.from(new Set(values.map(v => v ?? '')));
-      
+    const fieldNames = [
+      'posDesignation',
+      'deviceType',
+      'description',
+      'parentSystem',
+      'systemCode',
+      'plcType',
+      'exVersion',
+    ];
+
+    fieldNames.forEach((fieldName) => {
+      const values = devices.map((d) => (d.reference as any)[fieldName]);
+      const uniqueValues = Array.from(new Set(values.map((v) => v ?? '')));
+
       fields[fieldName] = {
         value: uniqueValues.length === 1 ? values[0] : null,
-        isMixed: uniqueValues.length > 1
+        isMixed: uniqueValues.length > 1,
       };
     });
-    
+
     return fields;
   };
 
   const analyzeKipFields = (devices: DeviceFullData[]): Record<string, FieldValue> => {
     const fields: Record<string, FieldValue> = {};
     const fieldNames = [
-      'section', 'unitArea', 'manufacturer', 'article', 'measureUnit', 'scale', 'note',
-      'responsibilityZone', 'connectionScheme', 'plc', 'exVersion', 'environmentCharacteristics',
-      'signalPurpose', 'controlPoints', 'completeness', 'measuringLimits', 'power', 'docLink'
+      'section',
+      'unitArea',
+      'manufacturer',
+      'article',
+      'measureUnit',
+      'scale',
+      'note',
+      'responsibilityZone',
+      'connectionScheme',
+      'plc',
+      'exVersion',
+      'environmentCharacteristics',
+      'signalPurpose',
+      'controlPoints',
+      'completeness',
+      'measuringLimits',
+      'power',
+      'docLink',
     ];
-    
-    fieldNames.forEach(fieldName => {
-      const values = devices.map(d => d.kip ? (d.kip as any)[fieldName] : null);
-      const uniqueValues = Array.from(new Set(values.map(v => v ?? '')));
-      
+
+    fieldNames.forEach((fieldName) => {
+      const values = devices.map((d) => (d.kip ? (d.kip as any)[fieldName] : null));
+      const uniqueValues = Array.from(new Set(values.map((v) => v ?? '')));
+
       fields[fieldName] = {
         value: uniqueValues.length === 1 ? values[0] : null,
-        isMixed: uniqueValues.length > 1
+        isMixed: uniqueValues.length > 1,
       };
     });
-    
+
     return fields;
   };
 
   const analyzeZraFields = (devices: DeviceFullData[]): Record<string, FieldValue> => {
     const fields: Record<string, FieldValue> = {};
     const fieldNames = [
-      'unitArea', 'designType', 'valveType', 'actuatorType', 'pipePosition',
-      'nominalDiameter', 'pressureRating', 'pipeMaterial', 'medium',
-      'positionSensor', 'solenoidType', 'emergencyPosition', 'controlPanel',
-      'airConsumption', 'connectionSize', 'fittingsCount', 'tubeDiameter',
-      'limitSwitchType', 'positionerType', 'deviceDescription', 'category',
-      'plc', 'exVersion', 'operation', 'note'
+      'unitArea',
+      'designType',
+      'valveType',
+      'actuatorType',
+      'pipePosition',
+      'nominalDiameter',
+      'pressureRating',
+      'pipeMaterial',
+      'medium',
+      'positionSensor',
+      'solenoidType',
+      'emergencyPosition',
+      'controlPanel',
+      'airConsumption',
+      'connectionSize',
+      'fittingsCount',
+      'tubeDiameter',
+      'limitSwitchType',
+      'positionerType',
+      'deviceDescription',
+      'category',
+      'plc',
+      'exVersion',
+      'operation',
+      'note',
     ];
-    
-    fieldNames.forEach(fieldName => {
-      const values = devices.map(d => d.zra ? (d.zra as any)[fieldName] : null);
-      const uniqueValues = Array.from(new Set(values.map(v => v ?? '')));
-      
+
+    fieldNames.forEach((fieldName) => {
+      const values = devices.map((d) => (d.zra ? (d.zra as any)[fieldName] : null));
+      const uniqueValues = Array.from(new Set(values.map((v) => v ?? '')));
+
       fields[fieldName] = {
         value: uniqueValues.length === 1 ? values[0] : null,
-        isMixed: uniqueValues.length > 1
+        isMixed: uniqueValues.length > 1,
       };
     });
-    
+
     return fields;
   };
 
+  const dirty = [referenceFields, kipFields, zraFields].some((fields) =>
+    Object.values(fields).some((f) => f.touched),
+  );
+  useDraft(dirty, saving);
+  const cancel = () => {
+    if (!saving && (!dirty || window.confirm('Отменить групповые изменения?'))) onClose();
+  };
   const handleFieldChange = (section: 'reference' | 'kip' | 'zra', field: string, value: any) => {
     if (section === 'reference') {
-      setReferenceFields(prev => ({
+      setReferenceFields((prev) => ({
         ...prev,
-        [field]: { value, isMixed: false }
+        [field]: { value, isMixed: false, touched: true },
       }));
     } else if (section === 'kip') {
-      setKipFields(prev => ({
+      setKipFields((prev) => ({
         ...prev,
-        [field]: { value, isMixed: false }
+        [field]: { value, isMixed: false, touched: true },
       }));
     } else if (section === 'zra') {
-      setZraFields(prev => ({
+      setZraFields((prev) => ({
         ...prev,
-        [field]: { value, isMixed: false }
+        [field]: { value, isMixed: false, touched: true },
       }));
     }
   };
 
   const handleSave = async () => {
     setSaving(true);
-    
+
     try {
       // Формируем обновления для reference
       const referenceUpdates: Record<string, any> = {};
       Object.entries(referenceFields).forEach(([field, fieldValue]) => {
-        if (fieldValue.value !== null && fieldValue.value !== '') {
+        if (fieldValue.touched && fieldValue.value !== null && fieldValue.value !== '') {
           referenceUpdates[field] = fieldValue.value;
         }
       });
-      
+
       // Формируем обновления для KIP
       const kipUpdates: Record<string, any> = {};
       if (dataType === 'kip') {
         Object.entries(kipFields).forEach(([field, fieldValue]) => {
-          if (fieldValue.value !== null && fieldValue.value !== '') {
+          if (fieldValue.touched && fieldValue.value !== null && fieldValue.value !== '') {
             kipUpdates[field] = fieldValue.value;
           }
         });
       }
-      
+
       // Формируем обновления для ZRA
       const zraUpdates: Record<string, any> = {};
       if (dataType === 'zra') {
         Object.entries(zraFields).forEach(([field, fieldValue]) => {
-          if (fieldValue.value !== null && fieldValue.value !== '') {
+          if (fieldValue.touched && fieldValue.value !== null && fieldValue.value !== '') {
             zraUpdates[field] = fieldValue.value;
           }
         });
       }
-      
-      await deviceService.batchUpdateDevices(deviceIds, referenceUpdates, kipUpdates, zraUpdates);
-      
+
+      if (!Object.keys({ ...referenceUpdates, ...kipUpdates, ...zraUpdates }).length) {
+        message.warning('Заполните хотя бы одно поле для изменения');
+        return;
+      }
+      const result = await deviceService.batchUpdateDevices(
+        deviceIds,
+        referenceUpdates,
+        kipUpdates,
+        zraUpdates,
+      );
+
+      if (!result.success || result.updatedCount !== deviceIds.length)
+        throw new Error('Сервер не подтвердил обновление всех выбранных записей');
       message.success(`Успешно обновлено ${deviceIds.length} устройств`);
       onSuccess();
       onClose();
-      
     } catch (err) {
       console.error('Ошибка при сохранении:', err);
       message.error('Не удалось сохранить изменения');
@@ -208,14 +275,19 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
     }
   };
 
-  const renderField = (section: 'reference' | 'kip' | 'zra', field: string, label: string, isTextArea = false) => {
-    const fields = section === 'reference' ? referenceFields : (section === 'kip' ? kipFields : zraFields);
+  const renderField = (
+    section: 'reference' | 'kip' | 'zra',
+    field: string,
+    label: string,
+    isTextArea = false,
+  ) => {
+    const fields = section === 'reference' ? referenceFields : section === 'kip' ? kipFields : zraFields;
     const fieldData = fields[field];
-    
+
     if (!fieldData) return null;
-    
+
     const { value, isMixed } = fieldData;
-    
+
     if (isMixed) {
       if (isTextArea) {
         return (
@@ -224,10 +296,10 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
               placeholder="Введите новое значение"
               rows={2}
               style={{ borderColor: '#faad14' }}
-              onChange={e => handleFieldChange(section, field, e.target.value)}
+              onChange={(e) => handleFieldChange(section, field, e.target.value)}
             />
             <div style={{ color: '#faad14', fontSize: '12px', marginTop: '4px' }}>
-              ⚠️ Разные значения у выбранных устройств - будет установлено новое значение
+              У выбранных устройств разные значения
             </div>
           </Form.Item>
         );
@@ -237,33 +309,30 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
           <Input
             placeholder="Введите новое значение"
             style={{ borderColor: '#faad14' }}
-            onChange={e => handleFieldChange(section, field, e.target.value)}
+            onChange={(e) => handleFieldChange(section, field, e.target.value)}
           />
           <div style={{ color: '#faad14', fontSize: '12px', marginTop: '4px' }}>
-            ⚠️ Разные значения у выбранных устройств - будет установлено новое значение
+            У выбранных устройств разные значения
           </div>
         </Form.Item>
       );
     }
-    
+
     if (isTextArea) {
       return (
         <Form.Item key={`${section}-${field}`} label={label}>
           <Input.TextArea
             value={value || ''}
-            onChange={e => handleFieldChange(section, field, e.target.value)}
+            onChange={(e) => handleFieldChange(section, field, e.target.value)}
             rows={2}
           />
         </Form.Item>
       );
     }
-    
+
     return (
       <Form.Item key={`${section}-${field}`} label={label}>
-        <Input
-          value={value || ''}
-          onChange={e => handleFieldChange(section, field, e.target.value)}
-        />
+        <Input value={value || ''} onChange={(e) => handleFieldChange(section, field, e.target.value)} />
       </Form.Item>
     );
   };
@@ -275,18 +344,11 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
       { name: 'description', label: 'Описание', isTextArea: true },
       { name: 'parentSystem', label: 'Родительская система' },
       { name: 'systemCode', label: 'Код системы' },
-      { name: 'equipmentCode', label: 'Код оборудования' },
-      { name: 'lineNumber', label: 'Номер линии' },
-      { name: 'cabinetName', label: 'Имя шкафа' },
       { name: 'plcType', label: 'Тип ПЛК' },
       { name: 'exVersion', label: 'Ex-версия' },
     ];
-    
-    return (
-      <>
-        {fields.map(f => renderField('reference', f.name, f.label, f.isTextArea))}
-      </>
-    );
+
+    return <>{fields.map((f) => renderField('reference', f.name, f.label, f.isTextArea))}</>;
   };
 
   const renderKipFields = () => {
@@ -301,7 +363,7 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
         />
       );
     }
-    
+
     const fields = [
       { name: 'section', label: 'Секция' },
       { name: 'unitArea', label: 'Установка/Зона' },
@@ -322,12 +384,8 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
       { name: 'note', label: 'Примечание', isTextArea: true },
       { name: 'docLink', label: 'Ссылка на документацию' },
     ];
-    
-    return (
-      <>
-        {fields.map(f => renderField('kip', f.name, f.label, f.isTextArea))}
-      </>
-    );
+
+    return <>{fields.map((f) => renderField('kip', f.name, f.label, f.isTextArea))}</>;
   };
 
   const renderZraFields = () => {
@@ -342,7 +400,7 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
         />
       );
     }
-    
+
     const fields = [
       { name: 'unitArea', label: 'Установка/Зона' },
       { name: 'designType', label: 'Тип конструкции' },
@@ -370,18 +428,14 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
       { name: 'operation', label: 'Управление' },
       { name: 'note', label: 'Примечание', isTextArea: true },
     ];
-    
-    return (
-      <>
-        {fields.map(f => renderField('zra', f.name, f.label, f.isTextArea))}
-      </>
-    );
+
+    return <>{fields.map((f) => renderField('zra', f.name, f.label, f.isTextArea))}</>;
   };
 
   const getTitle = () => {
     const count = deviceIds.length;
     let typeInfo = '';
-    
+
     if (dataType === 'kip') {
       typeInfo = ' (все устройства КИП)';
     } else if (dataType === 'zra') {
@@ -389,7 +443,7 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
     } else if (dataType === 'mixed') {
       typeInfo = ' (устройства разных типов - доступны только общие поля)';
     }
-    
+
     return `Редактирование ${count} устройств${typeInfo}`;
   };
 
@@ -397,20 +451,21 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
     <Modal
       title={getTitle()}
       open={visible}
-      onCancel={onClose}
+      onCancel={cancel}
       width={800}
       footer={[
-        <Button key="cancel" onClick={onClose}>
+        <Button key="cancel" onClick={cancel}>
           Отмена
         </Button>,
-        <Button 
-          key="save" 
-          type="primary" 
+        <Button
+          key="save"
+          type="primary"
           loading={saving}
+          disabled={!dirty || loading || !!error}
           onClick={handleSave}
         >
           Сохранить для всех ({deviceIds.length})
-        </Button>
+        </Button>,
       ]}
     >
       {loading ? (
@@ -427,18 +482,26 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ visible, deviceIds, onC
               {
                 key: 'reference',
                 label: 'Основные данные',
-                children: renderReferenceFields()
+                children: renderReferenceFields(),
               },
-              ...(hasKipData ? [{
-                key: 'kip',
-                label: 'Данные КИП',
-                children: renderKipFields()
-              }] : []),
-              ...(hasZraData ? [{
-                key: 'zra',
-                label: 'Данные ЗРА',
-                children: renderZraFields()
-              }] : [])
+              ...(hasKipData
+                ? [
+                    {
+                      key: 'kip',
+                      label: 'Данные КИП',
+                      children: renderKipFields(),
+                    },
+                  ]
+                : []),
+              ...(hasZraData
+                ? [
+                    {
+                      key: 'zra',
+                      label: 'Данные ЗРА',
+                      children: renderZraFields(),
+                    },
+                  ]
+                : []),
             ]}
           />
         </Form>

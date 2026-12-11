@@ -15,7 +15,7 @@ const labels: Record<Status,string> = {open:'Открыто',awaiting_verificati
 const nativeSelectStyle:React.CSSProperties={width:'100%',padding:'6px 10px',border:'1px solid #d9d9d9',borderRadius:4,background:'white',color:'inherit'};
 const eventLabels:Record<string,string> = {assigned:'Назначен ответственный',correction_proposed:'Предложено исправление',closed:'Устранено',reopened:'Открыто повторно'};
 
-export default function RemarkRegister({documentId,openPdf}:{documentId:number;openPdf:(version:Version,page:number)=>void}) {
+export default function RemarkRegister({documentId,openPdf,readonly}:{readonly?:boolean;documentId:number;openPdf:(version:Version,page:number)=>void}) {
   const {user}=useAuth(); const {message}=App.useApp();
   const [register,setRegister]=useState<Register|null>(null);
   const [people,setPeople]=useState<Person[]>([]);
@@ -66,9 +66,9 @@ export default function RemarkRegister({documentId,openPdf}:{documentId:number;o
     {!rows.length&&<Typography.Text type="secondary">Нет замечаний с выбранным статусом.</Typography.Text>}
     {rows.map(row=>{
       const source=version(row.versionId);const current=row.remark;const target=version(current?.correctionVersionId);
-      const canAssign=!!user&&(user.id===row.authorId||user.id===register.creatorId||user.role==='admin');
-      const canCorrect=!!user&&!!current&&user.id===current.assigneeId&&status(row)==='open';
-      const canVerify=user?.id===row.authorId&&current?.status==='awaiting_verification';
+      const canAssign=!readonly&&!!user&&(user.id===row.authorId||user.id===register.creatorId||user.role==='admin');
+      const canCorrect=!readonly&&!!user&&!!current&&user.id===current.assigneeId&&status(row)==='open';
+      const canVerify=!readonly&&user?.id===row.authorId&&current?.status==='awaiting_verification';
       return <Card key={row.id} size="small" title={<Space wrap><span>R-{row.id}</span><Tag color={status(row)==='closed'?'green':status(row)==='awaiting_verification'?'gold':'red'}>{labels[status(row)]}</Tag></Space>}>
         <Space direction="vertical" style={{width:'100%'}}>
           <Typography.Text strong>{row.comment}</Typography.Text>
@@ -85,7 +85,7 @@ export default function RemarkRegister({documentId,openPdf}:{documentId:number;o
             {canAssign&&status(row)==='open'&&<Button onClick={()=>begin(row,'assign')}>{current?'Переназначить':'Назначить ответственного'}</Button>}
             {canCorrect&&<Button type="primary" onClick={()=>begin(row,'correction')}>Передать исправление</Button>}
             {canVerify&&<Button type="primary" onClick={()=>begin(row,'closed')}>Подтвердить устранение</Button>}
-            {(canVerify||(user?.id===row.authorId&&current?.status==='closed'))&&<Button danger onClick={()=>begin(row,'reopened')}>Открыть повторно</Button>}
+            {!readonly&&(canVerify||(user?.id===row.authorId&&current?.status==='closed'))&&<Button danger onClick={()=>begin(row,'reopened')}>Открыть повторно</Button>}
           </Space>
           {!!current?.history.length&&<details><summary>История ({current.history.length})</summary>
             {current.history.map((e,i)=><Typography.Paragraph key={i} style={{margin:'4px 0'}}>

@@ -10,10 +10,10 @@ type Review = {
   revisionLabel: string; dueDate: string | null; executorIds: number[]; reviewerIds: number[];
   status: Status; decisions: Decision[];
 };
-type Props = { documentId: number; versionId: number; creatorId?: number | null; onChanged: () => void };
+type Props = { readonly?:boolean; documentId: number; versionId: number; creatorId?: number | null; onChanged: () => void };
 const labels: Record<Status, string> = { draft: 'В разработке', in_review: 'На проверке', returned: 'На доработке', approved: 'Согласовано' };
 
-export default function RevisionReview({ documentId, versionId, creatorId, onChanged }: Props) {
+export default function RevisionReview({ documentId, versionId, creatorId, onChanged, readonly }: Props) {
   const { user } = useAuth();
   const { message } = App.useApp();
   const [form] = Form.useForm();
@@ -34,8 +34,8 @@ export default function RevisionReview({ documentId, versionId, creatorId, onCha
   if (error) return <Alert type="error" message="Не удалось открыть карточку ревизии" />;
   if (!review) return <Spin />;
   const canManage = user?.role === 'admin' || user?.id === creatorId;
-  const editable = canManage && review.status === 'draft';
-  const canDecide = review.status === 'in_review' && !!user &&
+  const editable = !readonly && canManage && review.status === 'draft';
+  const canDecide = !readonly && review.status === 'in_review' && !!user &&
     review.reviewerIds.includes(user.id) && !review.decisions.some(d => d.reviewerId === user.id);
   const options = users.map(u => ({ value: u.id, label: u.username }));
   const name = (id: number) => users.find(u => u.id === id)?.username || `Пользователь ${id}`;

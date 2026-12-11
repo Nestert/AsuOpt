@@ -1,308 +1,307 @@
-/* Основные стили приложения */
-body {
-  margin: 0;
-  padding: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  background-color: #f0f2f5;
-}
-
-/* Общие стили компоновки */
-.app-layout {
-  min-height: 100vh;
-}
-
-.app-header {
-  background-color: #001529;
-  padding: 0 24px;
-  display: flex;
-  align-items: center;
-  color: white;
-  height: 64px;
-  box-shadow: 0 2px 8px rgba(0, 21, 41, 0.15);
-}
-
-.main-layout {
-  padding: 16px;
-  background-color: #f0f2f5;
-}
-
-.main-tabs {
-  background-color: white;
-  padding: 0 16px;
-}
-
-.content-layout {
-  margin-top: 16px;
-  background-color: #f0f2f5;
-}
-
-.app-sider {
-  background-color: white;
-  padding: 16px;
-  border-radius: 4px;
-  margin-right: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
-.app-content {
-  padding: 16px;
-  background-color: white;
-  border-radius: 4px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
-/* Стили для компонента DeviceTree */
-.device-tree {
-  margin-top: 16px;
-  overflow: auto;
-}
-
-.device-tree-container {
-  height: 100%;
+@import './workspace/pages.css';
+@import './workspace/devices.css';
+.shell {
+  height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: 10px;
 }
-
-.device-tree-header {
+.mast {
+  flex: none;
   display: flex;
   align-items: center;
-  margin-bottom: 16px;
+  gap: 20px;
+  padding: 0 22px;
+  background: white;
+  border-bottom: 1px solid #ccd6e1;
+  min-height: 58px;
 }
-
-.loading-spinner {
+.brand,
+.project-zone,
+.mast nav,
+.account,
+.nav-button,
+.tools,
+.bar,
+.page-heading,
+.toolbar,
+.selection,
+.grid-footer,
+.edit-actions {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  gap: 8px;
+}
+.brand {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.8px;
+  line-height: 1;
+}
+.project-zone {
+  min-width: 0;
+  max-width: 340px;
+  flex: 1;
+  border-left: 1px solid var(--line);
+  padding-left: 18px;
+  gap: 3px;
+}
+.project-picker {
+  flex: 1;
+  min-width: 0;
+}
+.mast nav {
+  align-self: stretch;
+  gap: 2px;
+}
+.account,
+.nav-button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+  padding: 0 13px;
   height: 100%;
-  gap: 16px;
+  white-space: nowrap;
 }
-
-.error-message {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100%;
-  padding: 20px;
-  text-align: center;
+.nav-button {
+  align-self: stretch;
+  height: auto;
+  border-bottom: 3px solid transparent;
+  padding-top: 3px;
 }
-
-.loading-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 40px 0;
-  gap: 16px;
+.nav-button.current {
+  color: var(--accent);
+  background: linear-gradient(to top, #eff6ff, white);
+  border-color: var(--accent);
 }
-
-/* Стили для компонента DeviceDetails */
-.device-details-card {
-  width: 100%;
-  overflow-x: auto;
+.nav-button:hover,
+.account:hover {
+  color: var(--accent);
+  background: #f4f8fc;
 }
-
-.device-details-card .ant-card-body {
-  padding: 12px;
-}
-
-.device-details-card .ant-tabs-nav {
-  margin-bottom: 8px;
-}
-
-.device-details-card .ant-tabs-tabpane {
-  padding: 0;
-}
-
-.device-details-card .ant-tabs {
-  overflow: visible;
-}
-
-.device-details-card .ant-tabs-content {
-  overflow: auto;
-}
-
-.device-details-card .ant-descriptions-header {
-  margin-bottom: 8px;
-}
-
-.device-details-card .ant-descriptions-title {
+.nav-button svg,
+.account svg {
   font-size: 16px;
-  line-height: 1.4;
-  margin-bottom: 8px !important;
 }
-
-.device-details-scroll-container {
-  width: 100%;
-  max-width: 100%;
+.nav-button :last-child svg,
+.account :last-child svg {
+  font-size: 10px;
 }
-
-/* Стили для компонента ImportData */
-.import-data-card {
-  width: 100%;
-  margin-bottom: 16px;
+.account {
+  margin-left: auto;
+  max-width: 170px;
+  padding: 6px;
+  height: auto;
 }
-
-.import-type-selector {
-  margin: 16px 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.account span:nth-child(2) {
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
-
-.upload-container {
-  margin: 24px 0;
+.mobile-nav {
+  margin-top: 18px;
+  display: grid;
+  gap: 4px;
 }
-
-.import-progress {
-  margin: 16px 0;
+.mobile-nav strong {
+  margin-bottom: 6px;
 }
-
-.import-actions {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
+.mobile-nav button {
+  justify-content: flex-start;
 }
-
-/* Фиксы для ant-design компонентов */
-.ant-layout {
-  background: #f0f2f5;
+.archive {
+  color: #844900;
+  background: #fff3d9;
+  padding: 6px 20px;
 }
-
-.ant-layout-header h1 {
-  color: white;
-  margin: 0;
-}
-
-.ant-upload-drag-icon,
-.ant-upload-text,
-.ant-upload-hint {
-  /* Стили для компонента Upload из Ant Design */
-  display: block;
-}
-
-/* Стили для инпутов в DeviceDetails */
-.device-edit-input {
-  width: 200% !important;
-  padding: 6px 10px !important;
-  height: 32px !important;
-  font-size: 14px !important;
-  box-sizing: border-box !important;
-}
-
-.device-edit-textarea {
-  width: 200% !important;
-  padding: 6px 10px !important;
-  min-height: 80px !important;
-  font-size: 14px !important;
-  resize: horizontal !important;
-  box-sizing: border-box !important;
-}
-
-/* Стили для ant-descriptions */
-.ant-descriptions-bordered {
-  width: 100%;
+.main {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
   overflow: auto;
-  max-width: 100%;
+  padding: 18px 22px;
+}
+.main > * {
+  min-width: 0;
+}
+.main-devices {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.surface,
+.signal-management,
+.data-export,
+.main-database .database,
+.main-import > div {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 16px;
+  min-width: 0;
+}
+.main :is(.data-export, .import-data-card) {
+  max-width: 1120px;
+  margin-inline: auto;
+}
+.page-heading,
+.bar,
+.grid-footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.page-heading {
+  min-height: 40px;
+  margin-bottom: 12px;
+}
+.page-heading small {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+  margin-left: 5px;
+}
+.tools,
+.selection {
+  flex-wrap: wrap;
+}
+.loading {
+  min-height: 200px;
+  display: grid;
+  place-items: center;
+}
+.auth-layout {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 18px;
+  background-color: #edf3f8;
+  background-image:
+    linear-gradient(#527ba00b 1px, transparent 1px), linear-gradient(90deg, #527ba00b 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.auth-panel {
+  width: min(100%, 416px);
+  min-width: 0;
+  padding: 32px;
+  background: white;
+  box-shadow: 0 14px 48px #172f4b12;
+  border: 1px solid #d5e1ee;
+  border-radius: 10px;
+}
+.auth-panel .brand {
   margin-bottom: 24px;
-  table-layout: fixed;
-  border-collapse: separate;
-  border-spacing: 0;
 }
-
-.ant-descriptions-bordered .ant-descriptions-row > th,
-.ant-descriptions-bordered .ant-descriptions-row > td {
-  padding: 8px 12px;
+.auth-form form {
+  text-align: left;
 }
-
-.ant-descriptions-bordered .ant-descriptions-view {
-  width: 100%;
-  border-radius: 5px;
-  border: 1px solid #f0f0f0;
+.auth-form h2 {
+  font-size: 24px;
 }
-
-.ant-descriptions-bordered .ant-descriptions-row {
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+  max-height: 60dvh;
+  overflow: auto;
+  padding: 6px;
+}
+.muted {
+  color: var(--muted);
+}
+.metrics {
   display: flex;
   flex-wrap: wrap;
-  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  margin-bottom: 16px;
 }
-
-.ant-descriptions-bordered .ant-descriptions-item {
-  display: flex;
-  width: 100%;
-  margin: 0;
-  border-bottom: 1px solid #f0f0f0;
+.metrics > div {
+  flex: 1 1 135px;
+  padding: 10px 16px;
+  display: grid;
+  gap: 3px;
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
 }
-
-.ant-descriptions-bordered .ant-descriptions-item:last-child {
-  border-bottom: none;
+.metrics > div:last-child {
+  border: 0;
 }
-
-.ant-descriptions-bordered .ant-descriptions-item-label {
-  width: 30%;
-  min-width: 150px;
-  flex-shrink: 0;
-  background-color: #fafafa;
-  font-weight: 500;
-  border-right: 1px solid #f0f0f0;
-  padding: 8px 12px;
-  word-break: break-word;
-  vertical-align: middle;
-  display: flex;
-  align-items: center;
+.metrics b {
+  font-size: 23px;
+  line-height: 1.25;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
-
-.ant-descriptions-bordered .ant-descriptions-item-content {
-  width: 70%;
-  flex-grow: 1;
-  min-width: 150px;
-  padding: 8px 12px;
-  word-break: break-word;
-  display: flex;
-  align-items: center;
+.signal-management .bar {
+  margin-bottom: 14px;
 }
-
-/* Material-UI компоненты */
-.custom-button {
-  background-color: rgb(50, 50, 56) !important;
-  color: rgb(255, 255, 255) !important;
-  border: 2px solid rgb(255, 55, 16) !important;
-  font-weight: 600 !important;
-}
-
-.custom-button:hover {
-  background-color: rgba(255, 55, 16, 0.9) !important;
-  color: rgb(255, 255, 255) !important;
-}
-
-.custom-text-field .MuiOutlinedInput-root {
-  background-color: rgb(255, 255, 255);
-  color: rgb(0, 0, 0);
-}
-
-/* Медиа-запросы для адаптивности */
-@media (max-width: 768px) {
-  .ant-descriptions-bordered .ant-descriptions-item {
-    width: 100%;
+@media (max-width: 1250px) {
+  .mast {
+    gap: 10px;
+    padding: 0 14px;
+  }
+  .nav-button {
+    padding-inline: 9px;
+  }
+  .account span:nth-child(2) {
+    max-width: 90px;
   }
 }
-
-@media (max-width: 767px) {
-  .ant-descriptions-bordered .ant-descriptions-item-label,
-  .ant-descriptions-bordered .ant-descriptions-item-content {
-    width: 100%;
-    display: block;
+@media (max-width: 820px) {
+  .main:not(.main-devices) {
+    padding: 12px;
   }
-  
-  .ant-descriptions-bordered .ant-descriptions-item {
-    flex-direction: column;
+  .mast {
+    gap: 6px;
+    min-height: 52px;
+    padding: 0 8px;
+  }
+  .project-zone {
+    padding-left: 10px;
+  }
+  .tools {
+    gap: 6px;
+  }
+  .page-heading h1 {
+    font-size: 20px;
   }
 }
-
-@media print {
-  .ant-descriptions-bordered {
-    width: 100% !important;
-    overflow: visible !important;
+@media (max-width: 639px) {
+  .mast .brand span,
+  .account span:nth-child(2),
+  .account span:last-child {
+    display: none;
+  }
+  .project-zone {
+    border: 0;
+    padding-left: 0;
+  }
+  .project-zone {
+    max-width: none;
+  }
+  .page-heading {
+    align-items: flex-start;
+  }
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .surface,
+  .signal-management,
+  .data-export,
+  .main-database .database {
+    padding: 10px;
+  }
+  .metrics > div {
+    padding: 9px 10px;
+    flex-basis: 105px;
+    font-size: 12px;
+  }
+  .metrics b {
+    font-size: 18px;
+  }
+  .auth-panel {
+    padding: 24px;
   }
 }

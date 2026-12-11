@@ -1,25 +1,11 @@
 import React, { useState } from 'react';
-import { Card, Button, Checkbox, Typography, Form, Spin, Divider, Alert, App } from 'antd';
+import { Card, Button, Checkbox, Typography, Form, Spin, Divider, App } from 'antd';
 import { FileExcelOutlined, FilePdfOutlined } from '@ant-design/icons';
 import { exportService } from '../services/api';
 
-const { Title, Paragraph } = Typography;
+const { Title } = Typography;
 
-interface SignalExportProps {
-  projectId?: number | null;
-}
-
-// Компонент-обертка для использования App.useApp()
-const SignalExport: React.FC<SignalExportProps> = ({ projectId }) => {
-  return (
-    <App>
-      <SignalExportContent projectId={projectId} />
-    </App>
-  );
-};
-
-// Основной контент компонента
-const SignalExportContent: React.FC<SignalExportProps> = ({ projectId }) => {
+const SignalExport: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
   const { message } = App.useApp();
@@ -34,7 +20,7 @@ const SignalExportContent: React.FC<SignalExportProps> = ({ projectId }) => {
     { label: 'Описание', value: 'description' },
     { label: 'Устройство', value: 'device' },
     { label: 'Тип устройства', value: 'deviceType' },
-    { label: 'Количество', value: 'count' }
+    { label: 'Количество', value: 'count' },
   ];
 
   // Обработчик экспорта в Excel
@@ -103,31 +89,16 @@ const SignalExportContent: React.FC<SignalExportProps> = ({ projectId }) => {
     }
   };
 
-
-
   return (
     <div className="signal-export">
       <Card variant="borderless">
         <Title level={4}>Экспорт сигналов устройств</Title>
-        <Paragraph>
-          Экспортируйте все сигналы по устройствам в Excel или PDF файл.
-          Вы можете выбрать колонки, которые будут включены в экспорт.
-        </Paragraph>
-        
-        <Alert
-          message="Сигналы всех устройств"
-          description="Этот экспорт включает все сигналы, назначенные устройствам в системе. Вы можете выбрать необходимые для экспорта колонки."
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-        />
-        
         <Form
           form={form}
           layout="vertical"
           initialValues={{
             columns: ['name', 'type', 'device', 'deviceType', 'count'],
-            include_plc: true
+            include_plc: true,
           }}
         >
           <Form.Item
@@ -135,36 +106,31 @@ const SignalExportContent: React.FC<SignalExportProps> = ({ projectId }) => {
             label="Выберите колонки для экспорта:"
             rules={[{ required: true, message: 'Пожалуйста, выберите хотя бы одну колонку' }]}
           >
-            <Checkbox.Group options={availableColumns} />
+            <Checkbox.Group className="report-fields" options={availableColumns} />
           </Form.Item>
-          
+
           <Divider />
-          
+
           <Form.Item name="include_plc" valuePropName="checked">
             <Checkbox>Включить поле ПЛК</Checkbox>
           </Form.Item>
-          
-            <Form.Item>
-              <Button
-                type="primary"
-                onClick={handleExportExcel}
-                loading={loading}
-                icon={<FileExcelOutlined />}
-                style={{ marginRight: 8 }}
-              >
-                Экспортировать в Excel
-              </Button>
-              <Button
-                type="default"
-                onClick={handleExportPdf}
-                loading={loading}
-                icon={<FilePdfOutlined />}
-              >
-                Экспортировать в PDF
-              </Button>
-            </Form.Item>
+
+          <Form.Item>
+            <Button
+              type="primary"
+              onClick={handleExportExcel}
+              loading={loading}
+              icon={<FileExcelOutlined />}
+              style={{ marginRight: 8, marginBottom: 8 }}
+            >
+              Экспортировать в Excel
+            </Button>
+            <Button type="default" onClick={handleExportPdf} loading={loading} icon={<FilePdfOutlined />}>
+              Экспортировать в PDF
+            </Button>
+          </Form.Item>
         </Form>
-        
+
         {loading && (
           <div style={{ marginTop: 16, textAlign: 'center' }}>
             <Spin />
@@ -176,4 +142,4 @@ const SignalExportContent: React.FC<SignalExportProps> = ({ projectId }) => {
   );
 };
 
-export default SignalExport; 
+export default SignalExport;

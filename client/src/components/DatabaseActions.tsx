@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { Card, Button, Modal, Space, Spin, Alert, Typography, App, Row, Col, Divider } from 'antd';
+import { Card, Button, Modal, Space, Spin, Alert, App } from 'antd';
 import { DeleteOutlined, ClearOutlined, DatabaseOutlined } from '@ant-design/icons';
 import { deviceService, signalService, databaseService } from '../services/api';
 
-const { Title, Text } = Typography;
 // Не используем статический confirm
 // const { confirm } = Modal;
 
@@ -17,7 +16,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
   const [isDevicesModalVisible, setIsDevicesModalVisible] = useState(false);
   const [isSignalsModalVisible, setIsSignalsModalVisible] = useState(false);
   const [currentTableModal, setCurrentTableModal] = useState<string>('');
-  
+
   // Получаем message из App
   const { message } = App.useApp();
 
@@ -45,7 +44,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
   const handleClearReferencesConfirm = async () => {
     setIsReferencesModalVisible(false);
     message.loading({ content: 'Выполнение операции...', key: 'clearOperation' });
-    
+
     try {
       await clearReferences();
     } catch (error) {
@@ -57,7 +56,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
   const handleClearDevicesConfirm = async () => {
     setIsDevicesModalVisible(false);
     message.loading({ content: 'Выполнение операции...', key: 'clearOperation' });
-    
+
     try {
       await clearDevices();
     } catch (error) {
@@ -69,7 +68,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
   const handleClearSignalsConfirm = async () => {
     setIsSignalsModalVisible(false);
     message.loading({ content: 'Выполнение операции...', key: 'clearOperation' });
-    
+
     try {
       await clearSignals();
     } catch (error) {
@@ -81,7 +80,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
   const handleClearTableConfirm = async () => {
     setCurrentTableModal('');
     message.loading({ content: 'Выполнение операции...', key: 'clearOperation' });
-    
+
     try {
       await clearTable(currentTableModal);
     } catch (error) {
@@ -107,17 +106,15 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
     setLoading(true);
     try {
       const result = await deviceService.clearAllReferences();
-      
+
       message.success({
         content: `Справочники успешно очищены. Удалено: ${
-          result.deletedCount !== undefined ?
-          `${result.deletedCount} записей` : 
-          'все записи'
+          result.deletedCount !== undefined ? `${result.deletedCount} записей` : 'все записи'
         }`,
         key: 'clearOperation',
-        duration: 5
+        duration: 5,
       });
-      
+
       if (onDatabaseCleared) {
         onDatabaseCleared();
       }
@@ -127,7 +124,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
       message.error({
         content: `Не удалось очистить справочники: ${error.response?.data?.message || error.message || 'Неизвестная ошибка'}`,
         key: 'clearOperation',
-        duration: 5
+        duration: 5,
       });
       throw error;
     } finally {
@@ -140,17 +137,15 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
     setLoading(true);
     try {
       const result = await deviceService.clearAllDevices();
-      
+
       message.success({
         content: `Устройства успешно очищены. Удалено: ${
-          result.deletedCount !== undefined ? 
-          `${result.deletedCount} устройств` : 
-          'все устройства'
+          result.deletedCount !== undefined ? `${result.deletedCount} устройств` : 'все устройства'
         }`,
         key: 'clearOperation',
-        duration: 5
+        duration: 5,
       });
-      
+
       if (onDatabaseCleared) {
         onDatabaseCleared();
       }
@@ -160,7 +155,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
       message.error({
         content: `Не удалось очистить устройства: ${error.response?.data?.message || error.message || 'Неизвестная ошибка'}`,
         key: 'clearOperation',
-        duration: 5
+        duration: 5,
       });
       throw error;
     } finally {
@@ -173,17 +168,15 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
     setLoading(true);
     try {
       const result = await signalService.clearAllSignals();
-      
+
       message.success({
         content: `Сигналы успешно очищены. Удалено: ${
-          result.deletedCount !== undefined ? 
-          `${result.deletedCount} сигналов` : 
-          'все сигналы'
+          result.deletedCount !== undefined ? `${result.deletedCount} сигналов` : 'все сигналы'
         }`,
         key: 'clearOperation',
-        duration: 5
+        duration: 5,
       });
-      
+
       if (onDatabaseCleared) {
         onDatabaseCleared();
       }
@@ -193,7 +186,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
       message.error({
         content: `Не удалось очистить сигналы: ${error.response?.data?.message || error.message || 'Неизвестная ошибка'}`,
         key: 'clearOperation',
-        duration: 5
+        duration: 5,
       });
       throw error;
     } finally {
@@ -206,28 +199,26 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
     setLoading(true);
     try {
       const result = await databaseService.clearTable(tableName);
-      
+
       message.success({
         content: `Таблица ${tableName} успешно очищена. Удалено: ${
-          result.deletedCount !== undefined ? 
-          `${result.deletedCount} записей` : 
-          'все записи'
+          result.deletedCount !== undefined ? `${result.deletedCount} записей` : 'все записи'
         }`,
         key: 'clearOperation',
-        duration: 5
+        duration: 5,
       });
-      
+
       if (onDatabaseCleared) {
         onDatabaseCleared();
       }
-      
+
       return result;
     } catch (error: any) {
       console.error(`Ошибка при очистке таблицы ${tableName}:`, error);
       message.error({
         content: `Не удалось очистить таблицу ${tableName}: ${error.response?.data?.message || error.message || 'Неизвестная ошибка'}`,
         key: 'clearOperation',
-        duration: 5
+        duration: 5,
       });
       throw error;
     } finally {
@@ -237,134 +228,59 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
 
   return (
     <>
-      <Card title={<Title level={4}>Управление базой данных</Title>} styles={{ body: { padding: '24px' } }}>
+      <div className="page-heading">
+        <h1>Управление базой данных</h1>
+      </div>
+      <div className="database">
+        <Alert
+          message="Очистка затрагивает всю систему"
+          description="Удаление необратимо. Перед очисткой сохраните резервную копию базы и загруженных файлов."
+          type="warning"
+          showIcon
+        />
         {loading ? (
           <Spin tip="Выполняется операция...">
             <div style={{ padding: '50px 0' }}></div>
           </Spin>
         ) : (
           <Space direction="vertical" style={{ width: '100%' }}>
-            <Text>Действия для управления данными в системе:</Text>
-            
             <Card type="inner" title="Очистка основных таблиц" styles={{ body: { padding: '16px' } }}>
-              <Space wrap>
-                <Button 
-                  type="primary" 
-                  danger 
-                  icon={<DeleteOutlined />} 
-                  onClick={showClearReferencesModal}
-                >
+              <div className="database-actions">
+                <Button type="primary" danger icon={<DeleteOutlined />} onClick={showClearReferencesModal}>
                   Очистить справочники устройств
                 </Button>
-                
-                <Button 
-                  type="primary" 
-                  danger 
-                  icon={<ClearOutlined />} 
-                  onClick={showClearDevicesModal}
-                >
+
+                <Button type="primary" danger icon={<ClearOutlined />} onClick={showClearDevicesModal}>
                   Очистить устройства
                 </Button>
-                
-                <Button 
-                  type="primary" 
-                  danger 
-                  icon={<DatabaseOutlined />} 
-                  onClick={showClearSignalsModal}
-                >
+
+                <Button type="primary" danger icon={<DatabaseOutlined />} onClick={showClearSignalsModal}>
                   Очистить сигналы
                 </Button>
-              </Space>
+              </div>
             </Card>
-            
-            <Divider />
-            
+
             <Card type="inner" title="Очистка отдельных таблиц" styles={{ body: { padding: '16px' } }}>
-              <Row gutter={[16, 16]}>
-                <Col span={8}>
-                  <Button 
-                    danger 
-                    block
-                    onClick={() => showClearTableModal('signals')}
-                  >
-                    Таблица сигналов (signals)
+              <div className="database-actions">
+                {Object.entries({
+                  signals: 'Сигналы',
+                  device_signals: 'Сигналы устройств',
+                  device_type_signals: 'Сигналы по типам',
+                  devices: 'Устройства',
+                  device_references: 'Справочники',
+                  kips: 'КИП',
+                  zras: 'ЗРА',
+                  signal_categories: 'Типы сигналов',
+                }).map(([key, label]) => (
+                  <Button key={key} danger onClick={() => showClearTableModal(key)}>
+                    {label} ({key})
                   </Button>
-                </Col>
-                <Col span={8}>
-                  <Button 
-                    danger 
-                    block
-                    onClick={() => showClearTableModal('device_signals')}
-                  >
-                    Сигналы устройств (device_signals)
-                  </Button>
-                </Col>
-                <Col span={8}>
-                  <Button 
-                    danger 
-                    block
-                    onClick={() => showClearTableModal('device_type_signals')}
-                  >
-                    Сигналы по типам (device_type_signals)
-                  </Button>
-                </Col>
-                <Col span={8}>
-                  <Button 
-                    danger 
-                    block
-                    onClick={() => showClearTableModal('devices')}
-                  >
-                    Устройства (devices)
-                  </Button>
-                </Col>
-                <Col span={8}>
-                  <Button 
-                    danger 
-                    block
-                    onClick={() => showClearTableModal('device_references')}
-                  >
-                    Справочники (device_references)
-                  </Button>
-                </Col>
-                <Col span={8}>
-                  <Button 
-                    danger 
-                    block
-                    onClick={() => showClearTableModal('kips')}
-                  >
-                    КИП (kips)
-                  </Button>
-                </Col>
-                <Col span={8}>
-                  <Button 
-                    danger 
-                    block
-                    onClick={() => showClearTableModal('zras')}
-                  >
-                    ЗРА (zras)
-                  </Button>
-                </Col>
-                <Col span={8}>
-                  <Button 
-                    danger 
-                    block
-                    onClick={() => showClearTableModal('signal_categories')}
-                  >
-                    Справочник типов сигналов (signal_categories)
-                  </Button>
-                </Col>
-              </Row>
+                ))}
+              </div>
             </Card>
-            
-            <Alert
-              message="Внимание!"
-              description="Операции очистки баз данных необратимы. Рекомендуется делать резервную копию перед выполнением."
-              type="warning"
-              showIcon
-            />
           </Space>
         )}
-      </Card>
+      </div>
 
       {/* Модальное окно для очистки справочников */}
       <Modal
@@ -398,7 +314,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
           <Alert message="Это действие невозможно отменить!" type="warning" />
         </div>
       </Modal>
-      
+
       {/* Модальное окно для очистки сигналов */}
       <Modal
         title="Очистить все сигналы?"
@@ -414,7 +330,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
           <Alert message="Это действие невозможно отменить!" type="warning" />
         </div>
       </Modal>
-      
+
       {/* Модальное окно для очистки конкретной таблицы */}
       <Modal
         title={`Очистить таблицу ${currentTableModal}?`}
@@ -434,4 +350,4 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
   );
 };
 
-export default DatabaseActions; 
+export default DatabaseActions;

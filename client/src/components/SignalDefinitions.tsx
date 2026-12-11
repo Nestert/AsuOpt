@@ -1,13 +1,42 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { Table, Button, Modal, Form, Input, Select, message, Typography, Space, Popconfirm, Upload, Tooltip, Steps, Result } from 'antd';
+import { useUrl, useDraft } from '../workspace/location';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../contexts/AuthContext';
+import { useProject } from '../contexts/ProjectContext';
+import React, { useState, useCallback } from 'react';
+import {
+  Table,
+  Button,
+  Modal,
+  Form,
+  Input,
+  Select,
+  Alert,
+  message,
+  Typography,
+  Space,
+  Popconfirm,
+  Upload,
+  Tooltip,
+  Steps,
+  Result,
+} from 'antd';
 import { signalService, importService } from '../services/api';
 import { Signal } from '../interfaces/Signal';
-import { PlusOutlined, ExclamationCircleOutlined, EditOutlined, DeleteOutlined, UploadOutlined, LinkOutlined, CheckCircleOutlined, ArrowLeftOutlined } from '@ant-design/icons';
+import {
+  PlusOutlined,
+  ExclamationCircleOutlined,
+  EditOutlined,
+  DeleteOutlined,
+  UploadOutlined,
+  LinkOutlined,
+  CheckCircleOutlined,
+  ArrowLeftOutlined,
+} from '@ant-design/icons';
 import ColumnMapper, { FieldDefinition } from './ColumnMapper';
 import type { UploadFile } from 'antd/es/upload/interface';
 import { RcFile } from 'antd/es/upload';
 
-const { Title, Paragraph } = Typography;
+const { Paragraph } = Typography;
 const { Option } = Select;
 const { Dragger } = Upload;
 
@@ -24,7 +53,17 @@ interface SignalDefinitionsProps {
 }
 
 const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
-  const [signals, setSignals] = useState<Signal[]>([]);
+  const client = useQueryClient();
+  const { params, change } = useUrl();
+  const searchText = params.get('signalQuery') || '';
+  const readonly = useProject().currentProject?.status === 'archived';
+  const admin = useAuth().user?.role === 'admin';
+  const catalog = useQuery<Signal[]>({ queryKey: ['signals'], queryFn: () => signalService.getAllSignals() });
+  const signals = catalog.data || [];
+  const fetchSignals = () => {
+    void client.invalidateQueries({ queryKey: ['signals'] });
+    void client.invalidateQueries({ queryKey: ['project'] });
+  };
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [form] = Form.useForm();
@@ -33,7 +72,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
   const [isImportModalVisible, setIsImportModalVisible] = useState(false);
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [searchText, setSearchText] = useState('');
+  useDraft(isModalVisible || isImportModalVisible, uploading);
 
   // Состояние для маппинга импорта
   const [importStep, setImportStep] = useState(0);
@@ -43,26 +82,8 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
   const [columnMap, setColumnMap] = useState<Record<string, string>>({});
   const [isMappingValid, setIsMappingValid] = useState(false);
 
-  // Загрузка данных при монтировании компонента и при смене проекта
-  useEffect(() => {
-    fetchSignals();
-  }, [projectId]);
-
-  // Получение всех сигналов (для справочника типов сигналов)
-  const fetchSignals = async () => {
-    try {
-      setLoading(true);
-      const data = await signalService.getAllSignals();
-      setSignals(data);
-      setLoading(false);
-    } catch (error) {
-      message.error('Не удалось загрузить сигналы');
-      setLoading(false);
-    }
-  };
-
   // Фильтрация сигналов по поисковому запросу
-  const filteredSignals = signals.filter(signal => {
+  const filteredSignals = signals.filter((signal) => {
     if (!searchText) return true;
     const searchLower = searchText.toLowerCase();
     return (
@@ -92,7 +113,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       description: signal.description,
       category: signal.category,
       connectionType: signal.connectionType,
-      voltage: signal.voltage
+      voltage: signal.voltage,
     });
     setIsModalVisible(true);
   };
@@ -145,7 +166,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
     if (!isCSV) {
       message.error('Можно загружать только файлы CSV!');
     }
-    return isCSV || Upload.LIST_IGNORE;
+    return isCSV ? false : Upload.LIST_IGNORE;
   };
 
   // Обработчик изменения списка файлов
@@ -160,7 +181,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       return;
     }
 
-    const file = fileList[0].originFileObj;
+    const file = fileList[0].originFileObj || (fileList[0] instanceof File ? fileList[0] : undefined);
     if (!file) {
       message.error('Не удалось получить файл');
       return;
@@ -186,9 +207,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
 
   const handleMapChange = useCallback((map: Record<string, string>) => {
     setColumnMap(map);
-    const isValid = requiredFieldsSignal
-      .filter(f => f.required)
-      .every(f => !!map[f.key]);
+    const isValid = requiredFieldsSignal.filter((f) => f.required).every((f) => !!map[f.key]);
     setIsMappingValid(isValid);
   }, []);
 
@@ -220,10 +239,11 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
   const showAssignModal = () => {
     Modal.confirm({
       title: 'Назначение сигналов',
-      content: 'Вы уверены, что хотите назначить сигналы всем типам устройств? Это может занять некоторое время.',
+      content:
+        'Вы уверены, что хотите назначить сигналы всем типам устройств? Это может занять некоторое время.',
       okText: 'Да, назначить',
       cancelText: 'Отмена',
-      onOk: () => handleAssignSignalsToAllTypes()
+      onOk: () => handleAssignSignalsToAllTypes(),
     });
   };
 
@@ -252,11 +272,11 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       dataIndex: 'name',
       key: 'name',
       filters: signals
-        .map(signal => signal.name)
+        .map((signal) => signal.name)
         .filter((name): name is string => !!name)
         .filter((value, index, self) => self.indexOf(value) === index)
         .slice(0, 10) // Limit to 10 most common names
-        .map(name => ({ text: name, value: name })),
+        .map((name) => ({ text: name, value: name })),
       onFilter: (value: any, record: Signal) => record.name === value,
     },
     {
@@ -276,10 +296,10 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       dataIndex: 'category',
       key: 'category',
       filters: signals
-        .map(signal => signal.category)
+        .map((signal) => signal.category)
         .filter((category): category is string => !!category)
         .filter((value, index, self) => self.indexOf(value) === index)
-        .map(cat => ({ text: cat, value: cat })),
+        .map((cat) => ({ text: cat, value: cat })),
       onFilter: (value: any, record: Signal) => record.category === value,
     },
     {
@@ -287,10 +307,10 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       dataIndex: 'connectionType',
       key: 'connectionType',
       filters: signals
-        .map(signal => signal.connectionType)
+        .map((signal) => signal.connectionType)
         .filter((type): type is string => !!type)
         .filter((value, index, self) => self.indexOf(value) === index)
-        .map(type => ({ text: type, value: type })),
+        .map((type) => ({ text: type, value: type })),
       onFilter: (value: any, record: Signal) => record.connectionType === value,
     },
     {
@@ -298,10 +318,10 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       dataIndex: 'voltage',
       key: 'voltage',
       filters: signals
-        .map(signal => signal.voltage)
+        .map((signal) => signal.voltage)
         .filter((voltage): voltage is string => !!voltage)
         .filter((value, index, self) => self.indexOf(value) === index)
-        .map(voltage => ({ text: voltage, value: voltage })),
+        .map((voltage) => ({ text: voltage, value: voltage })),
       onFilter: (value: any, record: Signal) => record.voltage === value,
     },
     {
@@ -309,10 +329,10 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       dataIndex: 'description',
       key: 'description',
       filters: signals
-        .map(signal => signal.description)
+        .map((signal) => signal.description)
         .filter((desc): desc is string => !!desc)
         .filter((value, index, self) => self.indexOf(value) === index)
-        .map(desc => ({ text: desc, value: desc })),
+        .map((desc) => ({ text: desc, value: desc })),
       onFilter: (value: any, record: Signal) => record.description === value,
     },
     {
@@ -326,11 +346,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
       key: 'actions',
       render: (_: any, record: Signal) => (
         <Space>
-          <Button
-            icon={<EditOutlined />}
-            size="small"
-            onClick={() => handleEditSignal(record)}
-          />
+          <Button icon={<EditOutlined />} size="small" onClick={() => handleEditSignal(record)} />
           <Popconfirm
             title="Вы уверены, что хотите удалить этот сигнал?"
             onConfirm={() => handleDeleteSignal(record.id)}
@@ -338,11 +354,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
             cancelText="Нет"
             icon={<ExclamationCircleOutlined style={{ color: 'red' }} />}
           >
-            <Button
-              icon={<DeleteOutlined />}
-              size="small"
-              danger
-            />
+            <Button icon={<DeleteOutlined />} size="small" danger />
           </Popconfirm>
         </Space>
       ),
@@ -351,7 +363,10 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
 
   return (
     <div className="signal-definitions">
-      <Title level={2}>Справочник типов сигналов</Title>
+      <div className="bar">
+        <strong>Общий справочник сигналов</strong>
+        <span className="muted">Найдено {filteredSignals.length}</span>
+      </div>
 
       {/* Поиск */}
       <div style={{ marginBottom: 16 }}>
@@ -359,41 +374,45 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
           <Input.Search
             placeholder="Поиск по названию, типу, категории, описанию"
             value={searchText}
-            onChange={e => setSearchText(e.target.value)}
+            onChange={(e) => change({ signalQuery: e.target.value }, true)}
             style={{ maxWidth: 400 }}
           />
         </Tooltip>
       </div>
 
       {/* Кнопки действий */}
-      <div style={{ marginBottom: 16, display: 'flex', gap: '8px' }}>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={handleAddSignal}
-        >
-          Добавить сигнал
-        </Button>
-        <Button
-          icon={<UploadOutlined />}
-          onClick={showImportModal}
-        >
-          Импорт из CSV
-        </Button>
-        <Button
-          icon={<LinkOutlined />}
-          onClick={showAssignModal}
-        >
-          Назначить сигналы всем типам
-        </Button>
-      </div>
+      {!readonly && (
+        <div className="tools" style={{ marginBottom: 16 }}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleAddSignal}>
+            Добавить сигнал
+          </Button>
+          {admin && (
+            <>
+              <Button icon={<UploadOutlined />} onClick={showImportModal}>
+                Импорт из CSV
+              </Button>
+              <Button icon={<LinkOutlined />} onClick={showAssignModal}>
+                Назначить сигналы всем типам
+              </Button>
+            </>
+          )}{' '}
+        </div>
+      )}
 
-      {/* Таблица сигналов */}
+      {catalog.isError && (
+        <Alert
+          type="error"
+          message="Справочник недоступен"
+          action={<Button onClick={() => catalog.refetch()}>Повторить</Button>}
+        />
+      )}
       <Table
-        columns={columns}
+        columns={readonly ? columns.filter((c) => c.key !== 'actions') : columns}
+        scroll={{ x: 1100 }}
+        size="small"
         dataSource={filteredSignals}
         rowKey="id"
-        loading={loading}
+        loading={loading || catalog.isFetching}
         pagination={{ pageSize: 10 }}
       />
 
@@ -406,10 +425,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
         okText={isEditing ? 'Сохранить' : 'Добавить'}
         cancelText="Отмена"
       >
-        <Form
-          form={form}
-          layout="vertical"
-        >
+        <Form form={form} layout="vertical">
           <Form.Item
             name="name"
             label="Название"
@@ -418,11 +434,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
             <Input placeholder="Введите название сигнала" />
           </Form.Item>
 
-          <Form.Item
-            name="type"
-            label="Тип"
-            rules={[{ required: true, message: 'Выберите тип сигнала' }]}
-          >
+          <Form.Item name="type" label="Тип" rules={[{ required: true, message: 'Выберите тип сигнала' }]}>
             <Select placeholder="Выберите тип сигнала">
               <Option value="AI">AI (Аналоговый вход)</Option>
               <Option value="AO">AO (Аналоговый выход)</Option>
@@ -431,31 +443,19 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
             </Select>
           </Form.Item>
 
-          <Form.Item
-            name="category"
-            label="Категория"
-          >
+          <Form.Item name="category" label="Категория">
             <Input placeholder="Введите категорию сигнала" />
           </Form.Item>
 
-          <Form.Item
-            name="connectionType"
-            label="Тип подключения"
-          >
+          <Form.Item name="connectionType" label="Тип подключения">
             <Input placeholder="Например: 2-провод, 4-провод" />
           </Form.Item>
 
-          <Form.Item
-            name="voltage"
-            label="Напряжение"
-          >
+          <Form.Item name="voltage" label="Напряжение">
             <Input placeholder="Например: 4-20mA, 24V" />
           </Form.Item>
 
-          <Form.Item
-            name="description"
-            label="Описание"
-          >
+          <Form.Item name="description" label="Описание">
             <Input.TextArea placeholder="Введите описание сигнала" rows={4} />
           </Form.Item>
         </Form>
@@ -478,7 +478,8 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
         {importStep === 0 && (
           <div>
             <Paragraph>
-              Загрузите CSV файл с категориями сигналов для импорта. Файл должен содержать столбцы: Категория, Вид сигнала, Описание сигнала и опционально Тип подключения, Напряжение.
+              Загрузите CSV файл с категориями сигналов для импорта. Файл должен содержать столбцы: Категория,
+              Вид сигнала, Описание сигнала и опционально Тип подключения, Напряжение.
             </Paragraph>
             <Dragger
               fileList={fileList}
@@ -488,9 +489,6 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
               accept=".csv"
               disabled={uploading}
               showUploadList={{ showRemoveIcon: !uploading }}
-              customRequest={({ onSuccess }) => {
-                if (onSuccess) setTimeout(() => onSuccess("ok"), 0);
-              }}
             >
               <p className="ant-upload-drag-icon">
                 <UploadOutlined />
@@ -519,11 +517,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
               onMapChange={handleMapChange}
             />
             <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between' }}>
-              <Button
-                icon={<ArrowLeftOutlined />}
-                onClick={() => setImportStep(0)}
-                disabled={uploading}
-              >
+              <Button icon={<ArrowLeftOutlined />} onClick={() => setImportStep(0)} disabled={uploading}>
                 Назад
               </Button>
               <Button
@@ -549,7 +543,9 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
               <Button type="primary" key="console" onClick={() => setIsImportModalVisible(false)}>
                 Закрыть
               </Button>,
-              <Button key="buy" onClick={showImportModal}>Загрузить еще</Button>,
+              <Button key="buy" onClick={showImportModal}>
+                Загрузить еще
+              </Button>,
             ]}
           />
         )}
@@ -558,4 +554,4 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
   );
 };
 
-export default SignalDefinitions; 
+export default SignalDefinitions;

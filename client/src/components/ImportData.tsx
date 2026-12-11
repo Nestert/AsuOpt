@@ -1,5 +1,6 @@
+import { useDraft } from '../workspace/location';
 import React, { useState, useCallback } from 'react';
-import { Card, Upload, Button, Select, Typography, Progress, App, Steps, Result } from 'antd';
+import { Card, Upload, Button, Select, Typography, App, Steps, Result } from 'antd';
 import { UploadOutlined, InboxOutlined, ArrowLeftOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import { importService } from '../services/api';
 import type { UploadFile } from 'antd/es/upload/interface';
@@ -76,7 +77,8 @@ const ImportData: React.FC<ImportDataProps> = ({ onImportSuccess, onImportError 
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [uploading, setUploading] = useState(false);
   const [importType, setImportType] = useState<'kip' | 'zra'>('kip');
-  const [importProgress, setImportProgress] = useState(0);
+  const [count, setCount] = useState<number>();
+  useDraft(currentStep !== 2 && fileList.length > 0, uploading);
 
   // Состояние для маппинга
   const [tempFileName, setTempFileName] = useState<string>('');
@@ -97,7 +99,7 @@ const ImportData: React.FC<ImportDataProps> = ({ onImportSuccess, onImportError 
     if (!isCSV) {
       message.error('Можно загружать только файлы CSV!');
     }
-    return isCSV || Upload.LIST_IGNORE;
+    return isCSV ? false : Upload.LIST_IGNORE;
   };
 
   const handleChange = ({ fileList }: { fileList: UploadFile[] }) => {
@@ -105,7 +107,7 @@ const ImportData: React.FC<ImportDataProps> = ({ onImportSuccess, onImportError 
   };
 
   const handleAnalyze = async () => {
-    const file = fileList[0]?.originFileObj;
+    const file = fileList[0]?.originFileObj || (fileList[0] instanceof File ? fileList[0] : undefined);
     if (!file) {
       message.error('Пожалуйста, выберите файл');
       return;
@@ -130,15 +132,16 @@ const ImportData: React.FC<ImportDataProps> = ({ onImportSuccess, onImportError 
     }
   };
 
-  const handleMapChange = useCallback((map: Record<string, string>) => {
-    setColumnMap(map);
-    // Проверка валидности маппинга
-    const requiredFields = importType === 'kip' ? requiredFieldsKip : requiredFieldsZra;
-    const isValid = requiredFields
-      .filter(f => f.required)
-      .every(f => !!map[f.key]);
-    setIsMappingValid(isValid);
-  }, [importType]);
+  const handleMapChange = useCallback(
+    (map: Record<string, string>) => {
+      setColumnMap(map);
+      // Проверка валидности маппинга
+      const requiredFields = importType === 'kip' ? requiredFieldsKip : requiredFieldsZra;
+      const isValid = requiredFields.filter((f) => f.required).every((f) => !!map[f.key]);
+      setIsMappingValid(isValid);
+    },
+    [importType],
+  );
 
   const performImport = async () => {
     if (!isMappingValid) {
@@ -147,47 +150,40 @@ const ImportData: React.FC<ImportDataProps> = ({ onImportSuccess, onImportError 
     }
 
     setUploading(true);
-    setImportProgress(0);
-
-    const progressInterval = setInterval(() => {
-      setImportProgress(prev => {
-        if (prev >= 90) {
-          clearInterval(progressInterval);
-          return prev;
-        }
-        return prev + 10;
-      });
-    }, 300);
-
     try {
       let response;
       if (importType === 'kip') {
-        response = await importService.importKipFromCsv(tempFileName, columnMap, currentProjectId || undefined);
+        response = await importService.importKipFromCsv(
+          tempFileName,
+          columnMap,
+          currentProjectId || undefined,
+        );
       } else {
-        response = await importService.importZraFromCsv(tempFileName, columnMap, currentProjectId || undefined);
+        response = await importService.importZraFromCsv(
+          tempFileName,
+          columnMap,
+          currentProjectId || undefined,
+        );
       }
 
-      clearInterval(progressInterval);
-      setImportProgress(100);
-
+      setCount(response.count);
       message.success(`Данные ${importType === 'kip' ? 'КИП' : 'ЗРА'} успешно импортированы`);
 
       if (onImportSuccess) {
-        onImportSuccess(`Успешно импортировано ${response.count || 0} записей ${importType === 'kip' ? 'КИП' : 'ЗРА'}`);
+        onImportSuccess(
+          `Успешно импортировано ${response.count || 0} записей ${importType === 'kip' ? 'КИП' : 'ЗРА'}`,
+        );
       }
 
-      setTimeout(() => {
-        setCurrentStep(2); // Переход к результату
-        setUploading(false);
-      }, 500);
+      setCurrentStep(2);
+      setUploading(false);
     } catch (err) {
-      clearInterval(progressInterval);
       console.error('Ошибка при импорте:', err);
       message.error('Ошибка при импорте данных');
       if (onImportError) {
         onImportError('Не удалось импортировать данные. Проверьте формат файла.');
       }
-      setImportProgress(0);
+
       setUploading(false);
     }
   };
@@ -199,7 +195,7 @@ const ImportData: React.FC<ImportDataProps> = ({ onImportSuccess, onImportError 
     setSampleData([]);
     setColumnMap({});
     setCurrentStep(0);
-    setImportProgress(0);
+    setCount(undefined);
   };
 
   return (
@@ -220,7 +216,7 @@ const ImportData: React.FC<ImportDataProps> = ({ onImportSuccess, onImportError 
               value={importType}
               onChange={handleImportTypeChange}
               disabled={uploading}
-              style={{ width: 250 }}
+              style={{ width: 'min(100%,350px)' }}
             >
               <Option value="kip">КИП (Контрольно-измерительные приборы)</Option>
               <Option value="zra">ЗРА (Запорно-регулирующая арматура)</Option>
@@ -235,7 +231,6 @@ const ImportData: React.FC<ImportDataProps> = ({ onImportSuccess, onImportError 
             accept=".csv"
             disabled={uploading}
             showUploadList={{ showRemoveIcon: !uploading }}
-            customRequest={({ onSuccess }) => onSuccess && onSuccess("ok")}
           >
             <p className="ant-upload-drag-icon">
               <InboxOutlined />
@@ -265,18 +260,8 @@ const ImportData: React.FC<ImportDataProps> = ({ onImportSuccess, onImportError 
             onMapChange={handleMapChange}
           />
 
-          {importProgress > 0 && (
-            <div style={{ marginTop: 16 }}>
-              <Progress percent={importProgress} status={importProgress === 100 ? 'success' : 'active'} />
-            </div>
-          )}
-
           <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between' }}>
-            <Button
-              icon={<ArrowLeftOutlined />}
-              onClick={() => setCurrentStep(0)}
-              disabled={uploading}
-            >
+            <Button icon={<ArrowLeftOutlined />} onClick={() => setCurrentStep(0)} disabled={uploading}>
               Назад
             </Button>
             <Button
@@ -295,8 +280,8 @@ const ImportData: React.FC<ImportDataProps> = ({ onImportSuccess, onImportError 
       {currentStep === 2 && (
         <Result
           status="success"
-          title="Импорт успешно завершен!"
-          subTitle="Устройства добавлены в базу данных."
+          title="Импорт завершён"
+          subTitle={count == null ? 'Данные загружены.' : 'Записей импортировано — ' + count}
           icon={<CheckCircleOutlined />}
           extra={[
             <Button type="primary" key="console" onClick={resetAll}>
@@ -309,4 +294,4 @@ const ImportData: React.FC<ImportDataProps> = ({ onImportSuccess, onImportError 
   );
 };
 
-export default ImportData; 
+export default ImportData;

@@ -27,6 +27,7 @@ export interface AuthResponse {
 export interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
+  expired?: boolean;
   isLoading: boolean;
   login: (credentials: LoginRequest) => Promise<void>;
   register: (userData: RegisterRequest) => Promise<void>;

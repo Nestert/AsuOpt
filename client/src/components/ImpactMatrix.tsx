@@ -1,3 +1,4 @@
+import {useDraft} from '../workspace/location';
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Input, Select, Space, Table, Tag, Typography } from 'antd';
 import { apiClient, documentService } from '../services/api';
@@ -38,6 +39,7 @@ export default function ImpactMatrix({projectId,openDocument}:{projectId:number;
  const [links,setLinks]=useState<Link[]>([]);
  const [dirty,setDirty]=useState(false);
  const [busy,setBusy]=useState(false);
+ useDraft(links.length>0||dirty,busy);
  const [error,setError]=useState('');
  const [filter,setFilter]=useState<State|'all'>('all');
  const [search,setSearch]=useState('');

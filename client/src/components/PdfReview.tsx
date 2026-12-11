@@ -7,7 +7,7 @@ type Point = { x: number; y: number };
 type Shape = 'stroke' | 'rectangle';
 type Drawing = { shape: Shape; points: Point[] };
 type Annotation = Drawing & { id: number; comment: string; authorId: number; author?: { username: string } };
-type Props = { documentId: number; versionId: number; initialPage?: number };
+type Props = { documentId: number; versionId: number; initialPage?: number; readonly?:boolean; onDirty?:(dirty:boolean)=>void };
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 function shapeElement(d: Drawing, color: string) {
   if (d.points.length < 2) return null;
@@ -18,7 +18,7 @@ function shapeElement(d: Drawing, color: string) {
   return <polyline points={d.points.map(p => `${p.x*1000},${p.y*1000}`).join(' ')} fill="none"
     stroke={color} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />;
 }
-export default function PdfReview({ documentId, versionId, initialPage = 1 }: Props) {
+export default function PdfReview({ documentId, versionId, initialPage = 1,readonly=false,onDirty }: Props) {
   const { user } = useAuth();
   const { message } = App.useApp();
   const [page, setPage] = useState(initialPage);
@@ -42,11 +42,12 @@ export default function PdfReview({ documentId, versionId, initialPage = 1 }: Pr
       .then(([p, a, review]) => {
         if (!alive) return;
         objectUrl = URL.createObjectURL(p.image); setUrl(objectUrl); setPages(p.pages); setAnnotations(a);
-        setAllowed(review.status === 'in_review' && !!user && review.reviewerIds.includes(user.id) &&
+        setAllowed(!readonly&&review.status === 'in_review' && !!user && review.reviewerIds.includes(user.id) &&
           !review.decisions.some((d: { reviewerId: number }) => d.reviewerId === user.id));
       }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [documentId, versionId, page, zoom, user]);
+  }, [documentId, versionId, page, zoom, user,readonly]);
+  useEffect(()=>{onDirty?.(!!draft||busy);},[draft,busy,onDirty]);
   const point = (e: React.PointerEvent<SVGSVGElement>): Point => {
     const rect = e.currentTarget.getBoundingClientRect();
     return { x: clamp((e.clientX-rect.left)/rect.width), y: clamp((e.clientY-rect.top)/rect.height) };
@@ -91,8 +92,8 @@ export default function PdfReview({ documentId, versionId, initialPage = 1 }: Pr
       </Radio.Group>}
     </Space>
     {error ? <Alert type="error" message="Не удалось отобразить PDF. Проверьте доступность файла и PyMuPDF." /> :
-      !url ? <Spin /> : <div style={{display:'flex', gap:16, alignItems:'flex-start', flexWrap:'wrap'}}>
-        <div style={{flex:'1 1 600px', minWidth:0, overflow:'auto',maxHeight:'70vh'}}>
+      !url ? <Spin /> : <div className="pdf-workspace">
+        <div className="pdf-sheet">
         <div style={{position:'relative', width:`${zoom}%`,lineHeight:0}}>
           <img src={url} alt={`Страница ${page}`} style={{width:'100%',display:'block'}} draggable={false}/>
           <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Графические замечания"
@@ -103,7 +104,7 @@ export default function PdfReview({ documentId, versionId, initialPage = 1 }: Pr
             {draft && shapeElement(draft,'#2563eb')}
           </svg>
         </div></div>
-        <div style={{flex:'0 1 300px'}}>
+        <div className="pdf-notes">
           <Typography.Title level={5}>Замечания на листе ({annotations.length})</Typography.Title>
           {!allowed && <Typography.Text type="secondary">Рисование доступно назначенному проверяющему до принятия решения.</Typography.Text>}
           {draft && <Space direction="vertical" style={{width:'100%',marginBottom:12}}>
