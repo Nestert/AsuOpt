@@ -202,3 +202,19 @@ unchanged. The default random loopback port and API-only mode are unchanged.
 This is an isolated home-staging preview, not authorisation to use an existing
 database or switch the running service. The full browser suite now runs both
 through the test gateway and directly against the native Go frontend.
+### Portable synthetic-preview profile
+
+The optional `--profile` launcher selects an explicit JSON profile, separate
+from the CLI flags. Example (paths are relative to the profile's directory,
+not the current working directory):
+
+    {"schema":1,"mode":"synthetic-home-preview",
+     "database":"data/database.sqlite","frontend":"web",
+     "pdf_worker":"workers/render_pdf_page.py",
+     "port":3002,"connections":4,"write_fixture":true}
+
+Only the named synthetic-preview mode is supported. The existing fixture marker
+and write gate remain mandatory, and the JWT secret is supplied via the
+environment rather than the JSON. The profile rejects unknown fields, invalid
+paths, incompatible schema versions and mixed CLI overrides. This does not
+prepare or authorise an existing-data migration.
