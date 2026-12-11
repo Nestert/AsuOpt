@@ -173,6 +173,7 @@ def restore(snapshot, destination):
             raise ValueError(f'Restored file mismatch: {relative}')
     (destination / 'server/uploads').mkdir(exist_ok=True)
     if 'pilot_workspace' in manifest['database']['tables']:
+        (destination / 'server/uploads/documents').mkdir(exist_ok=True)
         restored_db = destination/manifest['databasePath']
         with closing(connect_readonly(restored_db)) as db:
             identity, version, unresolved = db.execute('SELECT id,schema_version,unresolved FROM pilot_workspace').fetchone()

@@ -369,6 +369,10 @@ func (a *workspace) save() (any, error) {
 	if e := a.decode(&body); e != nil {
 		return nil, e
 	}
+	return a.saveCard(body)
+}
+
+func (a *workspace) saveCard(body changeDevice) (any, error) {
 	create := a.request.Method == "POST"
 	var old record
 	var id int

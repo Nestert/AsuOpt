@@ -26,6 +26,7 @@ jest.mock('./contexts/ProjectContext', () => ({
 }));
 
 // Мокаем тяжелые дочерние компоненты, чтобы App-тест проверял только компоновку
+jest.mock('./workspace/Engineering', () => () => <div>Инженерный реестр</div>);
 jest.mock('./components/DeviceDetails', () => () => <div>DeviceDetails</div>);
 jest.mock('./components/BatchEditModal', () => () => null);
 jest.mock('./components/QuestionnaireModal', () => () => null);
@@ -50,7 +51,8 @@ test('renders project navigation without administrative actions', async () => {
   );
   const titleElement = screen.getByLabelText(/АСУ-Оптимизация/i);
   expect(titleElement).toBeInTheDocument();
-  expect(await screen.findByText('В проекте пока нет устройств')).toBeVisible();
+  expect(await screen.findByText('Инженерный реестр')).toBeVisible();
+  expect(screen.getByText(/AsuOpt Go/)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Документация' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Сервис' })).toBeNull();
 });

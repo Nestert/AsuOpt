@@ -11,8 +11,9 @@ import {
 import { useUrl, positive, useCompact } from './location';
 import { categories } from './registry';
 import { download, Props, Catalog, Summary, useProjectData } from './pilot';
+import { SelectionTools } from './SelectionTools';
 import { CardEditor } from './CardEditor';
-import { Checks, Issues, Projects } from './PilotPanels';
+import { Checks, Issues } from './PilotPanels';
 import { Control, ReleaseImpact } from './Control';
 import { Loops } from './Loops';
 import './engineering.css';
@@ -30,7 +31,6 @@ const columns = [
 export default function Engineering(props: Props) {
   const { params } = useUrl();
   const section = params.get('section');
-  if (section === 'projects') return <Projects {...props} />;
   if (section === 'issues') return <Issues {...props} />;
   if (section === 'quality') return <Control {...props} />;
   if (section === 'tasks') return <Checks {...props} tasks />;
@@ -44,7 +44,12 @@ function Register(props: Props) {
   const { params, change } = useUrl();
   const compact = useCompact(1023);
   const [tree, setTree] = useState(false);
-  const [selected, setSelected] = useState<number[]>([]);
+  const [selection, setSelection] = useState<Array<{ id: number; revision: number }>>([]);
+  const selected = selection.map((r) => r.id);
+  const setSelected = (ids: number[]) => {
+    const revisions = new Map([...visible, ...selection].map((r) => [r.id, r.revision]));
+    setSelection(ids.map((id) => ({ id, revision: revisions.get(id)! })));
+  };
   const page = positive(params.get('page')),
     size = [20, 50, 100, 200].find((n) => n === Number(params.get('size'))) || 50;
   const id = positive(params.get('device'), 0);
@@ -97,6 +102,7 @@ function Register(props: Props) {
         </h1>
         <div className="tools">
           <Button onClick={() => change({ section: 'quality' })}>Проверить проект</Button>
+          <SelectionTools project={project} editable={props.admin && !readonly} rows={selection} clear={() => setSelection([])} />
           <Dropdown
             trigger={['click']}
             menu={{

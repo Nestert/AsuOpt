@@ -80,14 +80,14 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
             </Form.Item>
           </Form>
 
-          <div style={{ textAlign: 'center' }}>
+          {onSwitchToRegister && <div style={{ textAlign: 'center' }}>
             <Text type="secondary">
               Нет аккаунта?{' '}
               <Button type="link" onClick={onSwitchToRegister}>
                 Зарегистрироваться
               </Button>
             </Text>
-          </div>
+          </div>}
         </Space>
       </Card>
     </div>

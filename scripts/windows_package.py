@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copytree(root/'client/build',folder/'web')
     shutil.copyfile(args.exe,folder/'AsuOpt.exe')
     (folder/'workers').mkdir()
-    for worker in ('render_pdf_page.py','extract_pdf_text.py','export_signals_pdf.py'):
+    for worker in ('render_pdf_page.py','extract_pdf_text.py','export_signals_pdf.py','questionnaire_export.py'):
         shutil.copyfile(root/'server/src/workers'/worker,folder/'workers'/worker)
     for name in ('backup_workspace.py','pilot_migration.py','010_engineering.sql','011_loops.sql'):
         (folder/'scripts').mkdir(exist_ok=True)
@@ -32,5 +32,6 @@ with tempfile.TemporaryDirectory() as tmp:
         migrations = Path('server/src/migrations')
         (folder/migrations).mkdir(exist_ok=True, parents=True)
         shutil.copy(next((root/migrations).glob(f'{number:03}_*.sql')),folder/migrations)
+    shutil.copyfile(root/'scripts/AsuOpt.ps1',folder/'AsuOpt.ps1')
     shutil.copyfile(root/'docs/windows-pilot.md',folder/'README.md')
     shutil.make_archive(str(args.output),'zip',tmp,'AsuOpt')

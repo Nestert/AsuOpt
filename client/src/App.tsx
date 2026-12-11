@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import '@ant-design/v5-patch-for-react-19';
 import { Alert, App as AntApp, Button, ConfigProvider, Drawer, Dropdown, Empty, Select, Spin } from 'antd';
 import {
@@ -18,12 +18,17 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ProjectProvider, useProject } from './contexts/ProjectContext';
 import { Navigation, useUrl, useCompact } from './workspace/location';
 import { useImpact } from './workspace/useImpact';
+import { apiClient } from './services/api';
+import './workspace/engineering.css';
 import Login from './components/Login';
 import Register from './components/Register';
 import { pilot, usePilot } from './workspace/pilot';
 import './App.css';
 const Engineering = lazy(() => import('./workspace/Engineering'));
 
+const WorkspaceProjects = lazy(() => import('./workspace/WorkspaceProjects'));
+const WorkspaceSignals = lazy(() => import('./workspace/WorkspaceSignals'));
+const WorkspaceImport = lazy(() => import('./workspace/WorkspaceImport'));
 const Registry = lazy(() => import('./workspace/Devices'));
 const Signals = lazy(() => import('./components/SignalManagement'));
 const Documents = lazy(() => import('./components/DocumentManager'));
@@ -74,7 +79,9 @@ function Workspace() {
           items: [
             ['devices', 'Устройства'],
             ['quality', 'Проверка проекта'],
+            ['signals', 'Справочник сигналов'],
             ['loops', 'Сигналы и контуры'],
+            ...(admin && mode.data?.writable && !archived ? [['import', 'Импорт CSV']] : []),
             ['impact', 'Влияние изменений'],
           ],
         },
@@ -137,6 +144,11 @@ function Workspace() {
           action={<Button onClick={refreshProjects}>Повторить</Button>}
         />
       );
+    if (pilot && mode.isError)
+      return <Alert type="error" message="Сервер Go недоступен" action={<Button onClick={() => mode.refetch()}>Повторить</Button>} />;
+    if (pilot && mode.isPending) return <Loading />;
+    if (pilot && section === 'projects')
+      return <WorkspaceProjects key={project?.id} writable={!!mode.data?.writable} admin={admin} />;
     if (!project)
       return (
         <Empty
@@ -149,17 +161,13 @@ function Workspace() {
       );
     const id = project.id;
     if (pilot) {
-      if (mode.isPending) return <Loading />;
-      if (mode.isError)
-        return (
-          <Alert
-            type="error"
-            message="Локальная копия недоступна"
-            action={<Button onClick={() => mode.refetch()}>Повторить</Button>}
-          />
-        );
+      const props = { project: id, readonly: archived || !mode.data?.writable, admin };
+      if (section === 'signals' || section === 'definitions') return <WorkspaceSignals key={id} {...props} />;
+      if (section === 'import') return admin && !props.readonly
+        ? <WorkspaceImport key={id} {...props} />
+        : <Alert type="warning" message="Импорт доступен администратору активного проекта" />;
       if (section === 'documents' || section === 'board') return <Documents />;
-      return <Engineering key={id} project={id} readonly={archived || !mode.data.writable} admin={admin} />;
+      return <Engineering key={id} {...props} />;
     }
     if (section === 'devices') return <Registry projectId={id} admin={admin} readonly={archived} />;
     if (section === 'signals' || section === 'definitions') return <Signals />;
@@ -305,7 +313,7 @@ function Workspace() {
       </Drawer>
       {pilot && mode.data && (
         <div className="pilot-mode">
-          Локальная копия · {mode.data.writable ? 'Редактирование' : 'Только чтение'}
+          AsuOpt Go · {mode.data.writable ? 'Редактирование' : 'Только чтение'}
           {mode.data.unresolved ? ' · Неразрешённые связи — ' + mode.data.unresolved : ''}
         </div>
       )}
@@ -336,6 +344,15 @@ function Session() {
 function Gate() {
   const { isAuthenticated, isLoading, user, expired } = useAuth();
   const [register, set] = useState(false);
+  const [registration, allowRegistration] = useState(!pilot);
+  useEffect(() => {
+    if (!pilot || isAuthenticated) return;
+    const controller = new AbortController();
+    apiClient.get('/runtime', { signal: controller.signal }).then(({ data }) => {
+      if (!controller.signal.aborted) allowRegistration(data.writable === true);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [isAuthenticated]);
   if (isLoading) return <Loading />;
   if (isAuthenticated) return <Session key={user?.id} />;
   return (
@@ -352,7 +369,7 @@ function Gate() {
         {register ? (
           <Register onSwitchToLogin={() => set(false)} />
         ) : (
-          <Login onSwitchToRegister={pilot ? undefined : () => set(true)} />
+          <Login onSwitchToRegister={registration ? () => set(true) : undefined} />
         )}
       </div>
     </div>

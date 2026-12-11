@@ -48,7 +48,16 @@ func (s Server) Handler()http.Handler{
   }
  }
  if s.Pilot {
+  mux.HandleFunc("GET /api/runtime",func(w http.ResponseWriter,r *http.Request){
+   writeJSON(w,200,record{"backend":"go","schema":11,"writable":s.Edit})
+  })
   for pattern,op:=range map[string]operation{
+   "POST /import":(*workspace).importCSV,
+   "GET /signals":(*workspace).projectSignals,"POST /signals":(*workspace).createProjectSignal,
+   "PUT /signals/{id}":(*workspace).updateProjectSignal,"DELETE /signals/{id}":(*workspace).deleteProjectSignal,
+   "GET /signals/export":(*workspace).exportProjectSignals,
+   "GET /questionnaire":(*workspace).questionnaire,"PUT /batch":(*workspace).batch,
+
    "GET /documents/{id}/devices":(*workspace).linkedDevices,
    "GET /pdf-audit/{versionId}":(*workspace).pdfAudit,"POST /pdf-audit/{versionId}/confirm":(*workspace).confirmPdfAudit,
    "GET /requirements":(*workspace).norms,"PUT /requirements":(*workspace).setNorm,

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../services/api';
-export const pilot = process.env.REACT_APP_PILOT === '1';
+export const pilot = process.env.REACT_APP_PILOT !== '0';
 export function usePilot() {
   return useQuery({
     queryKey: ['pilot'],

@@ -4,7 +4,7 @@ import { Signal, DeviceSignal, SignalSummary } from '../interfaces/Signal';
 import { DeviceTypeSignal, SignalsSummary } from '../interfaces/DeviceTypeSignal';
 import { User, LoginRequest, RegisterRequest, AuthResponse } from '../interfaces/User';
 
-export const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:3001/api';
+export const API_URL = process.env.REACT_APP_API_URL || '/api';
 export const AUTH_UNAUTHORIZED_EVENT = 'asuopt:auth-unauthorized';
 
 // Базовый экземпляр axios
@@ -18,7 +18,7 @@ const api = axios.create({
 // Interceptor для добавления JWT токена к запросам
 api.interceptors.request.use(
   (config) => {
-    if (process.env.REACT_APP_PILOT === '1' && config.url?.startsWith('/documents/')) {
+    if (process.env.REACT_APP_PILOT !== '0' && config.url?.startsWith('/documents/')) {
       const project = new URLSearchParams(window.location.search).get('project') || localStorage.getItem('currentProjectId');
       if (project) config.headers['X-AsuOpt-Project'] = project;
     }

@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { Alert, App, Button, Drawer, Empty, Form, Input, Modal, Select, Spin, Table, Tag } from 'antd';
+import { Alert, App, Button, Drawer, Empty, Input, Modal, Select, Spin, Table, Tag } from 'antd';
 import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
-import { useQueryClient } from '@tanstack/react-query';
-import { useProject } from '../contexts/ProjectContext';
 import { apiClient } from '../services/api';
 import { useUrl, useDraft } from './location';
 import { base, download, Props, useProjectData } from './pilot';
@@ -386,77 +384,6 @@ export function Issues({ project, readonly, admin }: Props) {
           />
         )}
       </Drawer>
-    </section>
-  );
-}
-
-export function Projects({ project, admin, readonly }: Props) {
-  const { projects, setCurrentProjectId, refreshProjects, currentProject } = useProject();
-  const { message } = App.useApp(),
-    client = useQueryClient();
-  const [saving, setSaving] = useState(false);
-  const [copy, setCopy] = useState(false);
-  useDraft(copy, saving);
-  const save = async (values: { name: string; code: string }) => {
-    setSaving(true);
-    try {
-      await apiClient.post(base(project) + 'copy', values);
-      await refreshProjects();
-      void client.invalidateQueries({ queryKey: ['project', project] });
-      message.success('Создана независимая копия проекта');
-      setCopy(false);
-    } catch (e) {
-      message.error(problem(e));
-    } finally {
-      setSaving(false);
-    }
-  };
-  return (
-    <section className="engineering">
-      <div className="page-heading">
-        <h1>Проекты</h1>
-        {admin && !readonly && (
-          <Button type="primary" onClick={() => setCopy(true)}>
-            Скопировать текущий проект
-          </Button>
-        )}
-      </div>
-      <div className="surface">
-        {projects.map((p) => (
-          <div className="eng-project" key={p.id}>
-            <button className="record-name" onClick={() => setCurrentProjectId(p.id)}>
-              {p.code} · {p.name}
-            </button>
-            {p.status === 'archived' && <Tag>Архив</Tag>}
-            <span>{p.deviceCount} поз.</span>
-          </div>
-        ))}
-      </div>
-      <Modal
-        title={'Копия проекта «' + currentProject?.name + '»'}
-        open={copy}
-        footer={null}
-        onCancel={() => {
-          if (!saving) setCopy(false);
-        }}
-        destroyOnClose
-      >
-        <Form layout="vertical" onFinish={save}>
-          <Form.Item label="Наименование" name="name" rules={[{ required: true, whitespace: true }]}>
-            <Input maxLength={255} />
-          </Form.Item>
-          <Form.Item label="Код" name="code" rules={[{ required: true, whitespace: true }]}>
-            <Input maxLength={50} />
-          </Form.Item>
-          <p>
-            Будут скопированы устройства, назначения, все версии документов и замечания. Журнал выпусков и
-            отчёты сравнения останутся в исходном проекте.
-          </p>
-          <Button htmlType="submit" type="primary" loading={saving}>
-            Создать копию
-          </Button>
-        </Form>
-      </Modal>
     </section>
   );
 }

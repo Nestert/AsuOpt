@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'scripts/**'
+      - 'tests/go_runtime.py'
       - 'tests/pilot.py'
       - 'tests/engineering_water.py'
       - 'server/src/migrations/**'
@@ -100,6 +101,8 @@ jobs:
           $env:PILOT_PACKAGE = $app
           $env:PILOT_BIN = "$app/AsuOpt.exe"
           $env:PATH = "$app/python;$env:PATH"
+          & "$app/python/python.exe" -X utf8 tests/go_runtime.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$app/python/python.exe" -X utf8 tests/pilot.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$app/python/python.exe" -X utf8 tests/engineering_water.py

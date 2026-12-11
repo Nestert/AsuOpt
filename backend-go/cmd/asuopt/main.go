@@ -30,7 +30,23 @@ func main() {
 	profile := flag.String("profile", "", "explicit synthetic preview profile JSON")
 	restored := flag.String("restored", "", "verified pilot directory")
 	edit := flag.Bool("edit", false, "enable editing a verified pilot")
+	initialize := flag.String("init", "", "create a new Go workspace, reading the administrator password on stdin")
+	first := flag.String("first-admin", "", "create the first admin in a stopped, migrated workspace without an administrator")
+	admin := flag.String("admin", "", "new administrator username")
+	email := flag.String("email", "", "new administrator email")
 	flag.Parse()
+	if *initialize != "" || *first != "" || *admin != "" || *email != "" {
+		if *first != "" {
+			*initialize = *first
+		}
+		if flag.NFlag() != 3 || flag.NArg() != 0 || *initialize == "" || *admin == "" || *email == "" {
+			log.Fatal("use --init PATH --admin NAME --email ADDRESS")
+		}
+		if err := initWorkspace(*initialize, *admin, *email, os.Stdin, *first != ""); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *restored != "" || len(os.Args) == 1 || *edit {
 		if *file != "" || *profile != "" || *recoverFixture || *writeFixture || flag.NArg() != 0 {
 			log.Fatal("incompatible pilot flags")
@@ -131,7 +147,7 @@ func main() {
 		log.Fatal(e)
 	}
 	server := http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
-	if e = serveFixture(&server, listener, jobs); e != nil {
+	if e = serveHTTP(&server, listener, jobs, ""); e != nil {
 		log.Fatal(e)
 	}
 }

@@ -82,10 +82,19 @@ func (s Server) pilotAllowed(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	read := r.Method == "GET" || r.Method == "HEAD"
+	if read && p == "/api/runtime" {
+		return true
+	}
+	if s.Edit && r.Method == "POST" && (p == "/api/auth/register" || p == "/api/projects") {
+		return true
+	}
+	if id, ok := strings.CutPrefix(p, "/api/projects/"); ok && !strings.Contains(id, "/") && (read || s.Edit && r.Method == "PUT") {
+		return true
+	}
 	if strings.HasPrefix(p, "/api/v2/projects/") && (read || s.Edit) {
 		return true
 	}
-	if read && (p == "/api/projects" || strings.HasPrefix(p, "/api/projects/") || strings.HasPrefix(p, "/api/documents/") || p == "/api/documents") {
+	if read && (p == "/api/projects" || strings.HasPrefix(p, "/api/documents/") || p == "/api/documents") {
 		return true
 	}
 	if s.Edit && (r.Method == "PUT" || r.Method == "POST") && (p == "/api/documents" || strings.HasPrefix(p, "/api/documents/")) {

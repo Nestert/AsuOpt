@@ -1,14 +1,16 @@
-name: Go backend migration
+name: Go application and migration checks
 on:
   push:
     branches: [master]
   pull_request:
     paths:
       - 'scripts/**'
+      - 'tests/go_runtime.py'
       - 'tests/pilot.py'
       - 'tests/engineering_water.py'
       - 'tests/test_loop_schema.py'
       - 'tests/e2e/engineering_browser.py'
+      - 'tests/e2e/go_runtime_browser.py'
       - 'tests/e2e/pilot_browser.py'
       - 'server/src/migrations/**'
       - 'backend-go/**'
@@ -74,6 +76,7 @@ jobs:
           cat go.sum
       - name: Restored workspace acceptance
         run: |
+          python3 tests/go_runtime.py
           python3 tests/pilot.py
           python3 tests/test_loop_schema.py
           python3 tests/engineering_water.py
@@ -92,6 +95,7 @@ jobs:
       - name: Build React for same-origin Go browser test
         working-directory: client
         env:
+          REACT_APP_PILOT: '0'
           REACT_APP_API_URL: /api
         run: npm ci && npm run build
       - name: Install Chromium for Go browser parity
@@ -114,5 +118,6 @@ jobs:
           REACT_APP_PILOT: '1'
         run: |
           npm --prefix client run build
+          python3 tests/e2e/go_runtime_browser.py
           python3 tests/e2e/pilot_browser.py
           python3 tests/e2e/engineering_browser.py

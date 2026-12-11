@@ -46,7 +46,7 @@ func(s Server) login(w http.ResponseWriter,r *http.Request){
  s.session(w,a,200)
 }
 func(s Server) register(w http.ResponseWriter,r *http.Request){
- if !s.WriteFixture{writeError(w,&requestError{503,"WRITE_DISABLED","Запись разрешена только в тестовом режиме"});return}
+ if !s.WriteFixture && !(s.Pilot && s.Edit){writeError(w,&requestError{503,"WRITE_DISABLED","Регистрация отключена"});return}
  c,ok:=validBody(w,r);if !ok{return}
  n:=utf8.RuneCountInString(c.Username);address,e:=mail.ParseAddress(c.Email)
  if n<3||n>50||e!=nil||address.Address!=c.Email||address.Name!=""||utf8.RuneCountInString(c.Email)>100||len(c.Password)<6||len(c.Password)>72{

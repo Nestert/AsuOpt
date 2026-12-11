@@ -146,5 +146,9 @@ func startPilot(dir, web, worker string, port int, edit, desktop bool) error {
 			return e
 		}
 	}
-	return serveFixture(&http.Server{Handler: local, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 3 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}, listener, jobs)
+	stopFile := ""
+	if edit && runtime.GOOS == "windows" {
+		stopFile = filepath.Join(dir, fmt.Sprintf("stop-%d", os.Getpid()))
+	}
+	return serveHTTP(&http.Server{Handler: local, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 3 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}, listener, jobs, stopFile)
 }
