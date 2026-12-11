@@ -33,7 +33,7 @@ func conflict(message string) error   { return &requestError{409, "CONFLICT", me
 func invalid() error {
 	return bad("VALIDATION_ERROR", "Проверьте параметры и принадлежность данных проекту")
 }
-func forbidden() error {
+func forbidden() *requestError {
 	return &requestError{403, "FORBIDDEN", "Недостаточно прав или проект доступен только для чтения"}
 }
 
@@ -69,7 +69,7 @@ func (s Server) endpoint(handle operation) func(http.ResponseWriter, *http.Reque
 			return
 		}
 		if r.Method != "GET" && r.Method != "HEAD" && (!s.Edit || status != "active") {
-			writeError(w, forbidden().(*requestError))
+			writeError(w, forbidden())
 			return
 		}
 		data, e := handle(&a)

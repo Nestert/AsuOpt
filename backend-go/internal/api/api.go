@@ -41,6 +41,9 @@ func (s Server) Handler()http.Handler{
     case errors.Is(e,auth.ErrUnauthorized):writeError(w,&requestError{401,"UNAUTHORIZED","Требуется авторизация"})
     default:writeError(w,internal())};return
    }
+   if s.Pilot && strings.HasPrefix(r.URL.Path,"/api/documents/") && r.PathValue("id")!=""{
+    if !s.checkDocumentProject(w,r){return}
+   }
    h(w,r,u)
   }
  }

@@ -58,10 +58,10 @@ class Pilot(unittest.TestCase):
         run('backup', self.snap, '--workspace', self.source)
         run('pilot', self.snap, '--destination', self.dest)
 
-    def request(self, route, body=None, status=200, method=None, binary=False):
+    def request(self, route, body=None, status=200, method=None, binary=False, project=1):
         req = urllib.request.Request(self.url+'/api/'+route, method=method,
             data=None if body is None else json.dumps(body).encode(),
-            headers={'Authorization':'Bearer '+getattr(self,'token',''), 'Content-Type':'application/json'})
+            headers={'X-AsuOpt-Project':str(project),'Authorization':'Bearer '+getattr(self,'token',''), 'Content-Type':'application/json'})
         try:
             response = urllib.request.urlopen(req, timeout=30)
         except urllib.error.HTTPError as e:
@@ -97,6 +97,7 @@ class Pilot(unittest.TestCase):
             result=self.request(base+'devices?offset=9990&limit=50')
             self.assertEqual((result['total'],len(result['items'])),(10000,10))
             self.assertEqual(self.request(base+'devices?q=00001')['total'],1)
+            self.assertEqual(self.request(base+'devices?q=%D0%BA%D0%B8%D0%BF-00001')['total'],1)
             row=self.request(base+'devices/1')
             self.assertEqual(row['revision'],1)
             change={'revision':1,'reference':{'description':'Новый'},'kip':{'manufacturer':'Завод'},
@@ -136,6 +137,9 @@ class Pilot(unittest.TestCase):
         base='v2/projects/1/'
         with serve(self.dest,True) as url:
             self.login(url)
+            self.request('documents/1',status=404,project=2)
+            self.request('documents/1/versions/2/download',status=404,project=2)
+            self.assertTrue(self.request('documents/1/versions/2/pages/1',binary=True).startswith(b'\x89PNG'))
             self.assertEqual(self.request(base+'tasks')['items'][0]['page'],1)
             patch={'revision':1,'links':[{'versionId':2,'page':1}], 'assignments':[{'signalId':1,'count':2}]}
             self.request(base+'devices/1',patch,method='PUT')
