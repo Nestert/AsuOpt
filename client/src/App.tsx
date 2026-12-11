@@ -1,3 +1,4 @@
+import MyWork from "./components/MyWork";
 import React, { useState, useCallback } from 'react';
 // Импортируем патч для совместимости с React 19
 import '@ant-design/v5-patch-for-react-19';
@@ -274,6 +275,11 @@ const InnerApp: React.FC = () => {
                   </Content>
                 </Layout>
               )
+            },
+            {
+              key: 'my-work',
+              label: 'Моя работа',
+              children: <Layout className="content-layout"><Content className="app-content"><MyWork /></Content></Layout>,
             },
             {
               key: 'documents',

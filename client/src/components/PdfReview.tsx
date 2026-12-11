@@ -7,7 +7,7 @@ type Point = { x: number; y: number };
 type Shape = 'stroke' | 'rectangle';
 type Drawing = { shape: Shape; points: Point[] };
 type Annotation = Drawing & { id: number; comment: string; authorId: number; author?: { username: string } };
-type Props = { documentId: number; versionId: number; initialPage?: number };
+type Props = { documentId: number; versionId: number; initialPage?: number; pinned?:boolean; onPageReady?:()=>void };
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 function shapeElement(d: Drawing, color: string) {
   if (d.points.length < 2) return null;
@@ -18,7 +18,7 @@ function shapeElement(d: Drawing, color: string) {
   return <polyline points={d.points.map(p => `${p.x*1000},${p.y*1000}`).join(' ')} fill="none"
     stroke={color} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />;
 }
-export default function PdfReview({ documentId, versionId, initialPage = 1 }: Props) {
+export default function PdfReview({ documentId, versionId, initialPage = 1, pinned=false, onPageReady }: Props) {
   const { user } = useAuth();
   const { message } = App.useApp();
   const [page, setPage] = useState(initialPage);
@@ -42,11 +42,11 @@ export default function PdfReview({ documentId, versionId, initialPage = 1 }: Pr
       .then(([p, a, review]) => {
         if (!alive) return;
         objectUrl = URL.createObjectURL(p.image); setUrl(objectUrl); setPages(p.pages); setAnnotations(a);
-        setAllowed(review.status === 'in_review' && !!user && review.reviewerIds.includes(user.id) &&
+        setAllowed(!pinned && review.status === 'in_review' && !!user && review.reviewerIds.includes(user.id) &&
           !review.decisions.some((d: { reviewerId: number }) => d.reviewerId === user.id));
       }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [documentId, versionId, page, zoom, user]);
+  }, [documentId, versionId, page, zoom, user, pinned]);
   const point = (e: React.PointerEvent<SVGSVGElement>): Point => {
     const rect = e.currentTarget.getBoundingClientRect();
     return { x: clamp((e.clientX-rect.left)/rect.width), y: clamp((e.clientY-rect.top)/rect.height) };
@@ -80,9 +80,9 @@ export default function PdfReview({ documentId, versionId, initialPage = 1 }: Pr
   };
   return <Space direction="vertical" style={{ width:'100%' }}>
     <Space wrap>
-      <Button disabled={page<=1 || busy || !!draft} onClick={() => setPage(p => p-1)}>←</Button>
+      <Button disabled={pinned || page<=1 || busy || !!draft} onClick={() => setPage(p => p-1)}>←</Button>
       <Typography.Text>Страница {page} из {pages}</Typography.Text>
-      <Button disabled={page>=pages || busy || !!draft} onClick={() => setPage(p => p+1)}>→</Button>
+      <Button disabled={pinned || page>=pages || busy || !!draft} onClick={() => setPage(p => p+1)}>→</Button>
       <Button disabled={zoom<=100 || !!draft} onClick={()=>setZoom(z=>Math.max(100,z-50))}>−</Button>
       <Typography.Text>{zoom}%</Typography.Text>
       <Button disabled={zoom>=300 || !!draft} onClick={()=>setZoom(z=>Math.min(300,z+50))}>+</Button>
@@ -94,7 +94,7 @@ export default function PdfReview({ documentId, versionId, initialPage = 1 }: Pr
       !url ? <Spin /> : <div style={{display:'flex', gap:16, alignItems:'flex-start', flexWrap:'wrap'}}>
         <div style={{flex:'1 1 600px', minWidth:0, overflow:'auto',maxHeight:'70vh'}}>
         <div style={{position:'relative', width:`${zoom}%`,lineHeight:0}}>
-          <img src={url} alt={`Страница ${page}`} style={{width:'100%',display:'block'}} draggable={false}/>
+          <img src={url} onLoad={onPageReady} alt={`Страница ${page}`} style={{width:'100%',display:'block'}} draggable={false}/>
           <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Графические замечания"
             style={{position:'absolute',inset:0,width:'100%',height:'100%',touchAction:allowed?'none':'auto',cursor:allowed?'crosshair':'default'}}
             onPointerDown={start} onPointerMove={move} onPointerUp={stop}
