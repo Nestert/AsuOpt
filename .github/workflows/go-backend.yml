@@ -66,7 +66,7 @@ jobs:
       - name: Build React for same-origin Go browser test
         working-directory: client
         env:
-          REACT_APP_API_URL: http://localhost:3000/api
+          REACT_APP_API_URL: /api
         run: npm ci && npm run build
       - name: Install Chromium for Go browser parity
         run: |
@@ -75,4 +75,9 @@ jobs:
       - name: React browser acceptance through Go
         env:
           ASUOPT_E2E_BACKEND: go
+        run: python3 tests/e2e/pdf_review.py
+      - name: React browser acceptance through native Go frontend
+        env:
+          ASUOPT_E2E_BACKEND: go
+          ASUOPT_E2E_DIRECT: '1'
         run: python3 tests/e2e/pdf_review.py

@@ -19,6 +19,7 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "http://localhost:3000"
 GO_MODE = os.environ.get("ASUOPT_E2E_BACKEND") == "go"
+DIRECT_GO = GO_MODE and os.environ.get("ASUOPT_E2E_DIRECT") == "1"
 API = BASE + "/api" if GO_MODE else "http://localhost:3001/api"
 PASSWORD = "Synthetic-test-only-2026!"
 
@@ -80,7 +81,8 @@ def main():
                             "require('./benchmarks/go_board_compare.cjs').seed(process.argv[1],0).catch(e=>{console.error(e);process.exitCode=1})",
                             fixture_name], cwd=ROOT, check=True)
             (fixture / "uploads" / "documents").mkdir(parents=True, exist_ok=True)
-            backend = start([str(ROOT / "backend-go" / "asuopt-go"), "--db",
+            frontend_args = ["--web-root", str(ROOT / "client" / "build"), "--port", "3000"] if DIRECT_GO else []
+            backend = start([str(ROOT / "backend-go" / "asuopt-go"), *frontend_args, "--db",
                              str(fixture / "database.sqlite"), "--write-fixture", "--pdf-worker",
                              str(ROOT / "server" / "src" / "workers" / "render_pdf_page.py")],
                             fixture, {**os.environ, "ASUOPT_GO_JWT_SECRET": "synthetic-browser-fixture-only-2026-test-secret"})
@@ -93,48 +95,52 @@ def main():
                 time.sleep(.25)
             else:
                 raise RuntimeError("Go backend initialization did not complete")
-            # Fixed loopback upstream; this is a test-only same-origin gateway.
-            # The actual React browser makes HTTP requests to the Go handler;
-            # no simulated or intercepted API responses. Production CORS and deployment are separate.
-            port = int(ready.group(1))
-            class Gateway(http.server.SimpleHTTPRequestHandler):
-                def __init__(self, *args, **kwargs):
-                    super().__init__(*args, directory=str(ROOT / "client" / "build"), **kwargs)
-                def forward(self):
-                    if not self.path.startswith("/api/"):
-                        self.send_error(404)
-                        return
-                    length = int(self.headers.get("Content-Length", "0"))
-                    if length < 0 or length > 52 * 1024 * 1024:
-                        self.send_error(413)
-                        return
-                    headers = {k: v for k, v in self.headers.items() if k.lower() in
-                               {"authorization", "content-type", "accept", "range", "if-none-match"}}
-                    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
-                    try:
-                        connection.request(self.command, self.path, self.rfile.read(length), headers)
-                        result = connection.getresponse()
-                        body = result.read()
-                        self.send_response(result.status)
-                        for k, v in result.getheaders():
-                            if k.lower() not in {"connection", "transfer-encoding", "content-length", "date", "server"}:
-                                self.send_header(k, v)
-                        self.send_header("Content-Length", str(len(body)))
-                        self.end_headers()
-                        self.wfile.write(body)
-                    finally:
-                        connection.close()
-                def do_GET(self):
-                    if self.path.startswith("/api/"):
-                        self.forward()
-                    else:
-                        super().do_GET()
-                do_POST = do_PUT = do_DELETE = do_PATCH = forward
-            gateway = http.server.ThreadingHTTPServer(("127.0.0.1", 3000), Gateway)
-            thread = threading.Thread(target=gateway.serve_forever, daemon=True)
-            thread.start()
-            stack.callback(gateway.server_close)
-            stack.callback(gateway.shutdown)
+            if DIRECT_GO:
+                assert int(ready.group(1)) == 3000
+                wait_for(BASE, backend)
+            else:
+                # Fixed loopback upstream; this is a test-only same-origin gateway.
+                # The actual React browser makes HTTP requests to the Go handler;
+                # no simulated or intercepted API responses. Production CORS and deployment are separate.
+                port = int(ready.group(1))
+                class Gateway(http.server.SimpleHTTPRequestHandler):
+                    def __init__(self, *args, **kwargs):
+                        super().__init__(*args, directory=str(ROOT / "client" / "build"), **kwargs)
+                    def forward(self):
+                        if not self.path.startswith("/api/"):
+                            self.send_error(404)
+                            return
+                        length = int(self.headers.get("Content-Length", "0"))
+                        if length < 0 or length > 52 * 1024 * 1024:
+                            self.send_error(413)
+                            return
+                        headers = {k: v for k, v in self.headers.items() if k.lower() in
+                                   {"authorization", "content-type", "accept", "range", "if-none-match"}}
+                        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+                        try:
+                            connection.request(self.command, self.path, self.rfile.read(length), headers)
+                            result = connection.getresponse()
+                            body = result.read()
+                            self.send_response(result.status)
+                            for k, v in result.getheaders():
+                                if k.lower() not in {"connection", "transfer-encoding", "content-length", "date", "server"}:
+                                    self.send_header(k, v)
+                            self.send_header("Content-Length", str(len(body)))
+                            self.end_headers()
+                            self.wfile.write(body)
+                        finally:
+                            connection.close()
+                    def do_GET(self):
+                        if self.path.startswith("/api/"):
+                            self.forward()
+                        else:
+                            super().do_GET()
+                    do_POST = do_PUT = do_DELETE = do_PATCH = forward
+                gateway = http.server.ThreadingHTTPServer(("127.0.0.1", 3000), Gateway)
+                thread = threading.Thread(target=gateway.serve_forever, daemon=True)
+                thread.start()
+                stack.callback(gateway.server_close)
+                stack.callback(gateway.shutdown)
         else:
             fixture = ROOT / "server"
             backend = start(["node", "dist/server.js"], fixture,
