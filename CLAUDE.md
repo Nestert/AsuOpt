@@ -8,7 +8,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Development Commands
 
-### Server (Node.js/Express/TypeScript)
+### Primary Go server
+
+Use `backend-go/cmd/asuopt`, `backend-go/internal/api` and the workspace handlers. Follow `docs/work_instructions.md` and `docs/go-engineering-memo.md`. Use the same-origin React build. Keep assignment changes in project_signals and assignments. Run Go tests and vet, tests/go_runtime.py and tests/e2e/go_runtime_browser.py. Use disposable workspaces for tests. Keep the Go workspace separate from server/database.sqlite.
+
+### Previous server for comparison tests (Node.js/Express/TypeScript)
 ```bash
 cd server
 npm run dev          # Start with nodemon (watches src/)
@@ -35,7 +39,7 @@ npm run lint         # ESLint src/
 cd server && npx jest tests/signalController.test.ts
 ```
 
-## Architecture
+## Previous Express architecture for compatibility tests
 
 ### Overview
 - **Frontend**: React 19 + Ant Design 5 + MUI (dual UI library), TypeScript, no routing (single-page with tabs)

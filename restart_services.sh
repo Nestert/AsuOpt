@@ -1,39 +1,16 @@
-#!/bin/bash
-
-echo "🔄 Перезапуск сервисов АСУ-Оптимизация..."
-
-# Переходим в директорию сервера
-cd server
-
-echo "🛠️  Исправление базы данных..."
-npm run fix-database
-
-if [ $? -eq 0 ]; then
-    echo "✅ База данных исправлена успешно"
-else
-    echo "❌ Ошибка при исправлении базы данных"
-    exit 1
+#!/usr/bin/env bash
+# Start the already-built local Go service in the foreground. Ctrl+C drains it.
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+app="${ASUOPT_BIN:-$root/backend-go/asuopt-go}"
+work="${1:-${ASUOPT_WORKSPACE:-$root/workspace}}"
+if [[ ! -f "$work/pilot.json" ]]; then
+  echo 'Pass an initialized Go workspace as the first argument. See docs/windows-pilot.md.' >&2
+  exit 2
 fi
-
-echo "🚀 Запуск сервера..."
-npm run dev &
-SERVER_PID=$!
-
-# Переходим в директорию клиента
-cd ../client
-
-echo "🌐 Запуск клиента..."
-npm start &
-CLIENT_PID=$!
-
-echo "📋 Сервисы запущены:"
-echo "   Сервер (PID: $SERVER_PID): http://localhost:3001"
-echo "   Клиент (PID: $CLIENT_PID): http://localhost:3000"
-echo ""
-echo "Для остановки нажмите Ctrl+C"
-
-# Ожидаем сигнал завершения
-trap "echo '🛑 Остановка сервисов...'; kill $SERVER_PID $CLIENT_PID; exit" INT TERM
-
-# Ждем завершения процессов
-wait
+if [[ ! -f "$root/client/build/index.html" ]]; then
+  echo 'Build the React client first. See README.md.' >&2
+  exit 2
+fi
+exec "$app" --restored "$work" --edit --web-root "$root/client/build" \
+  --pdf-worker "$root/server/src/workers/render_pdf_page.py" --port "${PORT:-3001}"

@@ -10,6 +10,10 @@ __pycache__/
 /build
 /client/build
 /server/dist
+/workspace/
+/backend-go/asuopt-go
+/backend-go/asuopt-go.exe
+/backend-go/asuopt.exe
 
 # Database
 /server/database.sqlite

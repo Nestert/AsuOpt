@@ -1,6 +1,10 @@
 # Структура базы данных
 
-Проект использует SQLite и ORM Sequelize. Основные модели расположены в `server/src/models`.
+Для рабочего сервера Go используется SQLite. Схему новой установки задаёт [schema.sql](../backend-go/cmd/asuopt/schema.sql). При миграции старых данных применяются [010](../scripts/010_engineering.sql) и [011](../scripts/011_loops.sql). Общий источник данных об оборудовании — device_references. Назначения хранятся в assignments с позицией, проектом и определением из project_signals. Сигналы и подключения связаны через signal_loops. Не меняйте исторические таблицы devices и device_signals. Новый сервер их не заполняет. Резервировать нужно весь рабочий каталог через backup_workspace.py.
+
+## Историческая схема Node.js
+
+Прежний сервер использует SQLite и ORM Sequelize. Основные модели расположены в `server/src/models`.
 
 ## Таблица `devices`
 
