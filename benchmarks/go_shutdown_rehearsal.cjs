@@ -1,7 +1,7 @@
 /** Graceful termination rehearsal; exclusively a freshly seeded synthetic database. */
 const fs=require('fs'),path=require('path'),os=require('os'),assert=require('assert/strict'),crypto=require('crypto');
 const {execFileSync}=require('child_process');
-const {seed,start,stop,secret}=require('./go_board_compare.cjs');
+const {seed,modules,start,stop,secret}=require('./go_board_compare.cjs');
 const root=path.resolve(__dirname,'..');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const query=`import sqlite3,sys,json
@@ -15,7 +15,8 @@ async function main(){
  let svc;
  try{
   fs.mkdirSync(server);fs.mkdirSync(wr);fs.cpSync(path.join(root,'server/dist'),path.join(server,'dist'),{recursive:true});fs.symlinkSync(path.join(root,'server/node_modules'),path.join(server,'node_modules'),'dir');
-  const fixture=await seed(server,1,{projectsFixture:true}),db=path.join(server,'database.sqlite'),marker=path.join(wr,'started'),release=path.join(wr,'release');
+  await seed(server,1,{projectsFixture:true});
+  const token=modules(server).req('jsonwebtoken').sign({id:1},secret,{expiresIn:'24h'}),db=path.join(server,'database.sqlite'),marker=path.join(wr,'started'),release=path.join(wr,'release');
   const source=path.join(root,'server/src/workers/extract_pdf_text.py');
   fs.writeFileSync(path.join(wr,'extract_pdf_text.py'),`import pathlib,time,runpy
 pathlib.Path(${JSON.stringify(marker)}).write_text("started")
@@ -32,7 +33,7 @@ runpy.run_path(${JSON.stringify(source)},run_name="__main__")
   svc=await start(binary,['--db',db,'--write-fixture','--pdf-worker',path.join(wr,'render_pdf_page.py')],{ASUOPT_GO_JWT_SECRET:secret});
   const payload=fs.readFileSync(path.join(upload,'synthetic-1.pdf')),form=new FormData();
   form.append('file',new Blob([payload],{type:'application/pdf'}),'new-revision.pdf');
-  const response=await fetch(svc.url+'/api/documents/1/versions',{method:'POST',headers:{Authorization:'Bearer '+fixture.tokens[0]},body:form});
+  const response=await fetch(svc.url+'/api/documents/1/versions',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});
   const raw=await response.text();assert.equal(response.status,201,raw);const result=JSON.parse(raw);
   assert.equal(result.comparisonStatus,'PENDING');
   await waitFor(()=>fs.existsSync(marker));
