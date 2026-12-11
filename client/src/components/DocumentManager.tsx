@@ -8,10 +8,11 @@ import {
   PlusOutlined, FileOutlined, DiffOutlined, ReloadOutlined, WarningOutlined
 } from '@ant-design/icons';
 import type { UploadFile } from 'antd/es/upload/interface';
-import { documentService } from '../services/api';
+import { apiClient, documentService } from '../services/api';
 import PdfReview from './PdfReview';
 import RemarkRegister from './RemarkRegister';
 import DocumentControlBoard from './DocumentControlBoard';
+import ImpactMatrix from './ImpactMatrix';
 import RevisionReview from './RevisionReview';
 import { useProject } from '../contexts/ProjectContext';
 
@@ -98,6 +99,9 @@ const DocumentManagerContent: React.FC = () => {
   const activeRegistry=useRef({projectId:currentProjectId,page:registryPage,size:registrySize});
   activeRegistry.current={projectId:currentProjectId,page:registryPage,size:registrySize};
   const [boardVisible,setBoardVisible]=useState(false);
+  const [impactVisible,setImpactVisible]=useState(false);
+  const [impactEnabled,setImpactEnabled]=useState(false);
+  useEffect(()=>{let current=true;apiClient.get('/impact/capabilities').then(r=>{if(current)setImpactEnabled(r.data?.preview===true)}).catch(()=>{if(current)setImpactEnabled(false)});return()=>{current=false}},[]);
   const [loading, setLoading] = useState(false);
 
   // Модалка создания документа
@@ -565,6 +569,7 @@ const DocumentManagerContent: React.FC = () => {
       <Space style={{ marginBottom: 16, width: '100%', justifyContent: 'space-between' }}>
         <Typography.Title level={4} style={{ margin: 0 }}>Документы проекта</Typography.Title>
         <Space wrap><Button disabled={!currentProjectId} onClick={()=>setBoardVisible(true)}>Доска контроля</Button>
+        {impactEnabled&&<Button disabled={!currentProjectId} onClick={()=>setImpactVisible(true)}>Матрица влияния</Button>}
         <Button
           type="primary"
           icon={<PlusOutlined />}
@@ -590,6 +595,10 @@ const DocumentManagerContent: React.FC = () => {
           openVersions={id=>void openBoardDocument(id,'versions')}
           openRemarks={id=>void openBoardDocument(id,'remarks')}/>}
       </Modal>
+
+      {impactEnabled&&<Modal title="Матрица влияния изменений" open={impactVisible} footer={null} width="95vw" onCancel={()=>setImpactVisible(false)} destroyOnClose>
+        {impactVisible&&currentProjectId&&<ImpactMatrix key={currentProjectId} projectId={currentProjectId} openDocument={id=>void openBoardDocument(id,'versions')}/>}
+      </Modal>}
 
       {/* Модалка создания */}
       <Modal
