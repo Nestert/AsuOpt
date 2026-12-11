@@ -133,5 +133,6 @@ if __name__=="__main__":
         sys.exit(r.returncode)
     assert sys.argv[2:]==["--controller"]
     with tempfile.TemporaryDirectory(prefix="asuopt-windows-active-") as tmp:
-        main(binary,Path(tmp))
-
+        # Windows runners can expose TEMP through a short-name or junction.
+        # Use the real directory; keep Go's exact non-symlink guard intact.
+        main(binary,Path(tmp).resolve(strict=True))
