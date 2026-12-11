@@ -35,8 +35,27 @@ func TestPreviewProfileIsExplicitAndPortable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if profile.Port != 3002 || profile.Connections != 4 || !profile.WriteFixture || profile.Database != filepath.Join(root, "data", "database.sqlite") {
+	if profile.Port != 3002 || profile.Connections != 4 || !profile.WriteFixture {
 		t.Fatalf("unexpected profile %+v", profile)
+	}
+	// EvalSymlinks may normalize drive-letter/short-name spelling on Windows.
+	// Compare file identity and keep the resolver's containment checks intact.
+	for _, item := range []struct{ actual, expected string }{
+		{profile.Database, "data/database.sqlite"},
+		{profile.Frontend, "web"},
+		{profile.PDFWorker, "workers/render.py"},
+	} {
+		actual, e := os.Stat(item.actual)
+		if e != nil {
+			t.Fatal(e)
+		}
+		expected, e := os.Stat(filepath.Join(root, filepath.FromSlash(item.expected)))
+		if e != nil {
+			t.Fatal(e)
+		}
+		if !os.SameFile(actual, expected) {
+			t.Fatalf("profile path does not identify expected fixture file: %s", item.expected)
+		}
 	}
 	for _, change := range []map[string]any{
 		{"mode": "other"}, {"schema": 2}, {"port": 0}, {"connections": 9},

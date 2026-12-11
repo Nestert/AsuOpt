@@ -26,12 +26,20 @@ jobs:
         working-directory: backend-go
         run: |
           gcc --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go env GOOS GOARCH CGO_ENABLED CC
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go mod download
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go mod verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -mod=readonly ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go vet -mod=readonly ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -mod=readonly -o asuopt-go.exe ./cmd/asuopt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Synthetic Windows path and readback smoke
         run: python -X utf8 benchmarks/go_windows_smoke.py backend-go/asuopt-go.exe
