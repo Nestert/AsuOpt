@@ -23,7 +23,13 @@ func main(){
  marker,e:=os.ReadFile(filepath.Join(filepath.Dir(p),".asuopt-synthetic-fixture"));if e!=nil||string(marker)!="AsuOpt synthetic Go benchmark\n"||filepath.Base(p)!="database.sqlite"{log.Fatal("migration backend refuses non-synthetic DB")}
  secret:=os.Getenv("ASUOPT_GO_JWT_SECRET");if len(secret)<32{log.Fatal("explicit synthetic JWT secret required")}
  query:="mode=ro&_query_only=on&_busy_timeout=5000";if *writeFixture{query="mode=rw&_foreign_keys=on&_busy_timeout=5000&_txlock=immediate";*connections=1}
- uri:=url.URL{Scheme:"file",Path:p,RawQuery:query}
+ // SQLite file URIs require forward slashes and a leading slash before a Windows drive.
+ uriPath:=filepath.ToSlash(p)
+ if volume:=filepath.VolumeName(p);volume!=""{
+  if len(volume)!=2||volume[1]!=':'{log.Fatal("only local fixture paths supported")}
+  uriPath="/"+uriPath
+ }
+ uri:=url.URL{Scheme:"file",Path:uriPath,RawQuery:query}
  db,e:=sql.Open("sqlite3",uri.String());if e!=nil{log.Fatal(e)};defer db.Close()
  db.SetMaxOpenConns(*connections);db.SetMaxIdleConns(*connections)
  if e=db.Ping();e!=nil{log.Fatal(e)}
