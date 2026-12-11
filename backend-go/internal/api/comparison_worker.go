@@ -148,11 +148,18 @@ func (s Server) extractVersion(ctx context.Context, v version) (extractedPDF, er
 	return result, e
 }
 func (s Server) runVersionComparison(id int64, base, target version) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	_ = s.runVersionComparisonContext(context.Background(), id, base, target)
+}
+func (s Server) runVersionComparisonContext(parent context.Context, id int64, base, target version) error {
+	ctx, cancel := context.WithTimeout(parent, 5*time.Minute)
 	defer cancel()
 	now := func() string { return time.Now().UTC().Format("2006-01-02 15:04:05.000 +00:00") }
-	if _, e := s.DB.ExecContext(ctx, "UPDATE document_comparisons SET status='RUNNING',started_at=? WHERE id=?", now(), id); e != nil {
-		return
+	claim, e := s.DB.ExecContext(ctx, "UPDATE document_comparisons SET status='RUNNING',started_at=? WHERE id=? AND status IN ('PENDING','RUNNING')", now(), id)
+	if e != nil {
+		return e
+	}
+	if n, e := claim.RowsAffected(); e != nil || n != 1 {
+		return fmt.Errorf("comparison is not recoverable")
 	}
 	status := "DONE"
 	warnings := []string{}
@@ -233,5 +240,6 @@ func (s Server) runVersionComparison(id int64, base, target version) {
 		b, _ := json.Marshal(warnings)
 		warning = string(b)
 	}
-	_, _ = s.DB.ExecContext(ctx, "UPDATE document_comparisons SET status=?,report_text=?,report_json=?,warnings=?,finished_at=? WHERE id=?", status, report, string(raw), warning, now(), id)
+	_, e = s.DB.ExecContext(ctx, "UPDATE document_comparisons SET status=?,report_text=?,report_json=?,warnings=?,finished_at=? WHERE id=? AND status='RUNNING'", status, report, string(raw), warning, now(), id)
+	return e
 }
