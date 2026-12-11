@@ -20,7 +20,8 @@ test('loads matching snapshot and previews without writing or claiming clearance
  expect(compare).toBeDisabled();
  fireEvent.change(screen.getByLabelText('Файл исходного снимка'),{target:{files:[file(baseline)]}});
  await screen.findByText('Снимок выбран:');
- await waitFor(()=>{const current=screen.getByRole('button',{name:'Сравнить с текущим'});expect(current).toBeEnabled();expect(current).not.toHaveClass('ant-btn-loading')});
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Сравнить с текущим'})).toBeEnabled());
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Сравнить с текущим'})).not.toHaveClass('ant-btn-loading'));
  fireEvent.click(screen.getByRole('button',{name:'Сравнить с текущим'}));
  await waitFor(()=>expect(apiClient.post).toHaveBeenCalled());
  expect(await screen.findByText('Тестовый Э3')).toBeVisible();
