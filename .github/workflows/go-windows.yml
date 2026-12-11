@@ -96,6 +96,7 @@ jobs:
           npm --prefix server run build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $app = "$env:RUNNER_TEMP/check/AsuOpt"
+          $env:PILOT_PACKAGE = $app
           $env:PILOT_BIN = "$app/AsuOpt.exe"
           $env:PATH = "$app/python;$env:PATH"
           & "$app/python/python.exe" -X utf8 tests/pilot.py

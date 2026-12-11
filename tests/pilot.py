@@ -4,18 +4,20 @@ import io, zipfile, hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfil
 import urllib.request, urllib.error
 from contextlib import contextmanager, closing
 ROOT = Path(__file__).resolve().parents[1]
-TOOL = ROOT/'scripts/backup_workspace.py'
+PACKAGE = Path(os.environ['PILOT_PACKAGE']) if os.environ.get('PILOT_PACKAGE') else None
+TOOL = (PACKAGE or ROOT)/'scripts/backup_workspace.py'
+WORKER = (PACKAGE/'workers' if PACKAGE else ROOT/'server/src/workers')/'render_pdf_page.py'
 GO = Path(os.environ.get('PILOT_BIN', ROOT/'backend-go/asuopt-go')).resolve()
 def run(*args):
     subprocess.run([sys.executable, str(TOOL), *args], check=True, stdout=subprocess.DEVNULL)
 
 @contextmanager
 def serve(path, edit=False, web=False):
-    cmd = [GO, '--restored', path, '--pdf-worker', ROOT/'server/src/workers/render_pdf_page.py']
+    cmd = [GO, '--restored', path, '--pdf-worker', WORKER]
     if edit:
         cmd.append('--edit')
-    if web:
-        cmd.extend(['--web-root', ROOT/'client/build'])
+    if web or PACKAGE:
+        cmd.extend(['--web-root', PACKAGE/'web' if PACKAGE else ROOT/'client/build'])
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as process:
         try:
             line = process.stdout.readline().strip()
@@ -76,11 +78,19 @@ class Pilot(unittest.TestCase):
         self.token=self.request('auth/login',{'username':f'bench-user-{uid}', 'password':'synthetic-only'})['token']
 
     def test_restore(self):
-        self.prepare()
+        run('backup',self.snap,'--workspace',self.source)
+        # The Windows ANSI code page cannot represent the destination name.
+        # Check the actual bytes returned to a caller redirecting stdout.
+        output=subprocess.check_output([sys.executable,TOOL,'pilot',self.snap,'--destination',self.dest],
+                                       env={**os.environ,'PYTHONIOENCODING':'cp1252'})
+        self.assertIn(self.dest.name, output.decode('utf-8'))
         db = self.dest/'server/database.sqlite'
         before = hashlib.sha256(db.read_bytes()).hexdigest()
         with serve(self.dest) as url:
             self.login(url)
+            if PACKAGE:
+                with urllib.request.urlopen(url+'/',timeout=10) as response:
+                    self.assertIn(b'id="root"',response.read())
             self.assertFalse(self.request('pilot')['writable'])
             self.request('projects',{},403)
             self.assertEqual({row['id'] for row in self.request('projects')},{1,2})
@@ -103,7 +113,7 @@ class Pilot(unittest.TestCase):
             self.assertEqual(self.request('pilot')['unresolved'],1)
             self.assertEqual(self.request('v2/projects/1/devices/1')['assignments'],[])
         result=subprocess.run([GO,'--restored',self.dest,'--edit','--pdf-worker',
-            ROOT/'server/src/workers/render_pdf_page.py'],capture_output=True,timeout=15)
+            WORKER],capture_output=True,timeout=15)
         self.assertNotEqual(result.returncode,0)
         self.assertIn(b'unresolved legacy links',result.stderr)
         with (self.snap/'server/database.sqlite').open('ab') as file:

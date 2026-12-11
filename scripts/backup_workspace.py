@@ -209,6 +209,11 @@ def main():
 
 
 if __name__ == '__main__':
+    # Windows may use a legacy code page for a redirected console. Emitting
+    # the verified path must never turn a successful restore into a failure.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='backslashreplace')
     try:
         main()
     except (ValueError, OSError, sqlite3.Error) as error:
