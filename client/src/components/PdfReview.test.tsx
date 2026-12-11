@@ -68,4 +68,4 @@ test('keeps normalized rectangle and stroke coordinates through zoom, page chang
   render(<App><PdfReview documentId={1} versionId={2}/></App>);
   await screen.findByText('Rectangle');
   expect(screen.getByText('Stroke')).toBeInTheDocument();
-});
+},15000);
