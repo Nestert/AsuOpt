@@ -29,10 +29,10 @@ const maxChanges=1000
 const maxCauses=25000
 
 func validKey(k ObjectKey) bool {
- return k.ID>0&&(k.Kind=="device_reference"||k.Kind=="physical_instance"||k.Kind=="signal")
+ return k.ID>0&&(k.Kind=="device_reference"||k.Kind=="physical_instance"||k.Kind=="signal"||k.Kind=="signal_assignment")
 }
 func validField(f string) bool {
- switch f {case "tag","name","cabinet","range","quantity","type","voltage","connection","unit","manufacturer","article","system":return true}
+ switch f {case "tag","name","cabinet","range","quantity","type","voltage","connection","unit","manufacturer","article","system","scale","reference","signal":return true}
  return false
 }
 func nonblank(v string,n int)bool{return len(v)<=n&&strings.TrimSpace(v)!=""}
