@@ -27,6 +27,7 @@ func(s Server) createDocument(w http.ResponseWriter,r *http.Request,u auth.User)
  f,h,e:=r.FormFile("file");if e!=nil{writeError(w,bad("MISSING_FILE","Файл обязателен"));return};defer f.Close()
  if h.Size>maxDocumentBytes{uploadTooLarge(w);return}
  project,e:=strconv.Atoi(r.FormValue("projectId"));if e!=nil{writeError(w,bad("INVALID_PROJECT_ID","Укажите projectId"));return}
+ if s.Pilot{var status string;if s.DB.QueryRowContext(r.Context(),"SELECT status FROM projects WHERE id=?",project).Scan(&status)!=nil||status!="active"{writeError(w,&requestError{403,"ARCHIVED","Проект недоступен для записи"});return}}
  filename:=filepath.Base(strings.ReplaceAll(h.Filename,"\\","/"))
  if filename=="."||filename==".."||filename==""{writeError(w,bad("MISSING_FILE","Файл обязателен"));return}
  root:=filepath.Join(s.FixtureRoot,"uploads","documents")
@@ -48,6 +49,7 @@ func(s Server) createDocument(w http.ResponseWriter,r *http.Request,u auth.User)
  var d document;var v version
  e=d.scan(tx.QueryRowContext(r.Context(),"SELECT "+docColumns+" FROM documents WHERE id=?",id));if e!=nil{writeError(w,internal());return}
  e=v.scan(tx.QueryRowContext(r.Context(),"SELECT "+versionColumns+" FROM document_versions WHERE id=?",vid));if e!=nil{writeError(w,internal());return}
+ if s.Pilot{sum,err:=fileDigest(s.FixtureRoot,storage);if err!=nil{writeError(w,internal());return};if _,err=tx.Exec("INSERT INTO pilot_files VALUES(?,?)",vid,sum);err!=nil{writeError(w,internal());return}}
  if e=tx.Commit();e!=nil{writeError(w,internal());return};committed=true
  value:=d.value();value["latestVersion"]=v.value();writeJSON(w,201,value)
 }
@@ -88,6 +90,7 @@ func(s Server) uploadVersion(w http.ResponseWriter,r *http.Request,u auth.User){
   res,e=tx.ExecContext(r.Context(),"INSERT INTO document_comparisons(document_id,base_version_id,target_version_id,status,created_at) VALUES(?,?,?,'PENDING',?)",id,previous.id,v.id,now)
   if e!=nil{writeError(w,internal());return};comparisonID,e=res.LastInsertId();if e!=nil{writeError(w,internal());return}
  }
+ if s.Pilot{sum,err:=fileDigest(s.FixtureRoot,storage);if err!=nil{writeError(w,internal());return};if _,err=tx.Exec("INSERT INTO pilot_files VALUES(?,?)",vid,sum);err!=nil{writeError(w,internal());return}}
  if e=tx.Commit();e!=nil{writeError(w,internal());return};committed=true
  value:=v.value();value["comparisonId"]=nil;value["comparisonStatus"]=nil
  if comparisonID!=0{value["comparisonId"]=comparisonID;value["comparisonStatus"]="PENDING";s.scheduleVersionComparison(comparisonID,previous,v)}

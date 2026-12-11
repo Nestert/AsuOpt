@@ -32,6 +32,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useImpact } from '../workspace/useImpact';
 import { useUrl, positive, useDraft } from '../workspace/location';
 import { documentService } from '../services/api';
+import { pilot, usePilot, useProjectData } from '../workspace/pilot';
 import PdfReview from './PdfReview';
 import RemarkRegister from './RemarkRegister';
 import DocumentControlBoard from './DocumentControlBoard';
@@ -118,7 +119,8 @@ const comparisonStatusTag = (status: string | null | undefined) => {
 const DocumentManagerContent: React.FC = () => {
   const { message } = App.useApp();
   const { currentProjectId, currentProject } = useProject();
-  const readonly = currentProject?.status === 'archived';
+  const mode = usePilot();
+  const readonly = currentProject?.status === 'archived' || (pilot && !mode.data?.writable);
   const { params, change } = useUrl();
   const client = useQueryClient();
   const impactEnabled = useImpact().data;
@@ -140,6 +142,9 @@ const DocumentManagerContent: React.FC = () => {
   const loadDocuments = () =>
     client.invalidateQueries({ queryKey: ['project', currentProjectId, 'documents'] });
   const docId = positive(params.get('doc'), 0);
+  const links = useProjectData<{
+    items: { id: number; posDesignation: string; page: number; version: number }[];
+  }>(currentProjectId || 0, 'documents/' + docId + '/devices', {}, pilot && !!docId && !!currentProjectId);
   const remarks = params.get('remarks') === '1';
   const selected = useQuery<DocumentRecord>({
     queryKey: ['project', currentProjectId, 'documents', 'detail', docId],
@@ -207,6 +212,14 @@ const DocumentManagerContent: React.FC = () => {
     setReportVisible(false);
     setPdfDirty(false);
   }, [docId]);
+
+  useEffect(() => {
+    const version = history.data?.find((v) => v.id === positive(params.get('version'), 0));
+    if (versionsDoc && version && params.get('sheet')) {
+      setPdfTarget({ doc: versionsDoc, version, page: positive(params.get('sheet')) });
+      change({ sheet: null, version: null }, true);
+    }
+  }, [versionsDoc, history.data, params, change]);
 
   // Очистка polling при unmount
   useEffect(() => {
@@ -469,7 +482,7 @@ const DocumentManagerContent: React.FC = () => {
             />
           </Tooltip>
           <Popconfirm
-            disabled={readonly}
+            disabled={readonly || pilot}
             title="Удалить документ и все его версии?"
             onConfirm={() => handleDelete(record.id)}
             okText="Удалить"
@@ -477,7 +490,7 @@ const DocumentManagerContent: React.FC = () => {
           >
             <Tooltip title="Удалить">
               <Button
-                disabled={readonly}
+                disabled={readonly || pilot}
                 aria-label="Удалить документ"
                 icon={<DeleteOutlined />}
                 size="small"
@@ -490,6 +503,7 @@ const DocumentManagerContent: React.FC = () => {
     },
   ];
 
+  const linkedDevices = links.data?.items || [];
   const versionColumns = [
     {
       title: 'Версия',
@@ -500,6 +514,17 @@ const DocumentManagerContent: React.FC = () => {
         <Space direction="vertical" size={0}>
           <Tag color="blue">Рев. {record.review?.revisionLabel || v}</Tag>
           <Tag>{reviewLabel[record.review?.status || 'draft']}</Tag>
+          {linkedDevices
+            .filter((l) => l.version === record.versionNumber)
+            .map((l) => (
+              <button
+                className="record-name"
+                key={l.id + '-' + l.page}
+                onClick={() => change({ section: 'devices', device: l.id, doc: null, remarks: null })}
+              >
+                {l.posDesignation} · л. {l.page}
+              </button>
+            ))}
         </Space>
       ),
     },

@@ -9,13 +9,14 @@ import (
  "fmt"
  "net/http"
  "strconv"
+ "strings"
  "time"
 
  "github.com/Nestert/AsuOpt/backend-go/internal/auth"
  "github.com/Nestert/AsuOpt/backend-go/internal/board"
 )
 
-type Server struct { DB *sql.DB; Secret []byte; WriteFixture bool; FixtureRoot, PDFWorker string; ComparisonJobs *ComparisonJobs }
+type Server struct { Pilot,Edit bool; Unresolved int; DB *sql.DB; Secret []byte; WriteFixture bool; FixtureRoot, PDFWorker string; ComparisonJobs *ComparisonJobs }
 type requestError struct{ Status int; Code,Message string }
 func bad(code,msg string)*requestError{return &requestError{400,code,msg}}
 func missing(msg string)*requestError{return &requestError{404,"NOT_FOUND",msg}}
@@ -42,6 +43,21 @@ func (s Server) Handler()http.Handler{
    }
    h(w,r,u)
   }
+ }
+ if s.Pilot {
+  for pattern,op:=range map[string]operation{
+   "GET /documents/{id}/devices":(*workspace).linkedDevices,
+   "GET /quality":(*workspace).preview,"GET /tasks":(*workspace).tasks,"POST /copy":(*workspace).copyProject,
+   "GET /issues":(*workspace).issues,"POST /issues":(*workspace).issue,
+   "GET /issues/{number}":(*workspace).download,"GET /issues/{number}/compare":(*workspace).compare,
+   "GET /devices":(*workspace).devices, "GET /devices/{id}":(*workspace).card,
+   "POST /devices":(*workspace).save,"PUT /devices/{id}":(*workspace).save,
+   "GET /export":(*workspace).export,"GET /catalog":(*workspace).catalog,
+  }{
+   method,path,_:=strings.Cut(pattern," ")
+   mux.HandleFunc(method+" /api/v2/projects/{project}"+path,wrap(s.endpoint(op)))
+  }
+  mux.HandleFunc("GET /api/pilot",wrap(func(w http.ResponseWriter,r *http.Request,u auth.User){writeJSON(w,200,map[string]any{"writable":s.Edit,"unresolved":s.Unresolved})}))
  }
  mux.HandleFunc("POST /api/auth/register",s.register)
  mux.HandleFunc("POST /api/auth/login",s.login)
@@ -141,6 +157,7 @@ func (s Server) Handler()http.Handler{
   w.Header().Set("X-Content-Type-Options","nosniff")
   w.Header().Set("Cache-Control","no-store")
   if !applyLimits(w,r,apiLimiter,authLimiter){return}
+  if s.Pilot&&!s.pilotAllowed(w,r){return}
   mux.ServeHTTP(w,r)
  })
 }

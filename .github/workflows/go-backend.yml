@@ -1,7 +1,13 @@
 name: Go backend migration
 on:
+  push:
+    branches: [master]
   pull_request:
     paths:
+      - 'scripts/**'
+      - 'tests/pilot.py'
+      - 'tests/e2e/pilot_browser.py'
+      - 'server/src/migrations/**'
       - 'backend-go/**'
       - 'server/src/services/comparisonService.ts'
       - 'server/src/workers/extract_pdf_text.py'
@@ -22,15 +28,17 @@ on:
 jobs:
   contract:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    container: mcr.microsoft.com/playwright/python:v1.51.0-noble
+    timeout-minutes: 22
     env:
       CGO_ENABLED: '1'
       PUPPETEER_SKIP_DOWNLOAD: 'true'
     steps:
+      - run: apt-get update && apt-get install -y build-essential git
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: server/package-lock.json
       - uses: actions/setup-go@v5
@@ -57,6 +65,8 @@ jobs:
           go build -mod=readonly -o asuopt-go ./cmd/asuopt
           go mod verify
           cat go.sum
+      - name: Restored workspace acceptance
+        run: python3 tests/pilot.py
       - name: Cross-backend HTTP contract tests
         run: node benchmarks/go_backend_contract.cjs backend-go/asuopt-go
       - name: Current backend synthetic performance
@@ -77,7 +87,7 @@ jobs:
       - name: Install Chromium for Go browser parity
         run: |
           python3 -m pip install playwright==1.51.0
-          python3 -m playwright install --with-deps chromium
+          python3 -c "from playwright.sync_api import sync_playwright; import os; p=sync_playwright().start(); assert os.path.isfile(p.chromium.executable_path); p.stop()"
       - name: React browser acceptance through Go
         env:
           ASUOPT_E2E_BACKEND: go
@@ -87,3 +97,11 @@ jobs:
           ASUOPT_E2E_BACKEND: go
           ASUOPT_E2E_DIRECT: '1'
         run: python3 tests/e2e/pdf_review.py
+
+      - name: Build and exercise restored pilot at five viewport sizes
+        env:
+          REACT_APP_API_URL: /api
+          REACT_APP_PILOT: '1'
+        run: |
+          npm --prefix client run build
+          python3 tests/e2e/pilot_browser.py

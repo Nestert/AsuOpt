@@ -20,7 +20,9 @@ import { Navigation, useUrl, useCompact } from './workspace/location';
 import { useImpact } from './workspace/useImpact';
 import Login from './components/Login';
 import Register from './components/Register';
+import { pilot, usePilot } from './workspace/pilot';
 import './App.css';
+const Engineering = lazy(() => import('./workspace/Engineering'));
 
 const Registry = lazy(() => import('./workspace/Devices'));
 const Signals = lazy(() => import('./components/SignalManagement'));
@@ -63,45 +65,67 @@ function Workspace() {
   const [menu, setMenu] = useState(false);
   const compact = useCompact(1060);
   const capabilities = useImpact();
-  const groups = [
-    {
-      title: 'Оборудование',
-      icon: <AppstoreOutlined />,
-      items: [
-        ['devices', 'Устройства'],
-        ['signals', 'Сводка сигналов'],
-        ['definitions', 'Типы сигналов'],
-      ],
-    },
-    {
-      title: 'Документация',
-      icon: <FileTextOutlined />,
-      items: [
-        ['documents', 'Реестр документов'],
-        ['board', 'Доска контроля'],
-        ...(capabilities.data ? [['impact', 'Матрица влияния']] : []),
-      ],
-    },
-    {
-      title: 'Обмен',
-      icon: <SwapOutlined />,
-      items: [...(admin && !archived ? [['import', 'Импорт данных']] : []), ['export', 'Экспорт данных']],
-    },
-    ...(admin && !archived
-      ? [{ title: 'Сервис', icon: <ToolOutlined />, items: [['database', 'Управление БД']] }]
-      : []),
-  ];
+  const mode = usePilot();
+  const groups = pilot
+    ? [
+        {
+          title: 'Оборудование',
+          icon: <AppstoreOutlined />,
+          items: [
+            ['devices', 'Устройства'],
+            ['quality', 'Проверка проекта'],
+          ],
+        },
+        {
+          title: 'Документация',
+          icon: <FileTextOutlined />,
+          items: [
+            ['documents', 'Реестр документов'],
+            ['board', 'Доска контроля'],
+            ['tasks', 'Моя работа'],
+            ['issues', 'Выпуски'],
+          ],
+        },
+      ]
+    : [
+        {
+          title: 'Оборудование',
+          icon: <AppstoreOutlined />,
+          items: [
+            ['devices', 'Устройства'],
+            ['signals', 'Сводка сигналов'],
+            ['definitions', 'Типы сигналов'],
+          ],
+        },
+        {
+          title: 'Документация',
+          icon: <FileTextOutlined />,
+          items: [
+            ['documents', 'Реестр документов'],
+            ['board', 'Доска контроля'],
+            ...(capabilities.data ? [['impact', 'Матрица влияния']] : []),
+          ],
+        },
+        {
+          title: 'Обмен',
+          icon: <SwapOutlined />,
+          items: [...(admin && !archived ? [['import', 'Импорт данных']] : []), ['export', 'Экспорт данных']],
+        },
+        ...(admin && !archived
+          ? [{ title: 'Сервис', icon: <ToolOutlined />, items: [['database', 'Управление БД']] }]
+          : []),
+      ];
   const section = params.get('section') || 'devices';
   const go = (key: string) => {
     setMenu(false);
-    change({ section: key, doc: null, remarks: null });
+    change({ section: key, doc: null, remarks: null, device: null, sheet: null, version: null });
   };
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ['project', project?.id] });
     void refreshProjects();
   };
   function page() {
-    if (section === 'projects') return <Projects />;
+    if (!pilot && section === 'projects') return <Projects />;
     if (loading) return <Loading />;
     if (failed)
       return (
@@ -122,6 +146,19 @@ function Workspace() {
         </Empty>
       );
     const id = project.id;
+    if (pilot) {
+      if (mode.isPending) return <Loading />;
+      if (mode.isError)
+        return (
+          <Alert
+            type="error"
+            message="Локальная копия недоступна"
+            action={<Button onClick={() => mode.refetch()}>Повторить</Button>}
+          />
+        );
+      if (section === 'documents' || section === 'board') return <Documents />;
+      return <Engineering project={id} readonly={archived || !mode.data.writable} admin={admin} />;
+    }
     if (section === 'devices') return <Registry projectId={id} admin={admin} readonly={archived} />;
     if (section === 'signals' || section === 'definitions') return <Signals />;
     if (section === 'impact' && capabilities.isPending) return <Loading />;
@@ -264,6 +301,12 @@ function Workspace() {
           </section>
         ))}
       </Drawer>
+      {pilot && mode.data && (
+        <div className="pilot-mode">
+          Локальная копия · {mode.data.writable ? 'Редактирование' : 'Только чтение'}
+          {mode.data.unresolved ? ' · Неразрешённые связи — ' + mode.data.unresolved : ''}
+        </div>
+      )}
       {archived && <div className="archive">Архивный проект. Доступен просмотр данных.</div>}
       <main className={'main main-' + section} key={project?.id}>
         <Suspense fallback={<Loading />}>{page()}</Suspense>
@@ -307,7 +350,7 @@ function Gate() {
         {register ? (
           <Register onSwitchToLogin={() => set(false)} />
         ) : (
-          <Login onSwitchToRegister={() => set(true)} />
+          <Login onSwitchToRegister={pilot ? undefined : () => set(true)} />
         )}
       </div>
     </div>
