@@ -18,7 +18,7 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '18'
+        node-version: '24'
         cache: 'npm'
         cache-dependency-path: server/package-lock.json
 
@@ -48,6 +48,7 @@ jobs:
 
   test-frontend:
     runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright/python:v1.51.0-noble
 
     steps:
     - uses: actions/checkout@v4
@@ -55,7 +56,7 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '18'
+        node-version: '24'
         cache: 'npm'
         cache-dependency-path: client/package-lock.json
 
@@ -91,7 +92,7 @@ jobs:
     - name: Install Chromium and PDF preview dependencies
       run: |
         python3 -m pip install -r server/requirements-documents.txt playwright==1.51.0
-        python3 -m playwright install --with-deps chromium
+        python3 -c "from playwright.sync_api import sync_playwright; import os; p=sync_playwright().start(); assert os.path.isfile(p.chromium.executable_path); p.stop()"
 
     - name: Browser smoke test for PDF review
       run: python3 tests/e2e/pdf_review.py
@@ -109,7 +110,7 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '18'
+        node-version: '24'
         cache: 'npm'
         cache-dependency-path: |
           server/package-lock.json

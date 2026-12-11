@@ -4,7 +4,7 @@
 
 ## План и критерии
 
-1. Go foundation: native HTTP, конфигурация/SQLite, совместимый JWT, read-only регистры и доска. Начальная сборка только на синтетической БД, не развернуть в production.
+1. Go foundation: native HTTP, конфигурация/SQLite, совместимый JWT, read-only регистры и доска. Для отдельного локального пилота добавлен режим [проверенной копии](windows-pilot.md). Рабочая база остаётся на Node.js.
 2. Авторизация (login/register, bcrypt, ограничения запросов, токены), проекты и все справочники, CRUD и транзакции.
 3. Жизненный цикл документации: запись ревизий/замечаний, загрузка/скачивание, файлы и PDF worker, аудит и сравнение.
 4. Устройства, КИП, ЗРА, сигналы и связи; валидация, экспорт/импорт и управление БД.
@@ -218,3 +218,17 @@ and write gate remain mandatory, and the JWT secret is supplied via the
 environment rather than the JSON. The profile rejects unknown fields, invalid
 paths, incompatible schema versions and mixed CLI overrides. This does not
 prepare or authorise an existing-data migration.
+## Проектные маршруты пилота
+
+Запуск с --restored использует отдельную схему 010. GET /api/pilot сообщает writable и unresolved. Все проектные маршруты имеют префикс /api/v2/projects/{projectId}. Архив доступен для чтения. Выдача и копирование доступны администратору в режиме --edit.
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | /devices | items, total, limit, offset, группы и суммы. Поддерживает q, system, category, deviceType, sort и order |
+| POST, GET/PUT | /devices, /devices/{id} | Создание, чтение, транзакционное сохранение с revision. Конфликт возвращает 409 |
+| GET | /catalog, /documents/{id}/devices | Справочники и обратные ссылки |
+| GET | /export | Реестр XLSX с областью scope=all, filter или selected и ids через запятую |
+| POST | /copy | Независимый проект с name и code |
+| GET | /tasks, /quality | Очередь пользователя, предварительная проверка и token состава |
+| GET, POST | /issues | Журнал и выдача по token с comment. Устаревший token возвращает 409 |
+| GET | /issues/{number}, /issues/{number}/compare?base=N | Выдача сохранённого ZIP и сравнение с предыдущим выпуском |

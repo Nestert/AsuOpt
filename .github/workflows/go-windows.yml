@@ -1,7 +1,14 @@
 name: Go native Windows validation
 on:
+  push:
+    branches: [master]
   pull_request:
     paths:
+      - 'scripts/**'
+      - 'tests/pilot.py'
+      - 'server/src/migrations/**'
+      - 'client/**'
+      - 'server/src/workers/**'
       - 'backend-go/**'
       - 'benchmarks/go_windows_smoke.py'
       - 'benchmarks/go_windows_active_pdf.py'
@@ -14,6 +21,7 @@ jobs:
       contents: read
     env:
       CGO_ENABLED: '1'
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -58,3 +66,41 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $py -X utf8 -B benchmarks/go_windows_active_pdf.py backend-go/asuopt-go.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build local React
+        working-directory: client
+        env:
+          REACT_APP_API_URL: /api
+          REACT_APP_PILOT: '1'
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+      - name: Package Windows application
+        run: |
+          python -m pip install --target "$env:RUNNER_TEMP/pdf" -r server/requirements-documents.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/windows_package.py --python "$env:pythonLocation" --packages "$env:RUNNER_TEMP/pdf" --exe backend-go/asuopt-go.exe --output AsuOpt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive AsuOpt.zip -DestinationPath "$env:RUNNER_TEMP/check"
+          & "$env:RUNNER_TEMP/check/AsuOpt/python/python3.exe" -I -c "import fitz, sqlite3"
+      - name: Exercise packaged executable on isolated SQLite copies
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: |
+          npm --prefix server ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix server run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $app = "$env:RUNNER_TEMP/check/AsuOpt"
+          $env:PILOT_PACKAGE = $app
+          $env:PILOT_BIN = "$app/AsuOpt.exe"
+          $env:PATH = "$app/python;$env:PATH"
+          & "$app/python/python.exe" -X utf8 tests/pilot.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: AsuOpt.zip

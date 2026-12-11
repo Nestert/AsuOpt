@@ -62,7 +62,7 @@ func withFrontend(api http.Handler, buildDir, dataDir string) (http.Handler, fun
 			name = "index.html"
 		}
 		switch name {
-		case "index.html", "favicon.ico", "manifest.json", "asset-manifest.json", "logo192.png", "logo512.png", "robots.txt":
+		case "index.html", "asuopt.svg", "favicon.ico", "manifest.json", "asset-manifest.json", "logo192.png", "logo512.png", "robots.txt":
 		default:
 			if !strings.HasPrefix(name, "static/") {
 				http.NotFound(w, r)

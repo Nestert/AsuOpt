@@ -18,7 +18,7 @@ import(
  "github.com/mattn/go-sqlite3"
 )
 func(s Server) allowWrite(w http.ResponseWriter)bool{
- if !s.WriteFixture{writeError(w,&requestError{503,"WRITE_DISABLED","Запись разрешена только в тестовом режиме"});return false};return true
+ if !s.WriteFixture&&!s.Edit{writeError(w,&requestError{503,"WRITE_DISABLED","Запись разрешена только в тестовом режиме"});return false};return true
 }
 func projectObject(w http.ResponseWriter,r *http.Request)(map[string]json.RawMessage,bool){
  r.Body=http.MaxBytesReader(w,r.Body,1<<20);dec:=json.NewDecoder(r.Body)
