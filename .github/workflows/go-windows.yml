@@ -41,5 +41,5 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -mod=readonly -o asuopt-go.exe ./cmd/asuopt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Synthetic Windows path and readback smoke
+      - name: Synthetic Windows path, readback and graceful console stop
         run: python -X utf8 benchmarks/go_windows_smoke.py backend-go/asuopt-go.exe
