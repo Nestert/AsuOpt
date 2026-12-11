@@ -15,7 +15,7 @@ import (
  "github.com/Nestert/AsuOpt/backend-go/internal/board"
 )
 
-type Server struct { DB *sql.DB; Secret []byte; WriteFixture bool; FixtureRoot, PDFWorker string }
+type Server struct { DB *sql.DB; Secret []byte; WriteFixture bool; FixtureRoot, PDFWorker string; ComparisonJobs *ComparisonJobs }
 type requestError struct{ Status int; Code,Message string }
 func bad(code,msg string)*requestError{return &requestError{400,code,msg}}
 func missing(msg string)*requestError{return &requestError{404,"NOT_FOUND",msg}}

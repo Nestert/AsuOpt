@@ -90,7 +90,6 @@ func(s Server) uploadVersion(w http.ResponseWriter,r *http.Request,u auth.User){
  }
  if e=tx.Commit();e!=nil{writeError(w,internal());return};committed=true
  value:=v.value();value["comparisonId"]=nil;value["comparisonStatus"]=nil
- if comparisonID!=0{value["comparisonId"]=comparisonID;value["comparisonStatus"]="PENDING";go s.runVersionComparison(comparisonID,previous,v)}
+ if comparisonID!=0{value["comparisonId"]=comparisonID;value["comparisonStatus"]="PENDING";s.scheduleVersionComparison(comparisonID,previous,v)}
  writeJSON(w,201,value)
 }
-
