@@ -392,6 +392,75 @@ async function reviewParity(binary,tmp,source,jwt){
  assert.deepEqual(hashes(dirs[0]),hashes(source));assert.deepEqual(hashes(dirs[1]),hashes(source));
  console.log('GO_REVIEW_CLONED_DB_PASS='+count+' equivalent cases and normalized review/timing/version/remark/annotation rows, parallel approvals and immutable PDF SHA');
 }
+// Independent, empty project fixture: data must flow from CSV through the
+// actual Go catalog to assigned signals and downloaded engineering documents.
+async function engineeringAcceptance(binary){
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'asuopt-go-engineering-')),server=path.join(tmp,'server');
+ let go;
+ try{
+  fs.mkdirSync(server);fs.mkdirSync(path.join(server,'uploads'));
+  fs.cpSync(path.join(root,'server/dist'),path.join(server,'dist'),{recursive:true});
+  fs.symlinkSync(path.join(root,'server/node_modules'),path.join(server,'node_modules'),'dir');
+  const fixture=await seed(server,0),pid=fixture.projectId;
+  const jwt=modules(server).req('jsonwebtoken'),ExcelJS=modules(server).req('exceljs');
+  const admin=jwt.sign({id:19},secret,{expiresIn:'24h'}),user=jwt.sign({id:1},secret,{expiresIn:'24h'});
+  go=await start(binary,['--db',path.join(server,'database.sqlite'),'--write-fixture','--pdf-worker',path.join(root,'server/src/workers/render_pdf_page.py')],{ASUOPT_GO_JWT_SECRET:secret});
+  const json=async(method,url,body,token=admin,status=200)=>{
+   const r=await request(go,method,url,token,body);assert.equal(r.status,status,url);return r.json;
+  };
+  const importCSV=async(kind,csv,n)=>{
+   const f=new FormData();f.append('file',new Blob([csv],{type:'text/csv'}),kind+'.csv');
+   const preview=await fetch(go.url+'/api/import/analyze',{method:'POST',headers:{Authorization:'Bearer '+admin},body:f});
+   assert.equal(preview.status,200,await preview.clone().text());const p=await preview.json();
+   assert.equal(p.totalRows,n);
+   const route='/api/import/'+kind+(kind==='signal-categories'?'':'?projectId='+pid);
+   assert.equal((await json('POST',route,{tempFileName:p.tempFileName})).count,n);
+   assert.equal((await json('POST',route,{tempFileName:p.tempFileName})).count,0,'repeat import');
+  };
+  const kipTag='001-PT',zraTag='002-XV',kipCategory='SYN-PT',zraCategory='SYN-XV';
+  await importCSV('kip','Позиционное обозначение ОТХ,Тип прибора,Описание,Схема подключения,Шкала,Количество точек контроля,PLC\n'+kipTag+',Датчик,Давление,'+kipCategory+',0–16 бар,1,PLC-01\n',1);
+  await importCSV('zra','Позиция запорной арматуры,Конструктивное исполнение,Описание (ТЕМП),Категория,Условный диаметр трубы DN,Кол-во ответных фитингов,PLC\n'+zraTag+',Клапан,Вода,'+zraCategory+',DN 50,0,PLC-01\n',1);
+  await importCSV('signal-categories','Категория;Вид сигнала;Описание сигнала;Тип подключения;Напряжение\n'+kipCategory+';AI;Давление;2-провод;4-20mA\n'+zraCategory+';DO;Открыть;дискретный;24V\n',2);
+  const refs=await json('GET','/api/device-references?projectId='+pid,undefined,user);
+  const kip=refs.find(r=>r.posDesignation===kipTag),zra=refs.find(r=>r.posDesignation===zraTag);
+  assert.equal(refs.length,2);assert.ok(kip&&zra);assert.notEqual(kip.id,zra.id);
+  assert.equal(kip.kip.scale,'0–16 бар');assert.equal(kip.kip.controlPoints,1);
+  assert.equal(zra.zra.nominalDiameter,'DN 50');assert.equal(zra.zra.fittingsCount,0);
+  const assigned=await json('POST','/api/import/assign-signals-all?projectId='+pid,{});assert.equal(assigned.count,2);
+  assert.equal((await json('POST','/api/import/assign-signals-all?projectId='+pid,{})).count,0);
+  const registry=await json('GET','/api/signals?projectId='+pid+'&filterByProject=true',undefined,user);
+  assert.equal(registry.length,2);
+  assert.deepEqual(registry.map(x=>[x.name,x.type,x.totalCount]).sort(),[[kipCategory+' - Давление','AI',1],[zraCategory+' - Открыть','DO',1]].sort());
+  for(const [ref,name] of [[kip,kipCategory+' - Давление'],[zra,zraCategory+' - Открыть']]){
+   const device=await json('GET','/api/devices/'+ref.id,undefined,user);
+   assert.equal(device.deviceDesignation,ref.posDesignation);assert.equal(device.projectId,pid);
+   const signals=await json('GET','/api/signals/device/'+ref.id,undefined,user);
+   assert.equal(signals.length,1);assert.equal(signals[0].signal.name,name);assert.equal(signals[0].count,1);
+  }
+  const bytes=async(route,body)=>{
+   const r=await fetch(go.url+route,{method:'POST',headers:{Authorization:'Bearer '+user,'Content-Type':'application/json'},body:JSON.stringify(body)});
+   assert.equal(r.status,200,await r.clone().text());assert.match(r.headers.get('content-disposition'),/^attachment;/);
+   return Buffer.from(await r.arrayBuffer());
+  };
+  const columns={columns:['device','name','type','count'],include_plc:true};
+  const book=new ExcelJS.Workbook();await book.xlsx.load(await bytes('/api/exports/signals',columns));
+  const sheet=book.getWorksheet('Сигналы устройств');assert.equal(sheet.rowCount,3);
+  const rows=[2,3].map(i=>sheet.getRow(i).values.slice(1));
+  assert.deepEqual(rows.sort(),[[kipTag,kipCategory+' - Давление','AI',1,'PLC-01'],[zraTag,zraCategory+' - Открыть','DO',1,'PLC-01']].sort());
+  const pdfText=b=>require('child_process').execFileSync('python3',['-c','import sys,fitz;d=fitz.open("pdf",sys.stdin.buffer.read());print("".join(p.get_text() for p in d))'],{input:b,encoding:'utf8'});
+  const signalPDF=pdfText(await bytes('/api/exports/signals/pdf',columns));
+  for(const row of rows)for(const cell of row)assert.ok(signalPDF.includes(String(cell)),String(cell));
+  // The React export form uses the actual read API to build {device,kip,zra}.
+  const kp=await json('GET','/api/kip?projectId='+pid,undefined,user),zr=await json('GET','/api/zra?projectId='+pid,undefined,user);
+  const devices=refs.map(device=>({device,kip:kp.find(k=>k.deviceReferenceId===device.id),zra:zr.find(z=>z.deviceReferenceId===device.id)}));
+  for(const format of ['pdf','word']){
+   const b=await bytes('/api/exports/questionnaire',{devices,format,projectId:pid});
+   const out=format==='pdf'?pdfText(b):require('child_process').execFileSync('python3',['-c','import sys,io,zipfile,xml.etree.ElementTree as E;z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()));r=E.fromstring(z.read("word/document.xml"));print("\\n".join(t.text or "" for t in r.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t")))'],{input:b,encoding:'utf8'});
+   for(const value of [kipTag,zraTag,'Шкала: 0–16 бар','Контрольные точки: 1','Номинальный диаметр: DN 50','Количество фитингов: 0','PLC-01'])assert.ok(out.includes(value),format+': '+value);
+  }
+  console.log('GO_ENGINEERING_ACCEPTANCE_PASS=CSV preview/import/repeat, KIP/ZRA, assigned AI/DO, registry, XLSX/PDF and questionnaire PDF/DOCX; actual imported values and zero preserved');
+ }finally{await stop(go);fs.rmSync(tmp,{recursive:true,force:true})}
+}
 async function main(){
  const binary=path.resolve(process.argv[2]||'backend-go/asuopt-go');
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'asuopt-go-contract-')),server=path.join(tmp,'server');fs.mkdirSync(server);
@@ -400,6 +469,7 @@ async function main(){
  try{
   const fixture=await seed(server,100,{inactiveUser:20,projectsFixture:true}),jwt=modules(server).req('jsonwebtoken');
   await reviewParity(binary,tmp,server,jwt);
+  await engineeringAcceptance(binary);
   const token=jwt.sign({id:1},secret,{expiresIn:'24h'}),reviewer=jwt.sign({id:3},secret,{expiresIn:'24h'});
   ts=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',server],{});
   go=await start(binary,['--db',path.join(server,'database.sqlite'),'--connections','4','--write-fixture','--pdf-worker',path.join(root,'server/src/workers/render_pdf_page.py')],{ASUOPT_GO_JWT_SECRET:secret});
