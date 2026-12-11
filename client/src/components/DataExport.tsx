@@ -51,8 +51,8 @@ const DataExportContent: React.FC = () => {
       <h1>Экспорт данных</h1>
       <Alert
         style={{ marginBlock: 16 }}
-        message="Выгрузка по всей системе"
-        description="Выбранный проект, поиск, фильтры и отмеченные строки не ограничивают состав этих отчётов."
+        message={params.get('report') === 'devices' ? 'Устройства всех проектов' : 'Сигналы текущего проекта'}
+        description="Поиск, фильтры и отмеченные строки не ограничивают состав отчёта."
         type="info"
         showIcon
       />

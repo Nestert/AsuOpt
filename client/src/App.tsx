@@ -74,6 +74,8 @@ function Workspace() {
           items: [
             ['devices', 'Устройства'],
             ['quality', 'Проверка проекта'],
+            ['loops', 'Сигналы и контуры'],
+            ['impact', 'Влияние изменений'],
           ],
         },
         {
@@ -118,7 +120,7 @@ function Workspace() {
   const section = params.get('section') || 'devices';
   const go = (key: string) => {
     setMenu(false);
-    change({ section: key, doc: null, remarks: null, device: null, sheet: null, version: null });
+    change({ section: key, ref: null, signal: null, ordinal: null, check: null, doc: null, remarks: null, device: null, sheet: null, version: null });
   };
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ['project', project?.id] });
@@ -157,7 +159,7 @@ function Workspace() {
           />
         );
       if (section === 'documents' || section === 'board') return <Documents />;
-      return <Engineering project={id} readonly={archived || !mode.data.writable} admin={admin} />;
+      return <Engineering key={id} project={id} readonly={archived || !mode.data.writable} admin={admin} />;
     }
     if (section === 'devices') return <Registry projectId={id} admin={admin} readonly={archived} />;
     if (section === 'signals' || section === 'definitions') return <Signals />;

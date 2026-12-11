@@ -2,21 +2,13 @@ import { Request, Response } from 'express';
 import { sequelize } from '../config/database';
 import { Device } from '../models/Device';
 import { DeviceReference } from '../models/DeviceReference';
-import { DeviceSignal } from '../models/DeviceSignal';
+import { AssignmentError, assignmentLinks, clearProjectSignals } from '../services/signalAssignments';
 import { Kip } from '../models/Kip';
 import { Project } from '../models/Project';
 import { Signal } from '../models/Signal';
 import { User } from '../models/User';
 import { Zra } from '../models/Zra';
 import { QueryTypes } from 'sequelize';
-
-type CountRow = { count: number | string };
-
-const getCountValue = (rows: CountRow[]): number => {
-  const raw = rows[0]?.count ?? 0;
-  const count = typeof raw === 'number' ? raw : Number(raw);
-  return Number.isFinite(count) ? count : 0;
-};
 
 const tableExists = async (tableName: string): Promise<boolean> => {
   const rows = await sequelize.query<{ name: string }>(
@@ -41,28 +33,11 @@ const resetSqliteSequence = async (tableName: string): Promise<void> => {
   });
 };
 
-const clearRawAllowlistedTable = async (tableName: 'signal_categories' | 'device_type_signals'): Promise<number> => {
-  if (!(await tableExists(tableName))) {
-    return 0;
-  }
-
-  let countRows: CountRow[] = [];
-
-  if (tableName === 'signal_categories') {
-    countRows = await sequelize.query<CountRow>('SELECT COUNT(*) as count FROM signal_categories;', {
-      type: QueryTypes.SELECT,
-    });
-    await sequelize.query('DELETE FROM signal_categories;');
-  } else {
-    countRows = await sequelize.query<CountRow>('SELECT COUNT(*) as count FROM device_type_signals;', {
-      type: QueryTypes.SELECT,
-    });
-    await sequelize.query('DELETE FROM device_type_signals;');
-  }
-
-  const countBefore = getCountValue(countRows);
-  await resetSqliteSequence(tableName);
-  return countBefore;
+const clearCategories = async (): Promise<number> => {
+  if (!(await tableExists('signal_categories'))) return 0;
+  const deleted = await sequelize.query('DELETE FROM signal_categories', { type: QueryTypes.BULKDELETE });
+  await resetSqliteSequence('signal_categories');
+  return deleted;
 };
 
 /**
@@ -88,95 +63,63 @@ export class DatabaseController {
       
       let countBefore = 0;
       
-      // Отключаем внешние ключи перед любыми операциями удаления
-      await sequelize.query('PRAGMA foreign_keys = OFF;');
-      
-      try {
-        switch (tableName) {
-          case 'signals':
-            countBefore = await Signal.count();
-            
-            // Сначала удаляем связанные записи DeviceSignal
-            const deviceSignalsCount = await DeviceSignal.count();
-            if (deviceSignalsCount > 0) {
-              console.log(`Удаляем ${deviceSignalsCount} связанных записей из device_signals`);
-              await DeviceSignal.destroy({ where: {}, force: true });
-            }
-            
-            await Signal.destroy({ where: {}, force: true });
-            await resetSqliteSequence('signals');
-            break;
-            
-          case 'device_signals':
-            countBefore = await DeviceSignal.count();
-            await DeviceSignal.destroy({ where: {}, force: true });
-            await resetSqliteSequence('device_signals');
-            break;
-            
-          case 'device_type_signals':
-            countBefore = await clearRawAllowlistedTable('device_type_signals');
-            break;
-            
-          case 'devices':
-            countBefore = await Device.count();
-            
-            // Сначала удаляем связанные записи DeviceSignal
-            const deviceSignalsForDevices = await DeviceSignal.count();
-            if (deviceSignalsForDevices > 0) {
-              console.log(`Удаляем ${deviceSignalsForDevices} связанных записей из device_signals`);
-              await DeviceSignal.destroy({ where: {}, force: true });
-            }
-            
-            await Device.destroy({ where: {}, force: true });
-            await resetSqliteSequence('devices');
-            break;
-            
-          case 'device_references':
-            countBefore = await DeviceReference.count();
-            await DeviceReference.destroy({ where: {}, force: true });
-            await resetSqliteSequence('device_references');
-            break;
-            
-          case 'kips':
-            countBefore = await Kip.count();
-            await Kip.destroy({ where: {}, force: true });
-            await resetSqliteSequence('kips');
-            break;
-            
-          case 'zras':
-            countBefore = await Zra.count();
-            await Zra.destroy({ where: {}, force: true });
-            await resetSqliteSequence('zras');
-            break;
-
-          case 'projects':
-            countBefore = await Project.count();
-            await Project.destroy({ where: {}, force: true });
-            await resetSqliteSequence('projects');
-            break;
-
-          case 'users':
-            countBefore = await User.count();
-            await User.destroy({ where: {}, force: true });
-            await resetSqliteSequence('users');
-            break;
-            
-          case 'signal_categories':
-            countBefore = await clearRawAllowlistedTable('signal_categories');
-            break;
-            
-          default:
-            res.status(400).json({
-              success: false,
-              message: `Очистка таблицы ${tableName} не поддерживается`,
+      const projectId = Number(req.query.projectId);
+      switch (tableName) {
+        case 'signals':
+        case 'device_signals':
+          countBefore = await clearProjectSignals(projectId, tableName === 'device_signals');
+          break;
+        case 'device_type_signals':
+          if (await tableExists(tableName)) {
+            const changes = await sequelize.query('DELETE FROM device_type_signals WHERE project_id = :projectId', {
+              replacements: { projectId }, type: QueryTypes.BULKDELETE,
             });
-            return;
-        }
-      } finally {
-        // Включаем внешние ключи в любом случае
-        await sequelize.query('PRAGMA foreign_keys = ON;');
+            countBefore = changes;
+          }
+          break;
+        case 'devices':
+        case 'device_references':
+          if ((await assignmentLinks(projectId)).length) {
+            throw new AssignmentError(409, 'Сначала снимите назначения сигналов');
+          }
+          countBefore = tableName === 'devices'
+            ? await Device.destroy({ where: { projectId } })
+            : await DeviceReference.destroy({ where: { projectId } });
+          break;
+        case 'kips':
+          countBefore = await Kip.destroy({ where: { projectId } });
+          break;
+        case 'zras':
+          countBefore = await Zra.destroy({ where: { projectId } });
+          break;
+
+        case 'projects':
+          if (await Signal.count() || await DeviceReference.count() || await Device.count()) {
+            throw new AssignmentError(409, 'Сначала очистите данные проектов');
+          }
+          countBefore = await Project.count();
+          await Project.destroy({ where: {}, force: true });
+          await resetSqliteSequence('projects');
+          break;
+
+        case 'users':
+          countBefore = await User.count();
+          await User.destroy({ where: {}, force: true });
+          await resetSqliteSequence('users');
+          break;
+
+        case 'signal_categories':
+          countBefore = await clearCategories();
+          break;
+
+        default:
+          res.status(400).json({
+            success: false,
+            message: `Очистка таблицы ${tableName} не поддерживается`,
+          });
+          return;
       }
-      
+
       console.log(`Таблица ${tableName} очищена. Удалено ${countBefore} записей.`);
       
       res.status(200).json({
@@ -185,6 +128,10 @@ export class DatabaseController {
         deletedCount: countBefore
       });
     } catch (error) {
+      if (error instanceof AssignmentError) {
+        res.status(error.status).json({ success: false, message: error.message });
+        return;
+      }
       console.error(`Ошибка при очистке таблицы ${tableName}:`, error);
       res.status(500).json({
         success: false,

@@ -54,7 +54,7 @@ func startPilot(dir, web, worker string, port int, edit, desktop bool) error {
 		Schema, Unresolved int
 	}
 	data, e := os.ReadFile(filepath.Join(dir, "pilot.json"))
-	if e != nil || json.Unmarshal(data, &receipt) != nil || receipt.Schema != 10 || receipt.ID == "" {
+	if e != nil || json.Unmarshal(data, &receipt) != nil || receipt.Schema != 11 || receipt.ID == "" {
 		return errors.New("expected a verified pilot restore (pilot.json)")
 	}
 	for _, name := range []string{"database.sqlite", "uploads"} {
@@ -86,7 +86,7 @@ func startPilot(dir, web, worker string, port int, edit, desktop bool) error {
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 	var unresolved int
-	if e = db.QueryRow("SELECT unresolved FROM pilot_workspace WHERE id=? AND schema_version=10", receipt.ID).Scan(&unresolved); e != nil || unresolved != receipt.Unresolved {
+	if e = db.QueryRow("SELECT unresolved FROM pilot_workspace WHERE id=? AND schema_version=11", receipt.ID).Scan(&unresolved); e != nil || unresolved != receipt.Unresolved {
 		return errors.New("restore identity mismatch or database in use")
 	}
 	if edit {

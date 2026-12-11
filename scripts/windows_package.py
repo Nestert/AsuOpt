@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (folder/'workers').mkdir()
     for worker in ('render_pdf_page.py','extract_pdf_text.py','export_signals_pdf.py'):
         shutil.copyfile(root/'server/src/workers'/worker,folder/'workers'/worker)
-    for name in ('backup_workspace.py','pilot_migration.py','010_engineering.sql'):
+    for name in ('backup_workspace.py','pilot_migration.py','010_engineering.sql','011_loops.sql'):
         (folder/'scripts').mkdir(exist_ok=True)
         shutil.copyfile(root/'scripts'/name, folder/'scripts'/name)
     for number in range(5,10):

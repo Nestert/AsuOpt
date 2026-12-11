@@ -41,8 +41,8 @@ def seed(root, size=1):
         db.executemany("""INSERT INTO device_references(id,posDesignation,deviceType,project_id,createdAt,updatedAt)
             VALUES (?,?,'Датчик',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""",
             [(i, f'КИП-{i:05}',) for i in range(1, size+1)])
-        db.execute("INSERT INTO kips(deviceReferenceId,createdAt,updatedAt) VALUES(1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
-        db.execute("INSERT INTO signals(id,type,name,createdAt,updatedAt) VALUES(1,'AI','Давление',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+        db.execute("INSERT INTO kips(project_id,deviceReferenceId,createdAt,updatedAt) VALUES(1,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+        db.execute("INSERT INTO signals(project_id,id,type,name,createdAt,updatedAt) VALUES(1,1,'AI','Давление',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
         db.execute("INSERT INTO projects(name,code,status,created_at,updated_at) VALUES('Архив','OLD','archived',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
         db.commit()
 
@@ -104,8 +104,8 @@ class Pilot(unittest.TestCase):
         with closing(sqlite3.connect(self.source/'server/database.sqlite')) as db:
             db.execute("""INSERT INTO devices(systemCode,equipmentCode,lineNumber,cabinetName,id,deviceDesignation,
                 deviceType,project_id,createdAt,updatedAt) VALUES('','','','',1,'ДРУГОЙ','AI',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""")
-            db.execute("""INSERT INTO device_signals(deviceId,signalId,count,createdAt,updatedAt)
-                VALUES(1,1,2,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""")
+            db.execute("""INSERT INTO device_signals(project_id,deviceId,signalId,count,createdAt,updatedAt)
+                VALUES(1,1,1,2,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""")
             db.commit()
         self.prepare()
         with serve(self.dest) as url:

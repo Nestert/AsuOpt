@@ -1,3 +1,4 @@
+import { signalProject } from '../middleware/signalProject';
 import express, { Request, Response, NextFunction } from 'express';
 import * as deviceController from '../controllers/deviceController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
@@ -33,7 +34,7 @@ router.get('/:parentId/children', (req: Request, res: Response, next: NextFuncti
 });
 
 // Очистка базы данных устройств
-router.delete('/clear', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
+router.delete('/clear', requireAdmin, signalProject, (req: Request, res: Response, next: NextFunction) => {
   deviceController.clearAllDevices(req, res)
     .catch(next);
 });
@@ -57,7 +58,7 @@ router.put('/:id', validateParams(idParamSchema), validateBody(deviceUpdateBodyS
 });
 
 // Удаление устройства
-router.delete('/:id', (req: Request, res: Response, next: NextFunction) => {
+router.delete('/:id', signalProject, (req: Request, res: Response, next: NextFunction) => {
   deviceController.deleteDevice(req, res)
     .catch(next);
 });

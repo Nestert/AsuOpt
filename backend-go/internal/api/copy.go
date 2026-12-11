@@ -93,6 +93,9 @@ func (a *workspace) copyProject() (any, error) {
 			}
 		}
 	}
+	if e := a.copyLoops(target, refMap, signalMap); e != nil {
+		return nil, e
+	}
 	docs, e := a.records("SELECT * FROM documents WHERE project_id=?", a.project)
 	if e != nil {
 		return nil, e

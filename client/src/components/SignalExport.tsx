@@ -1,3 +1,4 @@
+import { useProject } from '../contexts/ProjectContext';
 import React, { useState } from 'react';
 import { Card, Button, Checkbox, Typography, Form, Spin, Divider, App } from 'antd';
 import { FileExcelOutlined, FilePdfOutlined } from '@ant-design/icons';
@@ -6,6 +7,7 @@ import { exportService } from '../services/api';
 const { Title } = Typography;
 
 const SignalExport: React.FC = () => {
+  const { currentProjectId } = useProject();
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
   const { message } = App.useApp();
@@ -36,7 +38,7 @@ const SignalExport: React.FC = () => {
       setLoading(true);
 
       const { columns, include_plc } = values;
-      const blob = await exportService.exportSignalsToExcel(columns, include_plc);
+      const blob = await exportService.exportSignalsToExcel(columns, include_plc, currentProjectId!);
 
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -69,7 +71,7 @@ const SignalExport: React.FC = () => {
       setLoading(true);
 
       const { columns, include_plc } = values;
-      const blob = await exportService.exportSignalsToPdf(columns, include_plc);
+      const blob = await exportService.exportSignalsToPdf(columns, include_plc, currentProjectId!);
 
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');

@@ -1,3 +1,4 @@
+import { useProject } from '../contexts/ProjectContext';
 import React, { useState } from 'react';
 import { Card, Button, Modal, Space, Spin, Alert, App } from 'antd';
 import { DeleteOutlined, ClearOutlined, DatabaseOutlined } from '@ant-design/icons';
@@ -11,6 +12,7 @@ interface DatabaseActionsProps {
 }
 
 const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) => {
+  const { currentProjectId } = useProject();
   const [loading, setLoading] = useState(false);
   const [isReferencesModalVisible, setIsReferencesModalVisible] = useState(false);
   const [isDevicesModalVisible, setIsDevicesModalVisible] = useState(false);
@@ -105,7 +107,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
   const clearReferences = async () => {
     setLoading(true);
     try {
-      const result = await deviceService.clearAllReferences();
+      const result = await deviceService.clearAllReferences(currentProjectId!);
 
       message.success({
         content: `Справочники успешно очищены. Удалено: ${
@@ -136,7 +138,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
   const clearDevices = async () => {
     setLoading(true);
     try {
-      const result = await deviceService.clearAllDevices();
+      const result = await deviceService.clearAllDevices(currentProjectId!);
 
       message.success({
         content: `Устройства успешно очищены. Удалено: ${
@@ -167,7 +169,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
   const clearSignals = async () => {
     setLoading(true);
     try {
-      const result = await signalService.clearAllSignals();
+      const result = await signalService.clearAllSignals(currentProjectId!);
 
       message.success({
         content: `Сигналы успешно очищены. Удалено: ${
@@ -198,7 +200,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
   const clearTable = async (tableName: string) => {
     setLoading(true);
     try {
-      const result = await databaseService.clearTable(tableName);
+      const result = await databaseService.clearTable(tableName, currentProjectId!);
 
       message.success({
         content: `Таблица ${tableName} успешно очищена. Удалено: ${
@@ -233,8 +235,8 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
       </div>
       <div className="database">
         <Alert
-          message="Очистка затрагивает всю систему"
-          description="Удаление необратимо. Перед очисткой сохраните резервную копию базы и загруженных файлов."
+          message="Очистка данных текущего проекта"
+          description="Сначала удалите назначения сигналов. Таблица signal_categories общая для всех проектов. Перед удалением сохраните резервную копию."
           type="warning"
           showIcon
         />
@@ -293,7 +295,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
         okButtonProps={{ danger: true }}
       >
         <div>
-          <p>Все справочники устройств будут удалены из базы данных.</p>
+          <p>Будут удалены справочники устройств текущего проекта.</p>
           <p>Записи КИП и ЗРА также будут удалены.</p>
           <Alert message="Это действие невозможно отменить!" type="warning" />
         </div>
@@ -310,7 +312,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
         okButtonProps={{ danger: true }}
       >
         <div>
-          <p>Все устройства будут удалены из базы данных.</p>
+          <p>Будут удалены устройства текущего проекта.</p>
           <Alert message="Это действие невозможно отменить!" type="warning" />
         </div>
       </Modal>
@@ -326,7 +328,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
         okButtonProps={{ danger: true }}
       >
         <div>
-          <p>Все сигналы и их связи с устройствами будут удалены из базы данных.</p>
+          <p>Будут удалены сигналы текущего проекта и их связи с устройствами.</p>
           <Alert message="Это действие невозможно отменить!" type="warning" />
         </div>
       </Modal>
@@ -342,7 +344,7 @@ const DatabaseActions: React.FC<DatabaseActionsProps> = ({ onDatabaseCleared }) 
         okButtonProps={{ danger: true }}
       >
         <div>
-          <p>Все записи из таблицы {currentTableModal} будут удалены из базы данных.</p>
+          <p>Будут удалены записи {currentTableModal} для {currentTableModal === 'signal_categories' ? 'всех проектов' : 'текущего проекта'}.</p>
           <Alert message="Это действие невозможно отменить!" type="warning" />
         </div>
       </Modal>

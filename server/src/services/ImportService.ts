@@ -4,8 +4,7 @@ import { DeviceReference } from '../models/DeviceReference';
 import { Kip } from '../models/Kip';
 import { Zra } from '../models/Zra';
 import { Signal } from '../models/Signal';
-import { DeviceSignal } from '../models/DeviceSignal';
-import { Device } from '../models/Device';
+import { assignMissing } from './signalAssignments';
 
 export class ImportService {
   /**
@@ -43,7 +42,7 @@ export class ImportService {
    */
   static async importKipFromCsv(
     filePath: string,
-    projectId: number = 1,
+    projectId: number,
     columnMap: Record<string, string> = {}
   ): Promise<{ success: boolean; message: string; count?: number }> {
     try {
@@ -114,6 +113,7 @@ export class ImportService {
 
           // Создаем запись КИП, связанную с устройством
           await Kip.create({
+            projectId,
             deviceReferenceId: deviceRef.id,
             unitArea: cleanVal(getVal(row, 'unitArea', ['Участок'])),
             section: cleanVal(getVal(row, 'section', ['Секция'])),
@@ -162,7 +162,7 @@ export class ImportService {
    */
   static async importZraFromCsv(
     filePath: string,
-    projectId: number = 1,
+    projectId: number,
     columnMap: Record<string, string> = {}
   ): Promise<{ success: boolean; message: string; count?: number }> {
     try {
@@ -233,6 +233,7 @@ export class ImportService {
 
           // Создаем запись ЗРА, связанную с устройством
           await Zra.create({
+            projectId,
             deviceReferenceId: deviceRef.id,
             unitArea: cleanVal(getVal(row, 'unitArea', ['Участок'])),
             designType: cleanVal(getVal(row, 'designType', ['Конструктивное исполнение'])),
@@ -301,7 +302,7 @@ export class ImportService {
    * Импорт категорий сигналов из CSV файла
    * @param filePath Путь к CSV файлу
    */
-  static async importSignalCategoriesFromCsv(filePath: string, columnMap: Record<string, string> = {}): Promise<{ success: boolean; message: string; count?: number }> {
+  static async importSignalCategoriesFromCsv(filePath: string, columnMap: Record<string, string>, projectId: number): Promise<{ success: boolean; message: string; count?: number }> {
     try {
       const results: any[] = [];
 
@@ -366,6 +367,7 @@ export class ImportService {
           // Проверяем, существует ли уже такой сигнал
           let signal = await Signal.findOne({
             where: {
+              projectId,
               name,
               type: signalType,
               category: category
@@ -375,6 +377,7 @@ export class ImportService {
           if (!signal) {
             // Создаем новый сигнал
             signal = await Signal.create({
+              projectId,
               name,
               type: signalType,
               description: description,
@@ -410,11 +413,11 @@ export class ImportService {
    * Привязка сигналов к устройствам на основе их типа
    * @param deviceType Тип устройства
    */
-  static async assignSignalsToDevicesByType(deviceType: string, projectId?: number): Promise<{ success: boolean; message: string; count?: number }> {
+  static async assignSignalsToDevicesByType(deviceType: string, projectId: number): Promise<{ success: boolean; message: string; count?: number }> {
     try {
       // Получаем все сигналы для данной категории (типа устройства)
       const signals = await Signal.findAll({
-        where: { category: deviceType }
+        where: { projectId, category: deviceType }
       });
 
       if (signals.length === 0) {
@@ -424,16 +427,8 @@ export class ImportService {
         };
       }
 
-      // Получаем все устройства (фильтруем по проекту, если указан)
-      const { DeviceReference } = require('../models/DeviceReference');
-      const whereClause: any = {};
-
-      if (projectId) {
-        whereClause.projectId = projectId;
-      }
-
       const allDevices = await DeviceReference.findAll({
-        where: whereClause
+        where: { projectId }
       });
 
       // Фильтруем устройства в JS для регистронезависимого сопоставления (SQLite не поддерживает кириллицу в LIKE/LOWER)
@@ -441,10 +436,10 @@ export class ImportService {
       console.log(`[DEBUG assign] category: "${deviceType}" -> clean: "${targetTypeClean}"`);
 
       // Ищем совпадения в таблице ZRA по полю "Категория"
-      const { Zra } = require('../models/Zra');
       let zraDeviceIds: number[] = [];
       try {
         const zras = await Zra.findAll({
+          where: { projectId },
           attributes: ['deviceReferenceId', 'category']
         });
         zraDeviceIds = zras
@@ -455,10 +450,10 @@ export class ImportService {
       }
 
       // Ищем совпадения в таблице KIP по полю "Схема подключения" (connectionScheme)
-      const { Kip } = require('../models/Kip');
       let kipDeviceIds: number[] = [];
       try {
         const kips = await Kip.findAll({
+          where: { projectId },
           attributes: ['deviceReferenceId', 'connectionScheme']
         });
         kipDeviceIds = kips
@@ -513,95 +508,7 @@ export class ImportService {
         };
       }
 
-      let assignedCount = 0;
-
-      // Предварительно проверяем существование устройств в таблице Device
-      // и создаем их если нужно
-      const validDevices = [];
-      for (const deviceRef of devices) {
-        // Проверяем существование устройства в таблице Device
-        let device = await Device.findByPk(deviceRef.id);
-
-        // Если устройства нет в таблице Device, создаем его
-        if (!device) {
-          try {
-            console.log(`Создаем устройство ${deviceRef.id} в таблице Device`);
-            device = await Device.create({
-              id: deviceRef.id,
-              systemCode: deviceRef.deviceType || 'Unknown',
-              equipmentCode: 'Auto',
-              lineNumber: 'Auto',
-              cabinetName: 'Auto',
-              deviceDesignation: deviceRef.posDesignation,
-              deviceType: deviceRef.deviceType,
-              description: deviceRef.description || '',
-              parentId: null
-            });
-            console.log(`Устройство ${device.id} создано успешно`);
-          } catch (err) {
-            console.error(`Ошибка при создании устройства ${deviceRef.id}:`, err);
-            continue; // Пропускаем это устройство
-          }
-        }
-
-        // Если устройство существует, добавляем его в список для обработки
-        if (device) {
-          validDevices.push(device);
-        }
-      }
-
-      if (validDevices.length === 0) {
-        return {
-          success: false,
-          message: `Не удалось найти или создать устройства типа "${deviceType}" в основной таблице`
-        };
-      }
-
-      // Для каждого валидного устройства назначаем все сигналы соответствующей категории
-      for (const device of validDevices) {
-        for (const signal of signals) {
-          try {
-            // Проверяем, существует ли уже такое назначение
-            const existingAssignment = await DeviceSignal.findOne({
-              where: {
-                deviceId: device.id,
-                signalId: signal.id
-              }
-            });
-
-            if (!existingAssignment) {
-              // Дополнительная проверка существования сигнала и устройства
-              const signalExists = await Signal.findByPk(signal.id);
-              const deviceExists = await Device.findByPk(device.id);
-
-              if (!signalExists) {
-                console.error(`Сигнал с ID ${signal.id} не существует`);
-                continue;
-              }
-
-              if (!deviceExists) {
-                console.error(`Устройство с ID ${device.id} не существует`);
-                continue;
-              }
-
-              // Создаем новое назначение сигнала устройству
-              await DeviceSignal.create({
-                deviceId: device.id,
-                signalId: signal.id,
-                count: 1 // По умолчанию количество 1
-              });
-
-              assignedCount++;
-            }
-          } catch (error) {
-            console.error(`Ошибка при назначении сигнала ${signal.id} устройству ${device.id}:`, error);
-            // Продолжаем с другими сигналами/устройствами
-          }
-        }
-      }
-
-      // Обновляем счетчики в таблице сигналов
-      await ImportService.updateSignalCounts();
+      const assignedCount = await assignMissing(projectId, devices, signals);
 
       return {
         success: true,
@@ -618,36 +525,14 @@ export class ImportService {
   }
 
   /**
-   * Обновление счетчиков сигналов
-   */
-  static async updateSignalCounts(): Promise<void> {
-    try {
-      // Получаем все сигналы
-      const signals = await Signal.findAll();
-
-      for (const signal of signals) {
-        // Считаем количество использований сигнала
-        const count = await DeviceSignal.count({
-          where: { signalId: signal.id }
-        });
-
-        // Обновляем счетчик
-        await signal.update({ totalCount: count });
-      }
-    } catch (error) {
-      console.error('Ошибка при обновлении счетчиков сигналов:', error);
-    }
-  }
-
-  /**
    * Назначение сигналов всем типам устройств
    */
-  static async assignSignalsToAllDeviceTypes(projectId?: number): Promise<{ success: boolean; message: string; count?: number }> {
+  static async assignSignalsToAllDeviceTypes(projectId: number): Promise<{ success: boolean; message: string; count?: number }> {
     try {
       console.log('Начато назначение сигналов всем типам устройств');
 
       // Получаем все сигналы
-      const allSignals = await Signal.findAll();
+      const allSignals = await Signal.findAll({ where: { projectId } });
 
       // Для КИП используем category (полную строку!), для ЗРА используем category
       // Собираем уникальные пары (keyType, keyValue) для назначения
@@ -700,9 +585,6 @@ export class ImportService {
         }
       }
 
-      // Обновляем счетчики сигналов
-      await ImportService.updateSignalCounts();
-
       return {
         success: true,
         message: `Назначение сигналов завершено. Успешно: ${successfulTypes} типов, неудачно: ${failedTypes} типов. Всего назначено ${totalAssignedCount} сигналов.`,
@@ -722,7 +604,7 @@ export class ImportService {
    * @param keyValue Значение ключа (категория или тип подключения)
    * @param keyType Тип ключа ('category' или 'connectionType')
    */
-  static async assignSignalsByKey(keyValue: string, keyType: 'category' | 'connectionType', projectId?: number): Promise<{ success: boolean; message: string; count?: number }> {
+  static async assignSignalsByKey(keyValue: string, keyType: 'category' | 'connectionType', projectId: number): Promise<{ success: boolean; message: string; count?: number }> {
     try {
       const keyClean = keyValue.trim().toLowerCase();
       console.log(`[assignSignalsByKey] ${keyType}: "${keyValue}" -> clean: "${keyClean}"`);
@@ -732,7 +614,7 @@ export class ImportService {
         ? { category: keyValue }
         : { connectionType: keyValue };
       
-      const signals = await Signal.findAll({ where: whereClause as any });
+      const signals = await Signal.findAll({ where: { projectId, ...whereClause } });
 
       if (signals.length === 0) {
         return {
@@ -741,15 +623,8 @@ export class ImportService {
         };
       }
 
-      // Получаем все устройства (фильтруем по проекту, если указан)
-      const { DeviceReference } = require('../models/DeviceReference');
-      const deviceWhereClause: any = {};
-      if (projectId) {
-        deviceWhereClause.projectId = projectId;
-      }
-
       const allDevices = await DeviceReference.findAll({
-        where: deviceWhereClause
+        where: { projectId }
       });
 
       // Ищем устройства по соответствующему полю
@@ -759,9 +634,9 @@ export class ImportService {
       // Это работает для обеих типов: ЗРА (category) и КИП (connectionScheme = category)
       
       // Ищем в ZRA по полю category
-      const { Zra } = require('../models/Zra');
       try {
         const zras = await Zra.findAll({
+          where: { projectId },
           attributes: ['deviceReferenceId', 'category']
         });
         const zraMatches = zras
@@ -778,9 +653,9 @@ export class ImportService {
       }
 
       // Ищем в KIP по полю connectionScheme
-      const { Kip } = require('../models/Kip');
       try {
         const kips = await Kip.findAll({
+          where: { projectId },
           attributes: ['deviceReferenceId', 'connectionScheme']
         });
         const kipMatches = kips
@@ -807,85 +682,7 @@ export class ImportService {
         };
       }
 
-      let assignedCount = 0;
-
-      // Предварительно проверяем существование устройств в таблице Device
-      // и создаем их если нужно
-      const validDevices = [];
-      for (const deviceRef of devices) {
-        let device = await Device.findByPk(deviceRef.id);
-
-        if (!device) {
-          try {
-            console.log(`Создаем устройство ${deviceRef.id} в таблице Device`);
-            device = await Device.create({
-              id: deviceRef.id,
-              systemCode: deviceRef.deviceType || 'Unknown',
-              equipmentCode: 'Auto',
-              lineNumber: 'Auto',
-              cabinetName: 'Auto',
-              deviceDesignation: deviceRef.posDesignation,
-              deviceType: deviceRef.deviceType,
-              description: deviceRef.description || '',
-              parentId: null
-            });
-            console.log(`Устройство ${device.id} создано успешно`);
-          } catch (err) {
-            console.error(`Ошибка при создании устройства ${deviceRef.id}:`, err);
-            continue;
-          }
-        }
-
-        if (device) {
-          validDevices.push(device);
-        }
-      }
-
-      if (validDevices.length === 0) {
-        return {
-          success: false,
-          message: `Не удалось найти или создать устройства с ${keyType}="${keyValue}" в основной таблице`
-        };
-      }
-
-      // Для каждого валидного устройства назначаем все сигналы
-      for (const device of validDevices) {
-        for (const signal of signals) {
-          try {
-            const existingAssignment = await DeviceSignal.findOne({
-              where: {
-                deviceId: device.id,
-                signalId: signal.id
-              }
-            });
-
-            if (!existingAssignment) {
-              const signalExists = await Signal.findByPk(signal.id);
-              const deviceExists = await Device.findByPk(device.id);
-
-              if (!signalExists) {
-                console.error(`Сигнал с ID ${signal.id} не существует`);
-                continue;
-              }
-
-              if (!deviceExists) {
-                console.error(`Устройство с ID ${device.id} не существует`);
-                continue;
-              }
-
-              await DeviceSignal.create({
-                deviceId: device.id,
-                signalId: signal.id,
-                count: 1
-              });
-
-              assignedCount++;
-            }
-          } catch (error) {
-            console.error(`Ошибка при назначении сигнала ${signal.id} устройству ${device.id}:`, error);
-          }
-        }
-      }
+      const assignedCount = await assignMissing(projectId, devices, signals);
 
       return {
         success: true,

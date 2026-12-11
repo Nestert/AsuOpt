@@ -256,6 +256,7 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({
         return;
       }
       const result = await deviceService.batchUpdateDevices(
+        projectId,
         deviceIds,
         referenceUpdates,
         kipUpdates,

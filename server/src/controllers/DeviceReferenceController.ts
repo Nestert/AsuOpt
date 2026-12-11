@@ -1,3 +1,4 @@
+import { assignmentLinks } from '../services/signalAssignments';
 import { Request, Response } from 'express';
 import { DeviceReference } from '../models/DeviceReference';
 import { Kip } from '../models/Kip';
@@ -146,7 +147,8 @@ export class DeviceReferenceController {
       console.log(`Сервер: запрос на удаление устройства с id=${id}, IP:${req.ip}, метод:${req.method}`);
 
       // Получаем устройство из справочника для проверки существования
-      const deviceRef = await DeviceReference.findByPk(id);
+      const projectId = Number(req.query.projectId);
+      const deviceRef = await DeviceReference.findOne({ where: { id, projectId } });
 
       if (!deviceRef) {
         console.log(`Сервер: устройство с id=${id} не найдено`);
@@ -155,6 +157,11 @@ export class DeviceReferenceController {
       }
 
       console.log(`Сервер: найдено устройство для удаления: ${deviceRef.posDesignation} (id=${id})`);
+
+      if ((await assignmentLinks(projectId)).some(row => row.referenceId === deviceRef.id)) {
+        res.status(409).json({ message: 'Сначала снимите назначения сигналов' });
+        return;
+      }
 
       // Начинаем транзакцию для обеспечения целостности данных
       const transaction = await DeviceReference.sequelize!.transaction();
@@ -173,59 +180,6 @@ export class DeviceReferenceController {
           transaction
         });
         console.log(`Сервер: удалено записей ЗРА: ${zraResult}`);
-
-        // Проверяем, есть ли связанные устройства в таблице Device
-        try {
-          const Device = require('../models/Device').Device;
-          // Удаляем связи в таблице Device, если есть
-          const deviceResult = await Device.destroy({
-            where: {
-              // Поиск по возможным ключам связи
-              [Op.or]: [
-                { deviceReferenceId: id },
-                { referenceId: id }
-              ]
-            },
-            transaction
-          });
-          console.log(`Сервер: удалено связанных устройств: ${deviceResult}`);
-        } catch (devError) {
-          console.log('Сервер: таблица Device не найдена или не содержит связей с этим устройством');
-          console.log('Детали ошибки:', devError.message);
-        }
-
-        // Проверяем наличие других возможных связей
-        try {
-          // Получаем все модели из sequelize
-          const models = DeviceReference.sequelize!.models;
-
-          // Проходимся по всем моделям и ищем возможные связи с deviceReferenceId
-          for (const modelName in models) {
-            if (modelName !== 'DeviceReference' && modelName !== 'Kip' && modelName !== 'Zra' && modelName !== 'Device') {
-              const model = models[modelName];
-              // Проверяем, есть ли в модели поле deviceReferenceId
-              if (model.rawAttributes && (model.rawAttributes.deviceReferenceId || model.rawAttributes.referenceId)) {
-                const whereClause: any = {};
-
-                if (model.rawAttributes.deviceReferenceId) {
-                  whereClause.deviceReferenceId = id;
-                } else if (model.rawAttributes.referenceId) {
-                  whereClause.referenceId = id;
-                }
-
-                if (Object.keys(whereClause).length > 0) {
-                  const deleteResult = await model.destroy({
-                    where: whereClause,
-                    transaction
-                  });
-                  console.log(`Сервер: удалено записей из таблицы ${modelName}: ${deleteResult}`);
-                }
-              }
-            }
-          }
-        } catch (modelError) {
-          console.log('Сервер: ошибка при поиске связей в других моделях:', modelError.message);
-        }
 
         // Удаляем само устройство из справочника
         await deviceRef.destroy({ transaction });
@@ -403,7 +357,12 @@ export class DeviceReferenceController {
         return;
       }
 
-      // Обновляем данные устройства
+      if ((updateData.projectId !== undefined && updateData.projectId !== deviceRef.projectId) ||
+        (updateData.posDesignation !== undefined && updateData.posDesignation !== deviceRef.posDesignation &&
+          (await assignmentLinks(deviceRef.projectId)).some(row => row.referenceId === deviceRef.id))) {
+        res.status(409).json({ message: 'Нельзя сменить проект или переименовать позицию с назначенными сигналами' });
+        return;
+      }
       await deviceRef.update(updateData);
 
       // Возвращаем обновленные данные
@@ -423,23 +382,20 @@ export class DeviceReferenceController {
   // Очистка всех справочников устройств
   static async clearAllReferences(req: Request, res: Response): Promise<void> {
     try {
-      console.log('Запрос на очистку справочников устройств');
+      const projectId = Number(req.query.projectId);
+      if ((await assignmentLinks(projectId)).length) {
+        res.status(409).json({ message: 'Сначала снимите назначения сигналов' });
+        return;
+      }
 
       // Начинаем транзакцию
       const transaction = await DeviceReference.sequelize!.transaction();
 
       try {
-        // Получаем количество записей для информации
-        const kipCount = await Kip.count();
-        const zraCount = await Zra.count();
-        const refCount = await DeviceReference.count();
-
-        // Сначала удаляем связанные данные КИП и ЗРА
-        await Kip.destroy({ where: {}, force: true, transaction });
-        await Zra.destroy({ where: {}, force: true, transaction });
-
-        // Затем удаляем сами справочники
-        await DeviceReference.destroy({ where: {}, force: true, transaction });
+        const where = { projectId };
+        const kipCount = await Kip.destroy({ where, transaction });
+        const zraCount = await Zra.destroy({ where, transaction });
+        const refCount = await DeviceReference.destroy({ where, transaction });
 
         // Подтверждаем транзакцию
         await transaction.commit();
@@ -485,12 +441,12 @@ export class DeviceReferenceController {
         // В зависимости от типа данных создаем соответствующую запись
         if (dataType === 'kip' && kip) {
           // Добавляем id устройства в данные КИП
-          const kipData = { ...kip, deviceReferenceId: deviceRef.id };
+          const kipData = { ...kip, projectId: deviceRef.projectId, deviceReferenceId: deviceRef.id };
           await Kip.create(kipData, { transaction });
           console.log('DeviceReferenceController: создана запись в Kip');
         } else if (dataType === 'zra' && zra) {
           // Добавляем id устройства в данные ЗРА
-          const zraData = { ...zra, deviceReferenceId: deviceRef.id };
+          const zraData = { ...zra, projectId: deviceRef.projectId, deviceReferenceId: deviceRef.id };
           await Zra.create(zraData, { transaction });
           console.log('DeviceReferenceController: создана запись в Zra');
         }
@@ -526,19 +482,26 @@ export class DeviceReferenceController {
     try {
       const { ids } = req.body;
 
-      if (!ids || !Array.isArray(ids) || ids.length === 0) {
+      const projectId = Number(req.query.projectId);
+      if (!Array.isArray(ids) || !ids.length || ids.some(id => !Number.isSafeInteger(id) || id < 1) ||
+          new Set(ids).size !== ids.length) {
         res.status(400).json({ message: 'Необходимо указать массив ID устройств' });
         return;
       }
 
       // Получаем устройства из справочника
       const devices = await DeviceReference.findAll({
-        where: { id: ids },
+        where: { id: ids, projectId },
         include: [
-          { model: Kip, as: 'kip', required: false },
-          { model: Zra, as: 'zra', required: false }
+          { model: Kip, as: 'kip', required: false, where: { projectId } },
+          { model: Zra, as: 'zra', required: false, where: { projectId } }
         ]
       });
+
+      if (devices.length !== ids.length) {
+        res.status(404).json({ message: 'Часть устройств не найдена в выбранном проекте' });
+        return;
+      }
 
       // Формируем полные данные для каждого устройства
       const fullDevices = devices.map(device => ({
@@ -563,75 +526,37 @@ export class DeviceReferenceController {
     try {
       const { ids, updates, kipUpdates, zraUpdates } = req.body;
 
-      if (!ids || !Array.isArray(ids) || ids.length === 0) {
+      const projectId = Number(req.query.projectId);
+      if (!Array.isArray(ids) || !ids.length || ids.some(id => !Number.isSafeInteger(id) || id < 1) ||
+          new Set(ids).size !== ids.length) {
         res.status(400).json({ message: 'Необходимо указать массив ID устройств' });
         return;
       }
 
-      console.log(`batchUpdateDevices: обновление ${ids.length} устройств`);
-      console.log('Обновления reference:', updates);
-      console.log('Обновления KIP:', kipUpdates);
-      console.log('Обновления ZRA:', zraUpdates);
-
-      // Начинаем транзакцию
+      if ([updates, kipUpdates, zraUpdates].some(data => data &&
+        ['id', 'projectId', 'deviceReferenceId', 'posDesignation'].some(key => key in data))) {
+        res.status(409).json({ message: 'Пакетная смена проекта или обозначения недоступна' });
+        return;
+      }
       const transaction = await DeviceReference.sequelize!.transaction();
-
       try {
-        let updatedCount = 0;
-
-        // Обновляем данные reference для всех устройств
-        if (updates && Object.keys(updates).length > 0) {
-          const result = await DeviceReference.update(updates, {
-            where: { id: ids },
-            transaction
-          });
-          updatedCount += Array.isArray(result) ? result[0] : result;
+        const where = { id: ids, projectId };
+        if (await DeviceReference.count({ where, transaction }) !== ids.length) {
+          await transaction.rollback();
+          res.status(404).json({ message: 'Часть устройств не найдена в выбранном проекте' });
+          return;
         }
-
-        // Обновляем данные KIP для устройств с типом KIP
-        if (kipUpdates && Object.keys(kipUpdates).length > 0) {
-          // Находим устройства с типом KIP
-          const kipDevices = await DeviceReference.findAll({
-            where: { id: ids },
-            include: [{ model: Kip, as: 'kip', required: true }],
-            transaction
-          });
-
-          for (const device of kipDevices) {
-            const kipData = (device as any).kip;
-            if (kipData) {
-              await Kip.update(kipUpdates, {
-                where: { id: kipData.id },
-                transaction
-              });
-            }
-          }
+        if (updates && Object.keys(updates).length) {
+          await DeviceReference.update(updates, { where, transaction });
         }
-
-        // Обновляем данные ZRA для устройств с типом ZRA
-        if (zraUpdates && Object.keys(zraUpdates).length > 0) {
-          // Находим устройства с типом ZRA
-          const zraDevices = await DeviceReference.findAll({
-            where: { id: ids },
-            include: [{ model: Zra, as: 'zra', required: true }],
-            transaction
-          });
-
-          for (const device of zraDevices) {
-            const zraData = (device as any).zra;
-            if (zraData) {
-              await Zra.update(zraUpdates, {
-                where: { id: zraData.id },
-                transaction
-              });
-            }
-          }
+        const details = { where: { deviceReferenceId: ids, projectId }, transaction };
+        if (kipUpdates && Object.keys(kipUpdates).length) {
+          await Kip.update(kipUpdates, details);
         }
-
-        // Фиксируем транзакцию
+        if (zraUpdates && Object.keys(zraUpdates).length) {
+          await Zra.update(zraUpdates, details);
+        }
         await transaction.commit();
-
-        console.log(`batchUpdateDevices: успешно обновлено ${updatedCount} устройств`);
 
         res.json({
           success: true,
@@ -712,6 +637,11 @@ export class DeviceReferenceController {
         return;
       }
 
+      if ((await assignmentLinks(Number(projectId))).some(row =>
+        row.reason === 'ambiguous_reference' || idsToDelete.includes(row.referenceId))) {
+        res.status(409).json({ message: 'Проверьте назначения сигналов у дубликатов' });
+        return;
+      }
       console.log(`removeDuplicates: найдено ${idsToDelete.length} дубликатов для удаления.`);
 
       // Начинаем транзакцию для безопасного удаления
@@ -723,45 +653,6 @@ export class DeviceReferenceController {
         const zraDeleted = await Zra.destroy({ where: { deviceReferenceId: { [Op.in]: idsToDelete } }, transaction });
 
         console.log(`removeDuplicates: удалено связанных записей КИП=${kipDeleted}, ЗРА=${zraDeleted}`);
-
-        // Ищем связи в таблице Device
-        try {
-          const Device = require('../models/Device').Device;
-          await Device.destroy({
-            where: {
-              [Op.or]: [
-                { deviceReferenceId: { [Op.in]: idsToDelete } },
-                { referenceId: { [Op.in]: idsToDelete } }
-              ]
-            },
-            transaction
-          });
-        } catch {
-          console.log('removeDuplicates: таблица Device не найдена или не содержит связей');
-        }
-
-        // Проверяем наличие других возможных связей
-        try {
-          const models = DeviceReference.sequelize!.models;
-          for (const modelName in models) {
-            if (modelName !== 'DeviceReference' && modelName !== 'Kip' && modelName !== 'Zra' && modelName !== 'Device') {
-              const model = models[modelName];
-              if (model.rawAttributes && (model.rawAttributes.deviceReferenceId || model.rawAttributes.referenceId)) {
-                const whereClause: any = {};
-                if (model.rawAttributes.deviceReferenceId) {
-                  whereClause.deviceReferenceId = { [Op.in]: idsToDelete };
-                } else if (model.rawAttributes.referenceId) {
-                  whereClause.referenceId = { [Op.in]: idsToDelete };
-                }
-                if (Object.keys(whereClause).length > 0) {
-                  await model.destroy({ where: whereClause, transaction });
-                }
-              }
-            }
-          }
-        } catch (modelError: any) {
-          console.log('removeDuplicates: ошибка при очистке связей в других моделях:', modelError.message);
-        }
 
         // Удаляем дубликаты из основного справочника
         const deletedCount = await DeviceReference.destroy({

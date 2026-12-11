@@ -1,0 +1,72 @@
+.pdf-audit {
+  margin-bottom: 16px;
+  min-width: 0;
+}
+.pdf-audit p {
+  color: var(--muted);
+  margin: 6px 0 12px;
+}
+.pdf-controls,
+.pdf-row > div:first-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pdf-controls {
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+.pdf-controls label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pdf-controls label:first-child {
+  flex: 1 1 230px;
+  max-width: 520px;
+}
+.pdf-controls select {
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink, #20344c);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: white;
+  padding: 0 8px;
+}
+.pdf-rows {
+  overflow: auto;
+  max-height: 55vh;
+}
+.pdf-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 24%) 90px 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.pdf-row input {
+  width: 17px;
+  height: 17px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.pdf-row button {
+  justify-self: start;
+}
+@media (max-width: 640px) {
+  .pdf-row {
+    grid-template-columns: 1fr auto;
+  }
+  .pdf-row > div:last-child {
+    grid-column: 1 / -1;
+  }
+}

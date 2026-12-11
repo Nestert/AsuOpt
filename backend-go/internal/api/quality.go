@@ -48,6 +48,8 @@ type composition struct {
 	Project   record   `json:"project"`
 	Devices   []record `json:"devices"`
 	Signals   []record `json:"signals"`
+	Norms     []record `json:"norms,omitempty"`
+	Loops     []record `json:"loops,omitempty"`
 	Links     []record `json:"links"`
 	Documents []record `json:"documents"`
 }
@@ -116,12 +118,16 @@ func (a *workspace) inspect() (composition, []record, error) {
 			linked[l["referenceId"]] = true
 		}
 	}
-	required, e := a.records("SELECT kind,ai AI,ao AO,di DI,do_count AS DO FROM signal_requirements WHERE project_id=?", a.project)
+	c.Loops, e = a.records("SELECT * FROM signal_loops WHERE project_id=? ORDER BY reference_id,signal_id,ordinal", a.project)
+	if e != nil {
+		return c, nil, e
+	}
+	c.Norms, e = a.records(normsSQL, a.project)
 	if e != nil {
 		return c, nil, e
 	}
 	rules := map[any]record{}
-	for _, r := range required {
+	for _, r := range c.Norms {
 		rules[r["kind"]] = r
 	}
 	index := map[any]record{}
@@ -172,10 +178,13 @@ func (a *workspace) inspect() (composition, []record, error) {
 		if rule := rules[d["deviceType"]]; rule != nil {
 			for _, typ := range []string{"AI", "AO", "DI", "DO"} {
 				if d[typ].(int64) < rule[typ].(int64) {
-					issue("Недостаточно сигналов " + typ)
+					issue(fmt.Sprintf("Недостаточно сигналов %s · назначено %v, нужно %v", typ, d[typ], rule[typ]))
 				}
 			}
 		}
+	}
+	for _, p := range problems {
+		p["severity"] = "error"
 	}
 	return c, problems, nil
 }

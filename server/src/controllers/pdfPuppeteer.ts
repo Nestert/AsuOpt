@@ -1,68 +1,15 @@
 import { Request, Response } from 'express';
 const puppeteer: any = require('puppeteer');
 import { Device } from '../models/Device';
-import { DeviceSignal } from '../models/DeviceSignal';
+import { signalExportData } from '../services/signalAssignments';
 import { Signal } from '../models/Signal';
-import { DeviceReference } from '../models/DeviceReference';
-import { Kip } from '../models/Kip';
-import { Zra } from '../models/Zra';
 
 // Export PDF of signals using Puppeteer
 export const exportSignalsToPdfPuppeteer = async (req: Request, res: Response) => {
   try {
     const { columns = [], include_plc = false } = req.body;
 
-    // Fetch signals with related device info
-    const deviceSignals = await DeviceSignal.findAll({
-      include: [
-        {
-          model: Signal,
-          as: 'signal',
-          attributes: ['id', 'name', 'type', 'description', 'category', 'connectionType', 'voltage']
-        },
-        {
-          model: Device,
-          as: 'device',
-          attributes: ['id', 'deviceDesignation', 'deviceType', 'systemCode', 'equipmentCode']
-        }
-      ]
-    });
-
-    // If PLC info is needed, fetch additional data
-    let devicePlcMap = new Map();
-    if (include_plc) {
-      const deviceReferences = await DeviceReference.findAll({
-        attributes: ['id', 'plcType'],
-        include: [
-          {
-            model: Kip,
-            as: 'kip',
-            attributes: ['id', 'plc'],
-            required: false
-          },
-          {
-            model: Zra,
-            as: 'zra',
-            attributes: ['id', 'plc'],
-            required: false
-          }
-        ]
-      });
-
-      for (const reference of deviceReferences) {
-        let plcInfo = reference.plcType || '';
-        const kipData = reference.get('kip') as any;
-        const zraData = reference.get('zra') as any;
-
-        if (kipData && kipData.plc) {
-          plcInfo = kipData.plc;
-        } else if (zraData && zraData.plc) {
-          plcInfo = zraData.plc;
-        }
-
-        devicePlcMap.set(reference.id, plcInfo);
-      }
-    }
+    const { deviceSignals, devicePlcMap } = await signalExportData(Number(req.query.projectId), include_plc);
 
     // Build HTML content for PDF
     const columnHeaders: { [key: string]: string } = {

@@ -1,3 +1,4 @@
+import { signalProject } from '../middleware/signalProject';
 import express, { Request, Response, NextFunction } from 'express';
 import { DatabaseController } from '../controllers/databaseController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
@@ -15,7 +16,12 @@ router.get('/tables', (req: Request, res: Response, next: NextFunction) => {
 });
 
 // Очистка конкретной таблицы
-router.delete('/tables/:tableName', validateParams(databaseTableNameParamSchema), (req: Request, res: Response, next: NextFunction) => {
+router.delete('/tables/:tableName', validateParams(databaseTableNameParamSchema), (req, res, next) => {
+  if (['signals', 'device_signals', 'device_type_signals', 'devices', 'device_references', 'kips', 'zras'].includes(req.params.tableName)) {
+    return signalProject(req, res, next);
+  }
+  next();
+}, (req: Request, res: Response, next: NextFunction) => {
   DatabaseController.clearTable(req, res)
     .catch(next);
 });

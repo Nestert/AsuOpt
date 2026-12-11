@@ -50,6 +50,12 @@ func (s Server) Handler()http.Handler{
  if s.Pilot {
   for pattern,op:=range map[string]operation{
    "GET /documents/{id}/devices":(*workspace).linkedDevices,
+   "GET /pdf-audit/{versionId}":(*workspace).pdfAudit,"POST /pdf-audit/{versionId}/confirm":(*workspace).confirmPdfAudit,
+   "GET /requirements":(*workspace).norms,"PUT /requirements":(*workspace).setNorm,
+   "GET /lines":(*workspace).lines,"GET /impact":(*workspace).releaseImpact,
+   "GET /exchange":(*workspace).exchange,
+   "GET /loops":(*workspace).loops, "PUT /loops":(*workspace).saveLoop,
+   "GET /loops/passport":(*workspace).loopPassport,
    "GET /quality":(*workspace).preview,"GET /tasks":(*workspace).tasks,"POST /copy":(*workspace).copyProject,
    "GET /issues":(*workspace).issues,"POST /issues":(*workspace).issue,
    "GET /issues/{number}":(*workspace).download,"GET /issues/{number}/compare":(*workspace).compare,

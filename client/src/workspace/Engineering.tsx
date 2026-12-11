@@ -13,6 +13,8 @@ import { categories } from './registry';
 import { download, Props, Catalog, Summary, useProjectData } from './pilot';
 import { CardEditor } from './CardEditor';
 import { Checks, Issues, Projects } from './PilotPanels';
+import { Control, ReleaseImpact } from './Control';
+import { Loops } from './Loops';
 import './engineering.css';
 
 type Page = { items: Summary[]; groups: { name: string; total: number }[]; total: number; totals: Summary };
@@ -30,8 +32,10 @@ export default function Engineering(props: Props) {
   const section = params.get('section');
   if (section === 'projects') return <Projects {...props} />;
   if (section === 'issues') return <Issues {...props} />;
-  if (section === 'quality' || section === 'tasks')
-    return <Checks {...props} key={section} tasks={section === 'tasks'} />;
+  if (section === 'quality') return <Control {...props} />;
+  if (section === 'tasks') return <Checks {...props} tasks />;
+  if (section === 'impact') return <ReleaseImpact {...props} />;
+  if (section === 'loops') return <Loops {...props} />;
   return <Register {...props} />;
 }
 function Register(props: Props) {

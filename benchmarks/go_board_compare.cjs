@@ -28,7 +28,15 @@ async function bulk(Model,rows){for(let i=0;i<rows.length;i+=500)await Model.bul
 async function seed(server,n,options={}){
  const m=modules(server);const db=path.join(server,'database.sqlite');
  assert.equal(path.resolve(m.sequelize.options.storage),db);assert.equal(fs.existsSync(db),false);
- await m.initializeModels();await m.sequelize.sync({force:true});
+ await m.initializeModels();
+ // Reproduce the legacy SQLite DEFAULT 1 only in this synthetic fixture.
+ // The original Go writer has no project_id argument on these four tables.
+ for(const name of ['Kip','Zra','Signal','DeviceSignal']){
+  const model=m.req('./models/'+name)[name];
+  model.rawAttributes.projectId.defaultValue=1;
+  model.refreshAttributes();
+ }
+ await m.sequelize.sync({force:true});
  const project=await m.Project.create({name:'Synthetic benchmark',code:'BENCH',status:'active'});
  await bulk(m.User,Array.from({length:20},(_,i)=>({id:i+1,username:'bench-user-'+(i+1),email:'bench-'+(i+1)+'@example.test',password:'synthetic-only',role:i+1===19?'admin':'user',isActive:i+1!==options.inactiveUser})));
  if(options.projectsFixture){
@@ -45,11 +53,11 @@ async function seed(server,n,options={}){
   await ActualDevice.create({...attrs,deviceDesignation:'P-101A2',parentId:4,projectId:project.id,createdAt:new Date('2026-01-05T00:00:00Z')});
   const Device=m.req('./models/DeviceReference').DeviceReference;
   const refArchive=await Device.create({projectId:archived.id,posDesignation:'XT-ARCHIVE',deviceType:'Synthetic'});
-  await m.req('./models/Kip').Kip.create({deviceReferenceId:refArchive.id,manufacturer:'Fixture',controlPoints:2});
-  await m.req('./models/Zra').Zra.create({deviceReferenceId:refArchive.id,valveType:'Fixture',fittingsCount:3});
-  await Device.create({projectId:project.id,posDesignation:'XT-BENCH',deviceType:'Synthetic'});
-  await Device.create({projectId:project.id,posDesignation:'XT-BENCH.1',deviceType:'Synthetic',description:'Sensor fixture'});
-  await Device.create({projectId:project.id,posDesignation:'XT-BENCH.2',deviceType:'Other',systemCode:'SYS'});
+  await m.req('./models/Kip').Kip.create({projectId:archived.id,deviceReferenceId:refArchive.id,manufacturer:'Fixture',controlPoints:2});
+  await m.req('./models/Zra').Zra.create({projectId:archived.id,deviceReferenceId:refArchive.id,valveType:'Fixture',fittingsCount:3});
+  await Device.create({projectId:project.id,posDesignation:'P-101A',deviceType:'Synthetic'});
+  await Device.create({projectId:project.id,posDesignation:'P-101A1',deviceType:'Synthetic',description:'Sensor fixture'});
+  await Device.create({projectId:project.id,posDesignation:'P-101',deviceType:'Other',systemCode:'SYS'});
   const Signal=m.req('./models/Signal').Signal, DS=m.req('./models/DeviceSignal').DeviceSignal;
   await Signal.bulkCreate([{name:'Pressure',type:'AI',description:'Synthetic pressure',totalCount:3,voltage:'4-20mA'},{name:'Status',type:'DI',totalCount:2},{name:'Command',type:'DO',totalCount:5},{name:'Setpoint',type:'AO',totalCount:1}]);
   await DS.bulkCreate([{deviceId:1,signalId:1,count:2},{deviceId:2,signalId:2,count:3},{deviceId:2,signalId:1,count:1}]);

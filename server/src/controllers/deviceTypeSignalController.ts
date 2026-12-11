@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { Device } from '../models/Device';
 import { DeviceReference } from '../models/DeviceReference';
 import { Op } from 'sequelize';
+import { validLinks } from '../services/signalAssignments';
 
 // Интерфейс для объекта сводки
 interface SignalSummary {
@@ -19,6 +20,7 @@ export const getUniqueDeviceTypes = async (req: Request, res: Response) => {
     const devices = await Device.findAll({
       attributes: ['deviceType'],
       where: {
+        projectId: Number(req.query.projectId),
         deviceType: {
           [Op.not]: null,
           [Op.ne]: ''
@@ -63,47 +65,12 @@ export const getUniqueDeviceTypesFromReference = async (req: Request, res: Respo
     const deviceTypes = deviceReferences.map(device => device.deviceType);
     console.log(`Получены типы устройств из DeviceReference для проекта ${projectId || 'все'}:`, deviceTypes);
     
-    if (deviceTypes.length === 0 && !projectId) {
-      console.log('В DeviceReference нет данных, создаем тестовые записи...');
-      await createTestDeviceReferences();
-      
-      const updatedReferences = await DeviceReference.findAll({
-        attributes: ['deviceType'],
-        where: whereCondition,
-        group: ['deviceType'],
-        order: [['deviceType', 'ASC']]
-      });
-      
-      const updatedTypes = updatedReferences.map(device => device.deviceType);
-      res.json(updatedTypes);
-    } else {
-      res.json(deviceTypes);
-    }
+    res.json(deviceTypes);
   } catch (error) {
     console.error('Ошибка при получении уникальных типов устройств из справочника:', error);
     res.status(500).json({ error: 'Не удалось получить уникальные типы устройств из справочника' });
   }
 };
-
-// Вспомогательная функция для создания тестовых записей в DeviceReference
-async function createTestDeviceReferences() {
-  try {
-    const testDevices = [
-      { posDesignation: 'FT-101', deviceType: 'Расходомер', description: 'Тестовый расходомер' },
-      { posDesignation: 'PT-202', deviceType: 'Датчик давления', description: 'Тестовый датчик давления' },
-      { posDesignation: 'TT-303', deviceType: 'Датчик температуры', description: 'Тестовый датчик температуры' },
-      { posDesignation: 'LT-404', deviceType: 'Уровнемер', description: 'Тестовый уровнемер' },
-      { posDesignation: 'XV-505', deviceType: 'Отсечной клапан', description: 'Тестовый отсечной клапан' }
-    ];
-    
-    for (const device of testDevices) {
-      await DeviceReference.create(device as any);
-    }
-    console.log('Тестовые данные успешно добавлены в DeviceReference');
-  } catch (error) {
-    console.error('Ошибка при создании тестовых данных в DeviceReference:', error);
-  }
-}
 
 // Получить сводную таблицу сигналов
 export const getSignalsSummary = async (req: Request, res: Response) => {
@@ -148,49 +115,15 @@ export const getSignalsSummary = async (req: Request, res: Response) => {
       signalCountsByType[type] = { ai: 0, ao: 0, di: 0, do: 0 };
     });
 
-    try {
-      let sqlQuery = `
-        SELECT 
-          dr.deviceType AS deviceType,
-          s.type AS signalType,
-          SUM(ds.count) AS total
-        FROM device_signals ds
-        INNER JOIN device_references dr ON ds.deviceId = dr.id
-        INNER JOIN signals s ON ds.signalId = s.id
-      `;
-
-      const queryParams: any[] = [];
-      
-      if (projectId) {
-        sqlQuery += ` WHERE dr.project_id = ?`;
-        queryParams.push(parseInt(projectId as string, 10));
+    for (const row of await validLinks(Number(projectId))) {
+      const counts = signalCountsByType[row.deviceType];
+      if (!counts) continue;
+      switch (row.type) {
+        case 'AI': counts.ai += row.count; break;
+        case 'AO': counts.ao += row.count; break;
+        case 'DI': counts.di += row.count; break;
+        case 'DO': counts.do += row.count; break;
       }
-      
-      sqlQuery += ` GROUP BY dr.deviceType, s.type`;
-
-      const signalResults = await Device.sequelize!.query(sqlQuery, {
-        replacements: queryParams,
-        type: 'SELECT'
-      }) as any[];
-
-      signalResults.forEach(result => {
-        const deviceType = result.deviceType;
-        const signalType = result.signalType;
-        const total = parseInt(result.total) || 0;
-
-        if (!signalCountsByType[deviceType]) {
-          signalCountsByType[deviceType] = { ai: 0, ao: 0, di: 0, do: 0 };
-        }
-
-        switch (signalType) {
-          case 'AI': signalCountsByType[deviceType].ai += total; break;
-          case 'AO': signalCountsByType[deviceType].ao += total; break;
-          case 'DI': signalCountsByType[deviceType].di += total; break;
-          case 'DO': signalCountsByType[deviceType].do += total; break;
-        }
-      });
-    } catch (sqlError) {
-      console.error('Ошибка при выполнении запроса сигналов, возможно таблицы еще не созданы:', sqlError);
     }
 
     // 3. Формируем итоговый массив

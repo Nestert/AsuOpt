@@ -9,7 +9,7 @@ const UrlContext = createContext<LocationState | null>(null);
 const guards = new Map<symbol, { busy: boolean; guardDocument: boolean }>();
 function canLeave(next: URLSearchParams, current: string) {
   const previous = new URLSearchParams(current);
-  const navigating = ['section', 'project', 'device'].some((k) => previous.get(k) !== next.get(k));
+  const navigating = ['section', 'project', 'device', 'ref', 'signal', 'ordinal', 'check'].some((k) => previous.get(k) !== next.get(k));
   const closingDoc = ['doc', 'remarks'].some((k) => previous.get(k) !== next.get(k));
   const affected = Array.from(guards.values()).filter((g) => navigating || (closingDoc && g.guardDocument));
   if (affected.some((g) => g.busy)) return false;

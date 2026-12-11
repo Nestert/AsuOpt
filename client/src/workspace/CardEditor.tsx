@@ -3,6 +3,7 @@ import { Alert, App, Button, Collapse, Drawer, Form, Input, InputNumber, Select,
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUrl, useDraft } from './location';
+import { loopChanges } from './Loops';
 import { labels } from './deviceFields';
 import { Props, Summary, Catalog, useProjectData, base } from './pilot';
 import { apiClient } from '../services/api';
@@ -27,6 +28,7 @@ function changes(previous: string, current: string) {
   const before = JSON.parse(previous),
     after = JSON.parse(current);
   if (!before) return 'Устройство добавлено';
+  if (before.loop && after.loop) return loopChanges(before.loop, after.loop);
   const diff: string[] = [];
   const all: Record<string, string> = {
     ...labels.reference,

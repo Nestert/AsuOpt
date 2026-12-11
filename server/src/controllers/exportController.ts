@@ -1,11 +1,8 @@
 import { Request, Response } from 'express';
 import ExcelJS from 'exceljs';
 import { Device } from '../models/Device';
-import { DeviceSignal } from '../models/DeviceSignal';
+import { signalExportData } from '../services/signalAssignments';
 import { Signal } from '../models/Signal';
-import { DeviceReference } from '../models/DeviceReference';
-import { Kip } from '../models/Kip';
-import { Zra } from '../models/Zra';
 import { Document, Packer, Paragraph } from 'docx';
 const puppeteer: any = require('puppeteer');
 
@@ -120,62 +117,7 @@ export const exportSignalsToExcel = async (req: Request, res: Response) => {
   try {
     const { columns = [], include_plc = false } = req.body;
 
-    // Получаем все сигналы устройств с включением связанных моделей
-    const deviceSignals = await DeviceSignal.findAll({
-      include: [
-        {
-          model: Signal,
-          as: 'signal',
-          attributes: ['id', 'name', 'type', 'description', 'category', 'connectionType', 'voltage']
-        },
-        {
-          model: Device,
-          as: 'device',
-          attributes: ['id', 'deviceDesignation', 'deviceType', 'systemCode', 'equipmentCode']
-        }
-      ]
-    });
-
-    // Если нужно включить информацию о ПЛК, получаем ее дополнительно
-    let devicePlcMap = new Map();
-    if (include_plc) {
-      // Получаем все устройства с их ссылками на справочник и информацией о ПЛК
-      const deviceReferences = await DeviceReference.findAll({
-        attributes: ['id', 'plcType'],
-        include: [
-          {
-            model: Kip,
-            as: 'kip',
-            attributes: ['id', 'plc'],
-            required: false
-          },
-          {
-            model: Zra,
-            as: 'zra',
-            attributes: ['id', 'plc'],
-            required: false
-          }
-        ]
-      });
-
-      // Создаем карту, связывающую ID устройства с информацией о его ПЛК
-      for (const reference of deviceReferences) {
-        let plcInfo = reference.plcType || '';
-
-        // Доступ к связанным моделям через get-методы, что типобезопасно
-        const kipData = reference.get('kip') as Kip | null;
-        const zraData = reference.get('zra') as Zra | null;
-
-        // Дополняем информацией из Kip или Zra если есть
-        if (kipData && kipData.plc) {
-          plcInfo = kipData.plc;
-        } else if (zraData && zraData.plc) {
-          plcInfo = zraData.plc;
-        }
-
-        devicePlcMap.set(reference.id, plcInfo);
-      }
-    }
+    const { deviceSignals, devicePlcMap } = await signalExportData(Number(req.query.projectId), include_plc);
 
     // Создаем новую книгу Excel
     const workbook = new ExcelJS.Workbook();
@@ -261,8 +203,7 @@ export const exportSignalsToExcel = async (req: Request, res: Response) => {
 
       // Добавляем информацию о ПЛК если требуется
       if (include_plc && deviceData) {
-        const deviceRefId = deviceData.id;
-        rowData.plc = devicePlcMap.get(deviceRefId) || 'Н/Д';
+        rowData.plc = devicePlcMap.get(deviceData.id) || 'Н/Д';
       }
 
       worksheet.addRow(rowData);

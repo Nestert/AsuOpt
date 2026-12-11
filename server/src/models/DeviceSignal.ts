@@ -1,10 +1,10 @@
 import { Model, DataTypes, Sequelize } from 'sequelize';
 import { Device } from './Device';
 import { Signal } from './Signal';
-import { DeviceReference } from './DeviceReference';
 
 interface DeviceSignalAttributes {
   id?: number;
+  projectId: number;
   deviceId: number;
   signalId: number;
   count: number;
@@ -12,6 +12,7 @@ interface DeviceSignalAttributes {
 
 export class DeviceSignal extends Model<DeviceSignalAttributes> implements DeviceSignalAttributes {
   public id!: number;
+  public projectId!: number;
   public deviceId!: number;
   public signalId!: number;
   public count!: number;
@@ -22,6 +23,13 @@ export class DeviceSignal extends Model<DeviceSignalAttributes> implements Devic
   public static initialize(sequelize: Sequelize): void {
     DeviceSignal.init(
       {
+        projectId: {
+          type: DataTypes.INTEGER,
+          field: 'project_id',
+          allowNull: false,
+          references: { model: 'projects', key: 'id' },
+          onDelete: 'RESTRICT',
+        },
         id: {
           type: DataTypes.INTEGER,
           autoIncrement: true,
@@ -67,11 +75,5 @@ export class DeviceSignal extends Model<DeviceSignalAttributes> implements Devic
       foreignKey: 'signalId',
       as: 'signal',
     });
-    
-    // Добавляем связь с DeviceReference для фильтрации по проекту
-    DeviceSignal.belongsTo(DeviceReference, {
-      foreignKey: 'deviceId',
-      as: 'deviceReference',
-    });
   }
-} 
+}

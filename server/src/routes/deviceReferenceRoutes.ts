@@ -1,3 +1,4 @@
+import { signalProject } from '../middleware/signalProject';
 import express from 'express';
 import { DeviceReferenceController } from '../controllers/DeviceReferenceController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
@@ -15,19 +16,19 @@ router.get('/', validateQuery(deviceReferenceListQuerySchema), DeviceReferenceCo
 router.get('/tree', validateQuery(deviceReferenceTreeQuerySchema), DeviceReferenceController.getDeviceTree);
 
 // Очистка всех справочников
-router.delete('/clear', requireAdmin, DeviceReferenceController.clearAllReferences);
+router.delete('/clear', requireAdmin, signalProject, DeviceReferenceController.clearAllReferences);
 
 // Удаление дубликатов (до /:id, чтобы не конфликтовать)
-router.delete('/duplicates', requireAdmin, DeviceReferenceController.removeDuplicates);
+router.delete('/duplicates', requireAdmin, signalProject, DeviceReferenceController.removeDuplicates);
 
 // Поиск устройств
 router.get('/search', DeviceReferenceController.searchDevices);
 
 // Получение нескольких устройств по ID
-router.post('/by-ids', DeviceReferenceController.getDevicesByIds);
+router.post('/by-ids', signalProject, DeviceReferenceController.getDevicesByIds);
 
 // Массовое обновление устройств
-router.put('/batch', requireAdmin, DeviceReferenceController.batchUpdateDevices);
+router.put('/batch', requireAdmin, signalProject, DeviceReferenceController.batchUpdateDevices);
 
 // Получение устройства по ID с полными данными
 router.get('/:id', DeviceReferenceController.getDeviceById);
@@ -36,7 +37,7 @@ router.get('/:id', DeviceReferenceController.getDeviceById);
 router.put('/:id', DeviceReferenceController.updateDeviceReference);
 
 // Удаление устройства по ID
-router.delete('/:id', DeviceReferenceController.deleteDeviceById);
+router.delete('/:id', signalProject, DeviceReferenceController.deleteDeviceById);
 
 // Создание нового устройства
 router.post('/', DeviceReferenceController.createDeviceReference);

@@ -3,6 +3,7 @@ import { DeviceReference } from './DeviceReference';
 
 interface KipAttributes {
   id?: number;
+  projectId: number;
   deviceReferenceId: number; // Ссылка на справочник устройств
   section?: string;          // Секция
   unitArea?: string;         // Участок
@@ -27,6 +28,7 @@ interface KipAttributes {
 
 export class Kip extends Model<KipAttributes> implements KipAttributes {
   public id!: number;
+  public projectId!: number;
   public deviceReferenceId!: number;
   public section!: string;
   public unitArea!: string;
@@ -56,6 +58,13 @@ export class Kip extends Model<KipAttributes> implements KipAttributes {
   public static initialize(sequelize: Sequelize): void {
     Kip.init(
       {
+        projectId: {
+          type: DataTypes.INTEGER,
+          field: 'project_id',
+          allowNull: false,
+          references: { model: 'projects', key: 'id' },
+          onDelete: 'RESTRICT',
+        },
         id: {
           type: DataTypes.INTEGER,
           autoIncrement: true,

@@ -96,8 +96,7 @@ export class ImportController {
         }
       }
 
-      const { projectId } = req.query;
-      const pid = projectId ? parseInt(projectId as string, 10) : 1;
+      const pid = Number(req.query.projectId);
 
       const result = await ImportService.importKipFromCsv(filePath, pid, columnMap);
 
@@ -142,8 +141,7 @@ export class ImportController {
         }
       }
 
-      const { projectId } = req.query;
-      const pid = projectId ? parseInt(projectId as string, 10) : 1;
+      const pid = Number(req.query.projectId);
 
       const result = await ImportService.importZraFromCsv(filePath, pid, columnMap);
 
@@ -188,7 +186,7 @@ export class ImportController {
         }
       }
 
-      const result = await ImportService.importSignalCategoriesFromCsv(filePath, columnMap);
+      const result = await ImportService.importSignalCategoriesFromCsv(filePath, columnMap, Number(req.query.projectId));
 
       res.json(result);
     } catch (error: any) {
@@ -213,7 +211,7 @@ export class ImportController {
         return;
       }
 
-      const pid = projectId ? parseInt(projectId as string, 10) : undefined;
+      const pid = Number(projectId);
       const result = await ImportService.assignSignalsToDevicesByType(deviceType, pid);
 
       res.json(result);
@@ -233,7 +231,7 @@ export class ImportController {
     try {
       console.log('Начато назначение сигналов всем типам устройств');
       const { projectId } = req.query;
-      const pid = projectId ? parseInt(projectId as string, 10) : undefined;
+      const pid = Number(projectId);
       const result = await ImportService.assignSignalsToAllDeviceTypes(pid);
 
       res.json(result);
@@ -266,9 +264,9 @@ export class ImportController {
 
       let result;
       if (type === 'kip') {
-        result = await ImportService.importKipFromCsv(filePath);
+        result = await ImportService.importKipFromCsv(filePath, Number(req.query.projectId));
       } else if (type === 'zra') {
-        result = await ImportService.importZraFromCsv(filePath);
+        result = await ImportService.importZraFromCsv(filePath, Number(req.query.projectId));
       } else {
         res.status(400).json({ success: false, message: 'Неверный тип импорта' });
         return;

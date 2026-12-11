@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { deviceTypeSignalService } from '../services/api';
+import { apiClient, deviceTypeSignalService } from '../services/api';
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import SignalTable from '../components/SignalTable';
 
-jest.mock('../services/api', () => ({ deviceTypeSignalService: { getSignalsSummary: jest.fn() } }));
+jest.mock('../services/api', () => ({
+  apiClient: { get: jest.fn() },
+  deviceTypeSignalService: { getSignalsSummary: jest.fn() },
+}));
 beforeEach(() => {
   (deviceTypeSignalService.getSignalsSummary as jest.Mock).mockResolvedValue({
     deviceTypeSignals: [
@@ -22,6 +25,19 @@ beforeEach(() => {
 });
 
 describe('SignalTable', () => {
+  it('shows the admin a project-specific trace of excluded assignments', async () => {
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      data: [{ id: 77, deviceId: 1, signalId: 2, reason: 'ambiguous_device' }],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SignalTable projectId={42} admin />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByText('Проверить назначения'));
+    expect(await screen.findByText('Повтор обозначения устройства')).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledWith('/signals/diagnostics', { params: { projectId: 42 } });
+  });
   it('renders signal table with data', async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>

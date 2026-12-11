@@ -3,6 +3,7 @@ import { DeviceSignal } from './DeviceSignal';
 
 interface SignalAttributes {
   id?: number;
+  projectId: number;
   name: string;
   type: string; // AI, AO, DI, DO
   description: string;
@@ -14,6 +15,7 @@ interface SignalAttributes {
 
 export class Signal extends Model<SignalAttributes> implements SignalAttributes {
   public id!: number;
+  public projectId!: number;
   public name!: string;
   public type!: string;
   public description!: string;
@@ -28,6 +30,13 @@ export class Signal extends Model<SignalAttributes> implements SignalAttributes 
   public static initialize(sequelize: Sequelize): void {
     Signal.init(
       {
+        projectId: {
+          type: DataTypes.INTEGER,
+          field: 'project_id',
+          allowNull: false,
+          references: { model: 'projects', key: 'id' },
+          onDelete: 'RESTRICT',
+        },
         id: {
           type: DataTypes.INTEGER,
           autoIncrement: true,

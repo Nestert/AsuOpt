@@ -168,7 +168,7 @@ export default function DeviceDetails({
                         onOk: async () => {
                           setBusy(true);
                           try {
-                            await deviceService.deleteDeviceById(deviceId);
+                            await deviceService.deleteDeviceById(deviceId, projectId);
                             onDeviceDeleted();
                             message.success('Устройство удалено');
                           } catch {

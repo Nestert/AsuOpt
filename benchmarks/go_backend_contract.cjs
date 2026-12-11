@@ -14,6 +14,25 @@ function normalizeReview(v){
   out[k]=normalizeReview(x);
  }return out;
 }
+// The old Go API exposes a global catalog; Node now requires a project.
+// Compare shared fields only after checking the new ownership explicitly.
+function scoped(route,project=1){
+ return route+(route.includes('?')?'&':'?')+'projectId='+project;
+}
+function sharedFields(value){
+ if(!value||typeof value!=='object')return value;
+ if(Array.isArray(value))return value.map(sharedFields);
+ const out={};
+ for(const [k,v] of Object.entries(value))out[k]=sharedFields(v);
+ if('deviceReferenceId' in out||'signalId' in out||('totalCount' in out&&'id' in out)){
+  assert.equal(out.projectId,out.deviceReferenceId===1?2:1,'unexpected project for '+JSON.stringify(out));
+  delete out.projectId;
+ }
+ return out;
+}
+const totals=(ai,ao,di,dout)=>Object.entries({AI:ai,AO:ao,DI:di,DO:dout})
+ .filter(([,n])=>n!==null).map(([type,totalCount])=>({type,totalCount}));
+
 async function reviewParity(binary,tmp,source,jwt){
  const dirs=['review-ts','review-go'].map(name=>path.join(tmp,name));
  for(const dir of dirs){
@@ -27,10 +46,19 @@ async function reviewParity(binary,tmp,source,jwt){
  const token=id=>jwt.sign({id},secret,{expiresIn:'24h'});
  const draft={revisionLabel:' A ',dueDate:'2026-12-31',executorIds:[1,2],reviewerIds:[3,4],status:'draft'};
  const route=(doc,version)=>'/api/documents/'+doc+'/versions/'+version+'/review';
- const check=async(method,url,id,data,status)=>{
-  const left=await request(a,method,url,token(id),data),right=await request(b,method,url,token(id),data);
+ const check=async(method,url,id,data,status,project=1)=>{
+  const needsProject=url==='/api/device-references/batch'||url.startsWith('/api/signals')||['/api/import/signal-categories','/api/import/kip','/api/import/zra','/api/import/temp'].includes(url)||
+    (method==='DELETE'&&!url.includes('?')&&/^\/api\/(devices|device-references|database\/tables)\//.test(url));
+  const nodeURL=needsProject?scoped(url,project):url;
+  const left=await request(a,method,nodeURL,token(id),data),right=await request(b,method,url,token(id),data);
   assert.equal(left.status,status,url);assert.equal(right.status,status,url);
-  assert.deepEqual(normalizeReview(right.json),normalizeReview(left.json),url);count++;return right.json;
+  if(url==='/api/signals/clear'&&status===200){
+   assert.equal(left.json.message,'Все сигналы проекта успешно удалены');
+   assert.equal(right.json.message,'Все сигналы успешно удалены');
+   assert.equal(left.json.success,true);assert.equal(right.json.success,true);
+   assert.equal(left.json.deletedCount,right.json.deletedCount);
+  }else assert.deepEqual(normalizeReview(right.json),normalizeReview(sharedFields(left.json)),url);
+  count++;return right.json;
  };
  try{
   a=await start(process.execPath,[path.join(__dirname,'go_board_compare.cjs'),'--serve-ts',dirs[0]],{});
@@ -215,7 +243,7 @@ async function reviewParity(binary,tmp,source,jwt){
   assert.equal((await request(b,'DELETE',dedup,token(19))).status,409);
   for(const ref of [dupB,dupOther,conflict]){
    await check('GET','/api/device-references/'+ref.reference.id,1,undefined,200);
-   await check('DELETE','/api/device-references/'+ref.reference.id,1,undefined,200);
+   await check('DELETE','/api/device-references/'+ref.reference.id,1,undefined,200,ref.reference.projectId);
   }
   const signal={name:'Synthetic new signal',type:' analog input ',description:'Fixture',totalCount:2,category:'Test',connectionType:'2-wire',voltage:'24V'};
   const createdSignal=await check('POST','/api/signals',1,signal,201);
@@ -225,17 +253,31 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('PUT','/api/signals/'+createdSignal.id,1,{description:null,totalCount:5,category:'Revised'},200);
   await check('PUT','/api/signals/'+createdSignal.id,1,{type:'DO',name:'Synthetic renamed'},200);
   await check('GET','/api/signals?type=DO',1,undefined,200);
-  await check('POST','/api/signals/assign',1,{deviceId:1,signalId:1,count:4},200);
+  // Device 1 belongs to reference 4 by tag. Reference 1 is in the archive.
+  const assignURL='/api/signals/assign',assign={deviceId:1,signalId:1,count:4};
+  assert.equal((await request(a,'POST',scoped(assignURL),token(1),assign)).status,404);
+  const nodeLink=await request(a,'POST',scoped(assignURL),token(1),{...assign,deviceId:4});
+  const goLink=await request(b,'POST',assignURL,token(1),assign);
+  assert.equal(nodeLink.status,200);assert.equal(goLink.status,200);
+  assert.equal(nodeLink.json.deviceId,4);assert.equal(goLink.json.deviceId,1);
+  assert.deepEqual({...normalizeReview(sharedFields(nodeLink.json)),deviceId:1},normalizeReview(goLink.json));
+  async function summaries(ai,legacyDO){
+   const url='/api/signals/summary';
+   const node=await request(a,'GET',scoped(url),token(1)),legacy=await request(b,'GET',url,token(1));
+   assert.equal(node.status,200);assert.equal(legacy.status,200);
+   assert.deepEqual(node.json,totals(ai,null,3,null));
+   assert.deepEqual(legacy.json,totals(ai,1,2,legacyDO));
+  }
   await check('POST','/api/signals/assign',1,{deviceId:3,signalId:1,count:2},200);
   await check('GET','/api/signals/device/3',1,undefined,200);
-  await check('GET','/api/signals/summary',1,undefined,200);
+  await summaries(7,10);
   await check('DELETE','/api/signals/device/3/signal/1',1,undefined,200);
   await check('DELETE','/api/signals/device/3/signal/1',1,undefined,404);
   await check('POST','/api/signals/assign',1,{deviceId:99999,signalId:1,count:1},404);
   await check('POST','/api/signals/assign',1,{deviceId:1,signalId:99999,count:1},404);
   await check('POST','/api/signals/assign',1,{deviceId:2,signalId:createdSignal.id,count:1},200);
   await check('DELETE','/api/signals/device/2/signal/'+createdSignal.id,1,undefined,200);
-  await check('GET','/api/signals/summary',1,undefined,200);
+  await summaries(5,5);
   const device={systemCode:' SYN ',equipmentCode:'EQ',lineNumber:' L1 ',cabinetName:' CAB ',deviceDesignation:'D-NEW',deviceType:'Motor',description:'Synthetic',parentId:1,projectId:1};
   const createdDevice=await check('POST','/api/devices',1,device,201);
   const deviceURL='/api/devices/'+createdDevice.id;
@@ -246,7 +288,8 @@ async function reviewParity(binary,tmp,source,jwt){
   await check('DELETE','/api/signals/clear',1,undefined,403);
   await check('DELETE','/api/signals/1',1,undefined,200);
   await check('DELETE','/api/signals/1',1,undefined,404);
-  await check('GET','/api/signals/device/1',1,undefined,200);
+  assert.deepEqual((await request(a,'GET',scoped('/api/signals/device/4'),token(1))).json,[]);
+  assert.deepEqual((await request(b,'GET','/api/signals/device/1',token(1))).json,[]);
   const cleared=await check('DELETE','/api/signals/clear',19,undefined,200);
   assert(cleared.deletedCount>0);
   await check('GET','/api/signals',1,undefined,200);
@@ -256,7 +299,7 @@ async function reviewParity(binary,tmp,source,jwt){
   const categoryCSV='Категория;Вид сигнала;Описание сигнала;Тип подключения;Напряжение\nТест;ai;Температура;2-провод;4-20mA\nТест;MODBUS;Состояние;;24V\nТест;ai;Температура;2-провод;4-20mA\nТест;;Пропуск;;\n';
   async function categoryUpload(backend,raw,map){
    const f=new FormData();f.append('file',new Blob([raw],{type:'text/csv'}),'categories.csv');if(map)f.append('columnMap',JSON.stringify(map));
-   const r=await fetch(backend.url+'/api/import/signal-categories',{method:'POST',headers:{Authorization:'Bearer '+token(19)},body:f});assert.equal(r.status,200,await r.clone().text());return r.json();
+   const r=await fetch(backend.url+(backend===a?scoped('/api/import/signal-categories'):'/api/import/signal-categories'),{method:'POST',headers:{Authorization:'Bearer '+token(19)},body:f});assert.equal(r.status,200,await r.clone().text());return r.json();
   }
   for(const [raw,map,expected] of [[categoryCSV,null,2],[categoryCSV,null,0],['group;kind;text\nТест 2;АНАЛОГ ВЫХОД;Задание\n',{category:'group',signalType:'kind',description:'text'},1]]){
    const left=await categoryUpload(a,raw,map),right=await categoryUpload(b,raw,map);assert.deepEqual(right,left);assert.equal(right.count,expected);count++;
@@ -295,7 +338,7 @@ async function reviewParity(binary,tmp,source,jwt){
   for(const backend of [a,b]){
    const f=new FormData();f.append('file',new Blob(['Категория;Вид сигнала;Описание сигнала\nТест 3;DO;Команда\n'],{type:'text/csv'}),'preview.csv');
    const preview=await fetch(backend.url+'/api/import/analyze',{method:'POST',headers:{Authorization:'Bearer '+token(19)},body:f});assert.equal(preview.status,200);const previewResult=await preview.json();
-   const imported=await request(backend,'POST','/api/import/signal-categories',token(19),{tempFileName:previewResult.tempFileName});assert.equal(imported.status,200);assert.equal(imported.json.count,1);
+   const imported=await request(backend,'POST',backend===a?scoped('/api/import/signal-categories'):'/api/import/signal-categories',token(19),{tempFileName:previewResult.tempFileName});assert.equal(imported.status,200);assert.equal(imported.json.count,1);
   }count++;
 
 
@@ -323,7 +366,16 @@ async function reviewParity(binary,tmp,source,jwt){
    return normalizeReview({reviews,timings,versions,remarks,annotations,devices,references,kips,zras,signals,links});
   }finally{await new Promise(resolve=>db.close(resolve))}
  }
- assert.deepEqual(await snapshot(dirs[1]),await snapshot(dirs[0]));
+ const nodeSnapshot=await snapshot(dirs[0]),goSnapshot=await snapshot(dirs[1]);
+ // The legacy writer relies on SQLite DEFAULT 1 for imported detail rows.
+ for(const key of ['kips','zras'])for(const row of nodeSnapshot[key]){
+  const owner=nodeSnapshot.references.find(ref=>ref.id===row.deviceReferenceId).project_id;
+  const legacy=goSnapshot[key].find(detail=>detail.id===row.id);
+  assert.equal(row.project_id,owner);
+  assert.equal(legacy.project_id,row.deviceReferenceId===1?2:1);
+  legacy.project_id=owner; // normalized for the remaining column comparison
+ }
+ assert.deepEqual(goSnapshot,nodeSnapshot);
  {
  const cleanupDirs=dirs.map((dir,i)=>path.join(tmp,'cleanup-reference-device-'+i));
  for(let i=0;i<dirs.length;i++){
@@ -340,7 +392,15 @@ async function reviewParity(binary,tmp,source,jwt){
   b=await start(binary,['--db',path.join(cleanupDirs[1],'database.sqlite'),'--write-fixture'],{ASUOPT_GO_JWT_SECRET:secret});
   for(const route of ['/api/device-references/clear','/api/devices/clear']){
    await check('DELETE',route,3,undefined,403);
-   const cleared=await check('DELETE',route,19,undefined,200);
+   const legacy=await request(b,'DELETE',route,token(19));assert.equal(legacy.status,200);
+   const cleared=legacy.json;
+   for(const pid of [1,2]){
+    const node=await request(a,'DELETE',scoped(route,pid),token(19));
+    assert.equal(node.status,200);assert.equal(node.json.message,cleared.message);
+    const owned=key=>before[key].filter(row=>row.project_id===pid).length;
+    if(route.includes('references'))assert.deepEqual(node.json.deletedCounts,{references:owned('references'),kip:owned('kips'),zra:owned('zras')});
+    else assert.equal(node.json.deletedCount,owned('devices'));
+   }
    if(route.includes('references'))assert.deepEqual(cleared.deletedCounts,{references:before.references.length,kip:before.kips.length,zra:before.zras.length});
    else assert.equal(cleared.deletedCount,before.devices.length);
    await check('DELETE',route,19,undefined,200);
@@ -374,7 +434,13 @@ async function reviewParity(binary,tmp,source,jwt){
   for(const name of ['users','projects','device_references'])assert.equal((await request(b,'DELETE',base+name,token(19))).status,409,name);
   assert.equal((await request(b,'DELETE',base+'document_reviews',token(19))).status,400);
   for(const [name,key] of [['kips','kips'],['zras','zras'],['device_references','references'],['device_signals','links'],['signals','signals'],['devices','devices']]){
-   const result=await check('DELETE',base+name,19,undefined,200);assert.equal(result.deletedCount,before[key].length);
+   const legacy=await request(b,'DELETE',base+name,token(19));assert.equal(legacy.status,200);
+   assert.equal(legacy.json.deletedCount,before[key].length);
+   for(const pid of [1,2]){
+    const node=await request(a,'DELETE',scoped(base+name,pid),token(19));
+    assert.equal(node.status,200);assert.equal(node.json.success,true);assert.equal(node.json.message,legacy.json.message);
+    assert.equal(node.json.deletedCount,before[key].filter(row=>row.project_id===pid).length);
+   }
    const repeat=await check('DELETE',base+name,19,undefined,200);assert.equal(repeat.deletedCount,0);
   }
   for(const name of ['device_type_signals','signal_categories']){await check('DELETE',base+name,19,undefined,200);await check('DELETE',base+name,19,undefined,200);}
@@ -479,7 +545,7 @@ async function main(){
    assert.equal(b.status,a.status,route);
    if(a.status>=400){if(a.json.error)assert.equal(b.json.error.code,a.json.error.code,route);else assert.deepEqual(b.json,a.json,route)}
    else if(route.includes('/control-board'))compare(a.json,b.json);
-   else assert.deepEqual(b.json,a.json,route);
+   else assert.deepEqual(b.json,sharedFields(a.json),route);
    count++;
   }
   await same('GET','/api/auth/me');await same('GET','/api/auth/me',reviewer);await same('POST','/api/auth/logout');
@@ -494,7 +560,7 @@ async function main(){
   assert.equal(snap.json.snapshot.id,repeat.json.snapshot.id);assert.deepEqual(snap.json.snapshot.objects,repeat.json.snapshot.objects);
   const objs=snap.json.snapshot.objects;
   assert.ok(objs.some(o=>o.key.kind==='physical_instance'&&o.fields.tag==='P-101'&&o.fields.cabinet==='CAB-1'));
-  assert.ok(objs.some(o=>o.key.kind==='device_reference'&&o.fields.tag==='XT-BENCH'&&!('cabinet' in o.fields)));
+  assert.ok(objs.some(o=>o.key.kind==='device_reference'&&o.fields.tag==='P-101'&&!('cabinet' in o.fields)));
   assert.ok(objs.some(o=>o.key.kind==='signal_assignment'&&o.fields.reference==='2'&&o.fields.quantity==='3'));
   assert.ok(!objs.some(o=>o.fields.tag==='P-201'||o.fields.tag==='XT-ARCHIVE'));
   assert.ok(foreignSnap.json.snapshot.objects.some(o=>o.key.kind==='physical_instance'&&o.fields.tag==='P-201'));
@@ -551,7 +617,7 @@ async function main(){
   }
   assert.deepEqual(await deviceWorkbook(go),await deviceWorkbook(ts));
   async function signalWorkbook(s,body){
-   const res=await fetch(s.url+'/api/exports/signals',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const res=await fetch(s.url+(s===ts?scoped('/api/exports/signals'):'/api/exports/signals'),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
    assert.equal(res.status,200);assert.match(res.headers.get('content-disposition'),/^attachment; filename=signals_export_\d{4}-\d{2}-\d{2}\.xlsx$/);
    const book=new ExcelJS.Workbook();await book.xlsx.load(Buffer.from(await res.arrayBuffer()));
    const sheet=book.getWorksheet('Сигналы устройств');assert.ok(sheet);assert.equal(sheet.getRow(1).font.bold,true);assert.ok(sheet.autoFilter);
@@ -590,15 +656,73 @@ async function main(){
   assert.equal((await request(go,'POST','/api/exports/questionnaire',token,{devices:[],format:'other'})).status,400);
   assert.equal((await request(go,'POST','/api/exports/questionnaire',null,{devices:[],format:'word'})).status,401);
   const p=fixture.projectId;
-  for(const q of ['', '?projectId=1','?projectId=1&filterByProject=true','?projectId=2&filterByProject=true','?projectId=99999&filterByProject=true','?type=AI','?q=pressure','?q=4-20mA','?limit=1&offset=1&sort=totalCount&order=desc','?offset=1','?q=missing','?limit=0'])await same('GET','/api/signals'+q);
-  for(const t of ['AI','AO','DI','DO','unknown'])await same('GET','/api/signals/type/'+t);
-  for(const q of ['', '?projectId=1','?projectId=2','?projectId=99999'])await same('GET','/api/signals/summary'+q);
-  for(const id of [1,2,3,4,5,99999])await same('GET','/api/signals/device/'+id);
-  await same('GET','/api/device-type-signals/unique-device-types');
-  for(const q of ['', '?projectId=1','?projectId=2','?projectId=99999']){
-   await same('GET','/api/device-type-signals/unique-device-types-reference'+q);
-   await same('GET','/api/device-type-signals/summary'+q);
+  async function read(backend,url,status=200){
+   const response=await request(backend,'GET',url,token);
+   assert.equal(response.status,status,url);
+   return response.json;
   }
+  for(const route of ['/api/signals','/api/signals/summary','/api/signals/type/AI','/api/signals/device/1',
+    '/api/device-type-signals/unique-device-types','/api/device-type-signals/unique-device-types-reference',
+    '/api/device-type-signals/summary'])await read(ts,route,400);
+
+  // Project 1 owns every seed definition. Legacy unscoped filtering must
+  // still return all of these, including the two unassigned definitions.
+  for(const q of ['', '?type=AI','?q=pressure','?q=4-20mA','?limit=1&offset=1&sort=totalCount&order=desc','?offset=1','?q=missing']){
+   const route='/api/signals'+q;
+   assert.deepEqual(await read(go,route),sharedFields(await read(ts,scoped(route))));
+  }
+  for(const type of ['AI','AO','DI','DO','unknown']){
+   const route='/api/signals/type/'+type;
+   assert.deepEqual(await read(go,route),sharedFields(await read(ts,scoped(route))));
+  }
+  await same('GET','/api/signals?projectId=1&limit=0');
+  await same('GET','/api/signals?projectId=1');
+  await same('GET','/api/signals?projectId=1&filterByProject=true');
+  const filtered='/api/signals?filterByProject=true';
+  assert.deepEqual((await read(go,scoped(filtered,2))).map(row=>row.id),[1]);
+  assert.deepEqual(await read(ts,scoped(filtered,2)),[]);
+  assert.deepEqual(await read(ts,'/api/signals?projectId=2'),[]);
+  assert.deepEqual((await read(go,'/api/signals?projectId=2')).map(row=>row.id),[1,4,2,3]);
+  for(const route of [filtered,'/api/signals/summary','/api/device-type-signals/unique-device-types-reference']){
+   await read(ts,scoped(route,99999),404);
+   assert.deepEqual(await read(go,scoped(route,99999)),[]);
+  }
+  assert.deepEqual(await read(go,'/api/signals/summary'),totals(3,1,2,5));
+  assert.deepEqual(await read(go,'/api/signals/summary?projectId=1'),totals(1,null,3,null));
+  assert.deepEqual(await read(go,'/api/signals/summary?projectId=2'),totals(2,null,null,null));
+  assert.deepEqual(await read(ts,'/api/signals/summary?projectId=1'),totals(3,null,3,null));
+  assert.deepEqual(await read(ts,'/api/signals/summary?projectId=2'),[]);
+  // Public reference 4 resolves to physical device 1. Reference 1 is archived.
+  const byDevice='/api/signals/device/';
+  for(const [ref,device] of [[4,1],[2,2],[3,3]]){
+   const rows=sharedFields(await read(ts,scoped(byDevice+ref)));
+   for(const row of rows)assert.equal(row.deviceId,ref);
+   assert.deepEqual(rows.map(row=>({...row,deviceId:device})),await read(go,byDevice+device));
+  }
+  assert.deepEqual(await read(ts,scoped(byDevice+1,2)),[]);
+  await read(ts,scoped(byDevice+1),404);
+  for(const id of [4,5])assert.deepEqual(await read(go,byDevice+id),[]);
+  for(const id of [5,99999])await read(ts,scoped(byDevice+id),404);
+  await read(go,byDevice+99999,404);
+  const unique='/api/device-type-signals/unique-device-types';
+  for(const [route,expected] of [[unique,['Motor']],[unique+'-reference',['Other','Synthetic']]]){
+   assert.deepEqual(await read(go,route),expected);
+   assert.deepEqual(await read(ts,scoped(route)),expected);
+  }
+  for(const project of [1,2])await same('GET',scoped(unique+'-reference',project));
+  const byType='/api/device-type-signals/summary';
+  function expectCounts(body,expected){
+   const rows=expected.map(([deviceType,deviceCount,aiCount,diCount])=>({deviceType,deviceCount,aiCount,diCount,aoCount:0,doCount:0}));
+   const sum=key=>rows.reduce((n,row)=>n+row[key],0);
+   assert.deepEqual(body,{deviceTypeSignals:rows,summary:{totalAI:sum('aiCount'),totalDI:sum('diCount'),totalAO:0,totalDO:0,
+    totalDevices:sum('deviceCount'),totalSignals:sum('aiCount')+sum('diCount')}});
+  }
+  expectCounts(await read(ts,scoped(byType)),[['Other',1,2,0],['Synthetic',2,1,3]]);
+  expectCounts(await read(ts,scoped(byType,2)),[['Synthetic',1,0,0]]);
+  await read(ts,scoped(byType,99999),404);
+  expectCounts(await read(go,scoped(byType)),[['Other',1,0,0],['Synthetic',2,1,3]]);
+  expectCounts(await read(go,scoped(byType,2)),[['Synthetic',1,2,0]]);
+  expectCounts(await read(go,scoped(byType,99999)),[]);
   const typesSummary=await request(go,'GET','/api/device-type-signals/summary',token);
   assert.equal(typesSummary.status,200);
   assert.deepEqual(typesSummary.json,{deviceTypeSignals:[
@@ -618,8 +742,15 @@ async function main(){
   }
   for(const q of ['', '?projectId=1','?projectId=2','?q=Sensor','?limit=1&offset=0','?limit=2&offset=1&sort=posDesignation&order=desc','?offset=1','?projectId=99999'])await same('GET','/api/device-references'+q);
   for(const id of [1,2,3,99999])await same('GET','/api/device-references/'+id);
-  for(const ids of [[1],[2,1],[99999],[1,1],[]])await same('POST','/api/device-references/by-ids',token,{ids});
-  for(const q of ['?query=XT','?query=BENCH','?query=missing',''])await same('GET','/api/device-references/search'+q);
+  const byIds='/api/device-references/by-ids';
+  for(const [project,ids,status,legacyStatus] of [[2,[1],200,200],[1,[2,3],200,200],[1,[2,1],404,200],[1,[99999],404,200],[2,[1,1],400,200],[1,[],400,400]]){
+   const left=await request(ts,'POST',scoped(byIds,project),token,{ids});
+   const right=await request(go,'POST',byIds,token,{ids});
+   assert.equal(left.status,status);assert.equal(right.status,legacyStatus);
+   if(status===200)assert.deepEqual(sharedFields(left.json),right.json);
+   else if(legacyStatus===200)assert.deepEqual(right.json.map(d=>d.reference.id).sort(),[...new Set(ids.filter(id=>id!==99999))].sort());
+  }
+  for(const q of ['?query=XT','?query=BENCH','?query=P-101','?query=missing',''])await same('GET','/api/device-references/search'+q);
   for(const q of ['', '?projectId=1','?projectId=2','?q=Sensor','?deviceType=Synthetic','?maxNodes=1','?q=missing','?projectId=99999'])await same('GET','/api/device-references/tree'+q);
   for(const q of ['', '?projectId=1','?projectId=2','?page=2&limit=1','?projectId=99999'])await same('GET','/api/devices'+q);
   for(const q of ['?query=P-101','?query=Motor&projectId=1','?query=missing','?query=SYS&page=2&limit=1',''])await same('GET','/api/devices/search'+q);
@@ -679,7 +810,9 @@ async function main(){
   const copyGO=await request(go,'POST','/api/projects/1/copy',token,{name:'Go copy',code:'GO-COPY'});
   assert.equal(copyTS.status,201);assert.equal(copyGO.status,201);
   const ct=await request(ts,'GET','/api/projects/'+copyTS.json.id,token),cg=await request(go,'GET','/api/projects/'+copyGO.json.id,token);
-  assert.deepEqual(stableProject(ct.json),stableProject(cg.json));assert.equal(cg.json.deviceCount,0);
+  assert.equal(ct.json.deviceCount,3);assert.equal(cg.json.deviceCount,0);
+  assert.deepEqual({...stableProject(ct.json),deviceCount:0},stableProject(cg.json));
+  assert.deepEqual(await read(ts,scoped('/api/signals/summary',ct.json.id)),totals(3,null,3,null));
   await same('GET','/api/projects/'+copyGO.json.id);
   await same('POST','/api/projects/999999/copy',token,{name:'Copy',code:'MISSING-SOURCE'});
   // Export the same source project including its device; timestamps differ only at export time.

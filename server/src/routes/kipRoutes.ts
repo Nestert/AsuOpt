@@ -74,7 +74,7 @@ const updateKipHandler: express.RequestHandler = async (req, res) => {
       return;
     }
 
-    await kip.update(updateData);
+    await kip.update({ ...updateData, id: kip.id, projectId: kip.projectId, deviceReferenceId: kip.deviceReferenceId });
 
     res.json({
       message: 'Данные КИП успешно обновлены',

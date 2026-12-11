@@ -1,9 +1,11 @@
+import { useAuth } from '../contexts/AuthContext';
 import SignalTable from './SignalTable';
 import SignalDefinitions from './SignalDefinitions';
 import { useProject } from '../contexts/ProjectContext';
 import { useUrl } from '../workspace/location';
 
 export default function SignalManagement() {
+  const admin = useAuth().user?.role === 'admin';
   const { currentProjectId } = useProject();
   const { params, change } = useUrl();
   const summary = params.get('section') === 'signals';
@@ -25,9 +27,9 @@ export default function SignalManagement() {
           </button>
         </nav>
         {summary ? (
-          <SignalTable projectId={currentProjectId} />
+          <SignalTable projectId={currentProjectId} admin={admin} />
         ) : (
-          <SignalDefinitions projectId={currentProjectId} />
+          <SignalDefinitions key={currentProjectId} projectId={currentProjectId} />
         )}
       </section>
     </>

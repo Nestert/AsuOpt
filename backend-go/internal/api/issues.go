@@ -43,7 +43,17 @@ func (a *workspace) prepareIssue(save bool) (any, error) {
 	}
 	token := digest(append(raw, []byte(fmt.Sprintf("/%d", number))...))
 	if !save {
-		return record{"items": blocked, "token": token, "number": number, "devices": len(c.Devices), "documents": len(c.Documents), "signals": len(c.Signals), "total": len(blocked), "offset": 0, "limit": len(blocked)}, nil
+		covered := map[any]bool{}
+		for _, rule := range c.Norms {
+			covered[rule["kind"]] = true
+		}
+		without := 0
+		for _, d := range c.Devices {
+			if !covered[d["deviceType"]] {
+				without++
+			}
+		}
+		return record{"withoutNorm": without, "items": blocked, "token": token, "number": number, "devices": len(c.Devices), "documents": len(c.Documents), "signals": len(c.Signals), "total": len(blocked), "offset": 0, "limit": len(blocked)}, nil
 	}
 	if len(blocked) > 0 {
 		return nil, conflict("Устраните замечания проверки")
@@ -143,6 +153,12 @@ func diff(before, after []byte) ([]record, error) {
 		}
 		for _, r := range c.Signals {
 			add(fmt.Sprintf("Позиция %v / Сигнал %v", r["referenceId"], r["signalId"]), r)
+		}
+		for _, r := range c.Loops {
+			add(fmt.Sprintf("Позиция %v / Сигнал %v / Экземпляр %v", r["reference_id"], r["signal_id"], r["ordinal"]), r)
+		}
+		for _, r := range c.Norms {
+			add(fmt.Sprintf("Нормы / %v", r["kind"]), r)
 		}
 		for _, r := range c.Links {
 			add(fmt.Sprintf("Позиция %v / Версия %v / Лист %v", r["referenceId"], r["versionId"], r["page"]), r)
@@ -276,6 +292,27 @@ func (a *workspace) archive(c composition, meta record, changes []record) ([]byt
 	}
 	if e = add("06_Отчет_проверки.pdf", report); e != nil {
 		return nil, e
+	}
+	if len(c.Loops) > 0 {
+		devices, signals := map[any]any{}, map[any]any{}
+		for _, d := range c.Devices {
+			devices[d["id"]] = d["posDesignation"]
+		}
+		for _, s := range c.Signals {
+			signals[s["signalId"]] = s["name"]
+		}
+		cols := []sheetColumn{{"Позиция", 22}, {"Сигнал", 36}, {"№", 8}, {"Природа", 16}, {"Обозначение", 22}, {"Шкаф", 16}, {"ПЛК", 14}, {"Станция", 16}, {"Модуль", 22}, {"Слот", 10}, {"Канал", 10}, {"Адрес", 14}, {"Интерфейс", 20}, {"Кабель", 18}, {"Жила", 12}, {"Клемма", 14}, {"Переменная", 25}, {"Тип данных", 14}, {"SCADA", 25}, {"Примечание", 40}}
+		rows = nil
+		for _, l := range c.Loops {
+			row := []any{devices[l["reference_id"]], signals[l["signal_id"]], l["ordinal"]}
+			for _, k := range loopFields {
+				row = append(row, l[k])
+			}
+			rows = append(rows, row)
+		}
+		if e = put("07_Контуры.xlsx", cols, rows); e != nil {
+			return nil, e
+		}
 	}
 	meta["files"] = hashes
 	for _, doc := range c.Documents {

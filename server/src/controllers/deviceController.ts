@@ -1,3 +1,5 @@
+import { assignmentLinks } from '../services/signalAssignments';
+import { DeviceSignal } from '../models/DeviceSignal';
 import { Request, Response } from 'express';
 import { Device } from '../models/Device';
 import { Op, Sequelize } from 'sequelize';
@@ -300,6 +302,11 @@ export const updateDevice = async (req: Request, res: Response) => {
     throw new ApiError(404, 'NOT_FOUND', 'Устройство не найдено');
   }
 
+  if (req.body.deviceDesignation !== undefined && req.body.deviceDesignation !== device.deviceDesignation &&
+    await DeviceSignal.count({ where: { deviceId: device.id } })) {
+    res.status(409).json({ message: 'Сначала снимите назначения сигналов' });
+    return;
+  }
   await device.update(req.body);
   res.status(200).json(device);
 };
@@ -308,26 +315,27 @@ export const updateDevice = async (req: Request, res: Response) => {
 export const deleteDevice = async (req: Request, res: Response) => {
   const { id } = req.params;
 
-  const device = await Device.findByPk(id);
+  const device = await Device.findOne({ where: { id, projectId: Number(req.query.projectId) } });
   if (!device) {
     throw new ApiError(404, 'NOT_FOUND', 'Устройство не найдено');
   }
 
+  if (await DeviceSignal.count({ where: { deviceId: device.id } })) {
+    res.status(409).json({ message: 'Сначала снимите назначения сигналов' });
+    return;
+  }
   await device.destroy();
   res.status(200).json({ message: 'Устройство успешно удалено' });
 };
 
 // Очистить базу данных устройств
 export const clearAllDevices = async (req: Request, res: Response) => {
-  const countBefore = await Device.count();
-  const transaction = await Device.sequelize!.transaction();
-  try {
-    await Device.destroy({ where: {}, force: true, transaction });
-    await transaction.commit();
-  } catch (error) {
-    await transaction.rollback();
-    throw error;
+  const projectId = Number(req.query.projectId);
+  if ((await assignmentLinks(projectId)).length) {
+    res.status(409).json({ message: 'Сначала снимите назначения сигналов' });
+    return;
   }
+  const countBefore = await Device.destroy({ where: { projectId } });
   res.status(200).json({ message: 'База данных успешно очищена', deletedCount: countBefore });
 };
 

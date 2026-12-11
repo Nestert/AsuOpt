@@ -74,7 +74,7 @@ router.put('/:id', async (req, res) => {
       return;
     }
 
-    await zra.update(updateData);
+    await zra.update({ ...updateData, id: zra.id, projectId: zra.projectId, deviceReferenceId: zra.deviceReferenceId });
 
     res.json({
       message: 'Данные ЗРА успешно обновлены',

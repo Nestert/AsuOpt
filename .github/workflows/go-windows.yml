@@ -6,6 +6,7 @@ on:
     paths:
       - 'scripts/**'
       - 'tests/pilot.py'
+      - 'tests/engineering_water.py'
       - 'server/src/migrations/**'
       - 'client/**'
       - 'server/src/workers/**'
@@ -100,6 +101,8 @@ jobs:
           $env:PILOT_BIN = "$app/AsuOpt.exe"
           $env:PATH = "$app/python;$env:PATH"
           & "$app/python/python.exe" -X utf8 tests/pilot.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$app/python/python.exe" -X utf8 tests/engineering_water.py
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64

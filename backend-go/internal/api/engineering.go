@@ -469,6 +469,11 @@ func (a *workspace) save() (any, error) {
 			}
 		}
 	}
+	if body.Assignments != nil {
+		if e := a.guardLoops(id); e != nil {
+			return nil, e
+		}
+	}
 	if body.Links != nil {
 		if _, e := a.Exec("DELETE FROM drawing_links WHERE reference_id=? AND project_id=?", id, a.project); e != nil {
 			return nil, e

@@ -1,3 +1,4 @@
+import { signalProject } from '../middleware/signalProject';
 import express, { Request, Response, NextFunction } from 'express';
 import * as signalController from '../controllers/signalController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
@@ -6,12 +7,16 @@ import { signalListQuerySchema } from '../validation/schemas';
 
 const router = express.Router();
 
-router.use(authenticateToken);
+router.use(authenticateToken, signalProject);
 
 // Получение всех сигналов
 router.get('/', validateQuery(signalListQuerySchema), (req: Request, res: Response, next: NextFunction) => {
   signalController.getAllSignals(req, res)
     .catch(next);
+});
+
+router.get('/diagnostics', requireAdmin, (req, res, next) => {
+  signalController.getDiagnostics(req, res).catch(next);
 });
 
 // Получение сводки по сигналам (сумма по типам)

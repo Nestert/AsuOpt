@@ -1,15 +1,15 @@
+import { signalProject } from '../middleware/signalProject';
 import express from 'express';
 import fs from 'fs';
 import multer from 'multer';
 import path from 'path';
 import { ImportController } from '../controllers/importController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
-import { validateBody, validateParams, validateQuery } from '../middleware/validation';
+import { validateBody, validateParams } from '../middleware/validation';
 import {
   importAssignSignalsParamsSchema,
   importCsvBodySchema,
   importTempBodySchema,
-  projectIdQuerySchema,
 } from '../validation/schemas';
 
 const router = express.Router();
@@ -47,22 +47,23 @@ const upload = multer({
 
 // Маршруты импорта
 router.post('/analyze', upload.single('file'), ImportController.analyzeFile);
-router.post('/kip', upload.single('file'), validateBody(importCsvBodySchema), validateQuery(projectIdQuerySchema), ImportController.importKip);
-router.post('/zra', upload.single('file'), validateBody(importCsvBodySchema), validateQuery(projectIdQuerySchema), ImportController.importZra);
+router.post('/kip', upload.single('file'), validateBody(importCsvBodySchema), signalProject, ImportController.importKip);
+router.post('/zra', upload.single('file'), validateBody(importCsvBodySchema), signalProject, ImportController.importZra);
 router.post(
   '/signal-categories',
   upload.single('file'),
   validateBody(importCsvBodySchema),
+  signalProject,
   ImportController.importSignalCategories
 );
 router.post(
   '/assign-signals/:deviceType',
   validateParams(importAssignSignalsParamsSchema),
-  validateQuery(projectIdQuerySchema),
+  signalProject,
   ImportController.assignSignalsToDevicesByType
 );
-router.post('/assign-signals-all', validateQuery(projectIdQuerySchema), ImportController.assignSignalsToAllDeviceTypes);
-router.post('/temp', validateBody(importTempBodySchema), ImportController.importFromTemp);
+router.post('/assign-signals-all', signalProject, ImportController.assignSignalsToAllDeviceTypes);
+router.post('/temp', validateBody(importTempBodySchema), signalProject, ImportController.importFromTemp);
 router.get('/stats', ImportController.getStats);
 
 export default router; 

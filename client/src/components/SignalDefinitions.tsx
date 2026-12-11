@@ -58,11 +58,14 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
   const searchText = params.get('signalQuery') || '';
   const readonly = useProject().currentProject?.status === 'archived';
   const admin = useAuth().user?.role === 'admin';
-  const catalog = useQuery<Signal[]>({ queryKey: ['signals'], queryFn: () => signalService.getAllSignals() });
+  const catalog = useQuery<Signal[]>({
+    queryKey: ['project', projectId, 'signals'],
+    queryFn: () => signalService.getAllSignals(projectId!),
+    enabled: !!projectId,
+  });
   const signals = catalog.data || [];
   const fetchSignals = () => {
-    void client.invalidateQueries({ queryKey: ['signals'] });
-    void client.invalidateQueries({ queryKey: ['project'] });
+    void client.invalidateQueries({ queryKey: ['project', projectId] });
   };
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -125,11 +128,11 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
 
       if (isEditing && currentSignal) {
         // Обновление существующего сигнала
-        await signalService.updateSignal(currentSignal.id, values);
+        await signalService.updateSignal(currentSignal.id, values, projectId!);
         message.success('Сигнал успешно обновлен');
       } else {
         // Создание нового сигнала
-        await signalService.createSignal(values);
+        await signalService.createSignal(values, projectId!);
         message.success('Сигнал успешно создан');
       }
 
@@ -143,7 +146,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
   // Удаление сигнала
   const handleDeleteSignal = async (id: number) => {
     try {
-      await signalService.deleteSignal(id);
+      await signalService.deleteSignal(id, projectId!);
       message.success('Сигнал успешно удален');
       fetchSignals();
     } catch (error) {
@@ -220,7 +223,7 @@ const SignalDefinitions: React.FC<SignalDefinitionsProps> = ({ projectId }) => {
 
     setUploading(true);
     try {
-      const result = await importService.importSignalCategoriesFromCsv(tempFileName, columnMap);
+      const result = await importService.importSignalCategoriesFromCsv(tempFileName, columnMap, projectId!);
       if (result.success) {
         message.success(result.message);
         setImportStep(2);

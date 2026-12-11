@@ -1,3 +1,7 @@
+import { sqliteWriteTransaction } from '../config/documentReviewTransaction';
+import { copyProjectData } from '../services/copyProjectData';
+import { AssignmentError } from '../services/signalAssignments';
+import { Signal } from '../models/Signal';
 import { Request, Response } from 'express';
 import { Op, col, fn } from 'sequelize';
 import { Project } from '../models/Project';
@@ -323,6 +327,10 @@ export class ProjectController {
           return;
         }
 
+        if (await Signal.count({ where: { projectId: id } })) {
+          res.status(409).json({ message: 'Сначала удалите сигналы проекта' });
+          return;
+        }
         await project.destroy();
         res.json({ message: 'Проект полностью удален' });
       } else {
@@ -358,6 +366,7 @@ export class ProjectController {
       // Получаем все связанные данные
       const devices = await DeviceReference.findAll({
         where: { projectId: id },
+        order: [['id', 'ASC']],
       });
 
       const exportData = {
@@ -405,20 +414,24 @@ export class ProjectController {
         return;
       }
 
-      // Создаем новый проект
-      const newProject = await Project.create({
-        name,
-        code: code.toUpperCase(),
-        description: `Копия проекта "${sourceProject.name}"`,
-        status: 'active',
-        settings: sourceProject.settings,
+      const newProject = await sqliteWriteTransaction(async transaction => {
+        const created = await Project.create({
+          name,
+          code: code.toUpperCase(),
+          description: `Копия проекта "${sourceProject.name}"`,
+          status: 'active',
+          settings: sourceProject.settings,
+        }, { transaction });
+        await copyProjectData(sourceProject.id, created.id, transaction);
+        return created;
       });
-
-      // TODO: Копируем устройства и другие связанные данные
-      // Это будет реализовано в следующих этапах
 
       res.status(201).json(newProject);
     } catch (error) {
+      if (error instanceof AssignmentError) {
+        res.status(error.status).json({ message: error.message });
+        return;
+      }
       console.error('Ошибка при копировании проекта:', error);
       res.status(500).json({ message: 'Ошибка сервера' });
     }

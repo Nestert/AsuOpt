@@ -1,9 +1,10 @@
 import { Request, Response } from 'express';
 import { Signal } from '../models/Signal';
 import { DeviceSignal } from '../models/DeviceSignal';
-import { Device } from '../models/Device';
-import { DeviceReference } from '../models/DeviceReference';
-import { Op, Sequelize } from 'sequelize';
+import { Op } from 'sequelize';
+import {
+  AssignmentError, assignmentLinks, changeAssignment, clearProjectSignals, resolveDevice, validLinks,
+} from '../services/signalAssignments';
 
 type SignalListQuery = {
   projectId?: number;
@@ -117,7 +118,7 @@ export const getAllSignals = async (req: Request, res: Response) => {
       : {};
 
     const buildSignalWhere = (signalIds?: number[]) => {
-      const where: Record<PropertyKey, unknown> = {};
+      const where: Record<PropertyKey, unknown> = { projectId };
 
       if (type) {
         where.type = type;
@@ -145,89 +146,14 @@ export const getAllSignals = async (req: Request, res: Response) => {
         ? [['type', sortOrder], ['name', 'ASC']]
         : [[sortField, sortOrder], ['name', 'ASC']];
 
-    console.log(
-      `getAllSignals: получаем сигналы для проекта ${projectId || 'все'}, фильтр по проекту: ${String(filterByProject)}`
-    );
-    
-    // Если явно указан параметр filterByProject=true, фильтруем по проекту
-    // Иначе возвращаем все сигналы (для справочника типов сигналов)
-    if (projectId && filterByProject === true) {
-      const signalIdRows = (await DeviceSignal.findAll({
-        attributes: [[Sequelize.fn('DISTINCT', Sequelize.col('signalId')), 'signalId']],
-        include: [
-          {
-            model: DeviceReference,
-            as: 'deviceReference',
-            where: { projectId },
-            required: true,
-            attributes: [],
-          },
-        ],
-        raw: true,
-      })) as unknown as Array<{ signalId: number | string }>;
-
-      const uniqueSignalIds = Array.from(
-        new Set(
-          signalIdRows
-            .map((row) => Number(row.signalId))
-            .filter((id) => Number.isFinite(id))
-        )
-      );
-
-      if (uniqueSignalIds.length === 0) {
-        if (hasPagination) {
-          return res.status(200).json({
-            items: [],
-            total: 0,
-            limit: pagination.limit,
-            offset: pagination.offset,
-          });
-        }
-        return res.status(200).json([]);
-      }
-
-      const where = buildSignalWhere(uniqueSignalIds);
-      const signals = await Signal.findAll({
-        where,
-        order: signalOrder,
-        ...pagination,
-      });
-
-      const total = hasPagination ? await Signal.count({ where }) : undefined;
-
-      console.log(`getAllSignals: найдено ${signals.length} сигналов для проекта ${projectId}`);
-      if (hasPagination) {
-        return res.status(200).json({
-          items: signals,
-          total,
-          limit: pagination.limit,
-          offset: pagination.offset,
-        });
-      }
-      return res.status(200).json(signals);
-    } else {
-      // Возвращаем все сигналы (для справочника типов сигналов)
-      const where = buildSignalWhere();
-      const signals = await Signal.findAll({
-        where,
-        order: signalOrder,
-        ...pagination,
-      });
-
-      if (hasPagination) {
-        const total = await Signal.count({ where });
-        console.log(`getAllSignals: найдено ${signals.length} сигналов (paged)`);
-        return res.status(200).json({
-          items: signals,
-          total,
-          limit: pagination.limit,
-          offset: pagination.offset,
-        });
-      }
-
-      console.log(`getAllSignals: найдено ${signals.length} сигналов (все сигналы)`);
-      return res.status(200).json(signals);
-    }
+    const assignedIds = filterByProject
+      ? [...new Set((await validLinks(projectId)).map(row => row.signalId))]
+      : undefined;
+    const where = buildSignalWhere(assignedIds);
+    const signals = await Signal.findAll({ where, order: signalOrder, ...pagination });
+    if (!hasPagination) return res.status(200).json(signals);
+    const total = await Signal.count({ where });
+    return res.status(200).json({ items: signals, total, ...pagination });
   } catch (error) {
     console.error('Ошибка при получении сигналов:', error);
     return res.status(500).json({ error: 'Ошибка при получении сигналов' });
@@ -239,7 +165,7 @@ export const getSignalsByType = async (req: Request, res: Response) => {
   try {
     const { type } = req.params;
     const signals = await Signal.findAll({
-      where: { type },
+      where: { type, projectId: Number(req.query.projectId) },
       order: [['name', 'ASC']]
     });
     return res.status(200).json(signals);
@@ -252,6 +178,7 @@ export const getSignalsByType = async (req: Request, res: Response) => {
 // Создание нового сигнала
 export const createSignal = async (req: Request, res: Response) => {
   try {
+    const projectId = Number(req.query.projectId);
     const { name, type, description, totalCount, category, connectionType, voltage } = req.body;
     
     // Преобразуем тип сигнала к допустимому формату (AI, AO, DI, DO)
@@ -281,6 +208,7 @@ export const createSignal = async (req: Request, res: Response) => {
     // Проверка, что сигнал с таким именем и типом не существует
     const existingSignal = await Signal.findOne({
       where: {
+        projectId,
         name,
         type: signalType
       }
@@ -291,6 +219,7 @@ export const createSignal = async (req: Request, res: Response) => {
     }
     
     const signal = await Signal.create({
+      projectId,
       name,
       type: signalType,
       description: description || '',
@@ -311,6 +240,7 @@ export const createSignal = async (req: Request, res: Response) => {
 export const updateSignal = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const projectId = Number(req.query.projectId);
     const { name, type, description, totalCount, category, connectionType, voltage } = req.body;
     
     // Проверка, что тип сигнала допустим
@@ -318,7 +248,7 @@ export const updateSignal = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Недопустимый тип сигнала. Разрешены только AI, AO, DI, DO' });
     }
     
-    const signal = await Signal.findByPk(id);
+    const signal = await Signal.findOne({ where: { id, projectId } });
     
     if (!signal) {
       return res.status(404).json({ error: 'Сигнал не найден' });
@@ -328,6 +258,7 @@ export const updateSignal = async (req: Request, res: Response) => {
     if (name || type) {
       const existingSignal = await Signal.findOne({
         where: {
+          projectId,
           name: name || signal.name,
           type: type || signal.type,
           id: { [Op.ne]: id }
@@ -356,304 +287,90 @@ export const updateSignal = async (req: Request, res: Response) => {
   }
 };
 
-// Удаление сигнала
+function assignmentFailure(res: Response, error: unknown) {
+  if (error instanceof AssignmentError) return res.status(error.status).json({ error: error.message });
+  console.error('Ошибка обработки сигналов:', error);
+  return res.status(500).json({ error: 'Ошибка обработки сигналов' });
+}
+
 export const deleteSignal = async (req: Request, res: Response) => {
   try {
-    const { id } = req.params;
-    
-    const signal = await Signal.findByPk(id);
-    
-    if (!signal) {
-      return res.status(404).json({ error: 'Сигнал не найден' });
-    }
-    
-    // Удаление связанных записей
-    await DeviceSignal.destroy({
-      where: { signalId: id }
-    });
-    
-    await signal.destroy();
-    
-    return res.status(200).json({ message: 'Сигнал успешно удален' });
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Некорректный ID' });
+    await clearProjectSignals(Number(req.query.projectId), false, id);
+    return res.json({ message: 'Сигнал успешно удален' });
   } catch (error) {
-    console.error('Ошибка при удалении сигнала:', error);
-    return res.status(500).json({ error: 'Ошибка при удалении сигнала' });
+    return assignmentFailure(res, error);
   }
 };
 
-// Назначение сигнала устройству
 export const assignSignalToDevice = async (req: Request, res: Response) => {
   try {
     const { deviceId, signalId, count } = req.body;
-    
-    console.log(`Назначение сигнала устройству: deviceId=${deviceId}, signalId=${signalId}, count=${count}`);
-    
-    // Преобразуем ID к числовому типу для надежности
-    const numDeviceId = Number(deviceId);
-    const numSignalId = Number(signalId);
-    
-    // Сначала пробуем найти устройство в таблице DeviceReference
-    const deviceRef = await DeviceReference.findByPk(numDeviceId);
-    console.log(`Поиск deviceRef с ID=${numDeviceId}: ${deviceRef ? 'найдено' : 'не найдено'}`);
-    
-    // Затем пробуем найти устройство в таблице Device
-    let device = await Device.findByPk(numDeviceId);
-    console.log(`Поиск device с ID=${numDeviceId}: ${device ? 'найдено' : 'не найдено'}`);
-    
-    // Если устройство есть в справочнике, но нет в основной таблице - создаем его
-    if (!device && deviceRef) {
-      console.log(`Создаем запись в таблице Device на основе DeviceReference с ID=${numDeviceId}`);
-      
-      // Создаем запись в таблице Device с тем же ID
-      device = await Device.create({
-        id: numDeviceId, // Важно: используем тот же ID
-        systemCode: deviceRef.deviceType || 'Unknown',
-        equipmentCode: 'Auto', 
-        lineNumber: 'Auto',
-        cabinetName: 'Auto',
-        deviceDesignation: deviceRef.posDesignation,
-        deviceType: deviceRef.deviceType,
-        description: deviceRef.description || '',
-        parentId: null
-      });
-      
-      console.log(`Создана запись в Device с ID=${device.id}`);
+    if (![deviceId, signalId, count].every(value => Number.isSafeInteger(value) && value > 0)) {
+      return res.status(400).json({ error: 'Неверные параметры назначения' });
     }
-    
-    const signal = await Signal.findByPk(numSignalId);
-    console.log(`Поиск сигнала с ID=${numSignalId}: ${signal ? 'найден' : 'не найден'}`);
-    
-    if (!device && !deviceRef) {
-      console.error(`Устройство с ID=${numDeviceId} не найдено ни в Device, ни в DeviceReference`);
-      return res.status(404).json({ error: 'Устройство не найдено' });
-    }
-    
-    if (!signal) {
-      return res.status(404).json({ error: 'Сигнал не найден' });
-    }
-    
-    // Используем ID устройства
-    const actualDeviceId = device!.id;
-    console.log(`Используем actualDeviceId=${actualDeviceId} для назначения сигнала`);
-    
-    // Проверка, не назначен ли сигнал уже устройству
-    let deviceSignal = await DeviceSignal.findOne({
-      where: {
-        deviceId: actualDeviceId,
-        signalId: numSignalId
-      }
-    });
-    
-    if (deviceSignal) {
-      // Если назначение уже существует, обновляем его
-      await deviceSignal.update({ count });
-      console.log('Обновлено существующее назначение сигнала');
-    } else {
-      // Иначе создаем новое назначение
-      deviceSignal = await DeviceSignal.create({
-        deviceId: actualDeviceId,
-        signalId: numSignalId,
-        count
-      });
-      console.log('Создано новое назначение сигнала');
-    }
-    
-    // Обновляем общее количество сигналов
-    const totalCount = await DeviceSignal.sum('count', {
-      where: { signalId: numSignalId }
-    });
-    
-    await signal.update({ totalCount });
-    
-    return res.status(200).json(deviceSignal);
+    return res.json(await changeAssignment(Number(req.query.projectId), deviceId, signalId, count));
   } catch (error) {
-    console.error('Ошибка при назначении сигнала устройству:', error);
-    return res.status(500).json({ error: 'Ошибка при назначении сигнала устройству' });
+    return assignmentFailure(res, error);
   }
 };
 
-// Удаление назначения сигнала устройству
 export const removeSignalFromDevice = async (req: Request, res: Response) => {
   try {
-    const { deviceId, signalId } = req.params;
-    
-    // Преобразуем ID к числовому типу для надежности
-    const numDeviceId = Number(deviceId);
-    const numSignalId = Number(signalId);
-    
-    console.log(`Удаление назначения сигнала: deviceId=${numDeviceId}, signalId=${numSignalId}`);
-    
-    // Проверяем существование устройства в основной таблице Device
-    const device = await Device.findByPk(numDeviceId);
-    
-    // Если устройства нет в Device, проверяем в DeviceReference
-    if (!device) {
-      const deviceRef = await DeviceReference.findByPk(numDeviceId);
-      if (!deviceRef) {
-        return res.status(404).json({ error: 'Устройство не найдено' });
-      }
-    }
-    
-    const deviceSignal = await DeviceSignal.findOne({
-      where: {
-        deviceId: numDeviceId,
-        signalId: numSignalId
-      }
-    });
-    
-    if (!deviceSignal) {
-      return res.status(404).json({ error: 'Назначение не найдено' });
-    }
-    
-    await deviceSignal.destroy();
-    console.log(`Удалено назначение сигнала ${numSignalId} устройству ${numDeviceId}`);
-    
-    // Обновляем общее количество сигналов
-    const signal = await Signal.findByPk(numSignalId);
-    if (signal) {
-      const totalCount = await DeviceSignal.sum('count', {
-        where: { signalId: numSignalId }
-      }) || 0;
-      
-      await signal.update({ totalCount });
-      console.log(`Обновлено общее количество сигналов ${numSignalId}: ${totalCount}`);
-    }
-    
-    return res.status(200).json({ message: 'Назначение успешно удалено' });
+    await changeAssignment(Number(req.query.projectId), Number(req.params.deviceId), Number(req.params.signalId));
+    return res.json({ message: 'Назначение успешно удалено' });
   } catch (error) {
-    console.error('Ошибка при удалении назначения сигнала:', error);
-    return res.status(500).json({ error: 'Ошибка при удалении назначения сигнала' });
+    return assignmentFailure(res, error);
   }
 };
 
-// Получение сводки по сигналам
 export const getSignalsSummary = async (req: Request, res: Response) => {
   try {
-    const { projectId } = req.query;
-    console.log(`getSignalsSummary: получаем сводку сигналов для проекта ${projectId || 'все'}`);
-    
-    if (projectId) {
-      // Если указан проект, получаем сводку только по сигналам устройств этого проекта
-      const signalsByType = await Signal.findAll({
-        attributes: [
-          'type', 
-          [Sequelize.fn('SUM', Sequelize.col('deviceSignals.count')), 'totalCount']
-        ],
-        include: [
-          {
-            model: DeviceSignal,
-            as: 'deviceSignals',
-            attributes: [],
-            required: true,
-            include: [
-              {
-                model: DeviceReference,
-                as: 'deviceReference',
-                attributes: [],
-                where: { projectId: parseInt(projectId as string, 10) },
-                required: true
-              }
-            ]
-          }
-        ],
-        group: ['Signal.type'],
-        order: [['type', 'ASC']]
-      });
-      
-      console.log(`getSignalsSummary: найдено ${signalsByType.length} типов сигналов для проекта ${projectId}`);
-      return res.status(200).json(signalsByType);
-    } else {
-      // Если проект не указан, возвращаем сводку по всем сигналам
-      const signalsByType = await Signal.findAll({
-        attributes: ['type', [Sequelize.fn('SUM', Sequelize.col('totalCount')), 'totalCount']],
-        group: ['type'],
-        order: [['type', 'ASC']]
-      });
-      
-      console.log(`getSignalsSummary: найдено ${signalsByType.length} типов сигналов (все проекты)`);
-      return res.status(200).json(signalsByType);
+    const totals = new Map<string, number>();
+    for (const row of await validLinks(Number(req.query.projectId))) {
+      totals.set(row.type, (totals.get(row.type) || 0) + row.count);
     }
+    return res.json([...totals].sort().map(([type, totalCount]) => ({ type, totalCount })));
   } catch (error) {
-    console.error('Ошибка при получении сводки по сигналам:', error);
-    return res.status(500).json({ error: 'Ошибка при получении сводки по сигналам' });
+    return assignmentFailure(res, error);
   }
 };
 
-// Получение сигналов для конкретного устройства
 export const getDeviceSignals = async (req: Request, res: Response) => {
   try {
-    const { deviceId } = req.params;
-    const numDeviceId = Number(deviceId);
-    
-    console.log(`Получение сигналов устройства ${numDeviceId}`);
-    
-    // Проверяем существование устройства
-    const deviceExists = await deviceExistsInAnyTable(numDeviceId);
-    
-    if (!deviceExists) {
-      return res.status(404).json({ error: 'Устройство не найдено' });
-    }
-    
-    const deviceSignals = await DeviceSignal.findAll({
-      where: { deviceId: numDeviceId },
-      include: [
-        {
-          model: Signal,
-          as: 'signal'
-        }
-      ]
+    const projectId = Number(req.query.projectId);
+    const referenceId = Number(req.params.deviceId);
+    const device = await resolveDevice(projectId, referenceId, false);
+    if (!device) return res.json([]);
+    const links = await DeviceSignal.findAll({
+      where: { projectId, deviceId: device.id },
+      include: [{ model: Signal, as: 'signal', required: true, where: { projectId } }],
     });
-    
-    console.log(`Найдено ${deviceSignals.length} сигналов для устройства ${numDeviceId}`);
-    
-    return res.status(200).json(deviceSignals);
+    if (new Set(links.map(link => link.signalId)).size !== links.length) {
+      throw new AssignmentError(409, 'Дублирующиеся назначения');
+    }
+    return res.json(links.map(row => ({ ...row.toJSON(), deviceId: referenceId })));
   } catch (error) {
-    console.error('Ошибка при получении сигналов устройства:', error);
-    return res.status(500).json({ error: 'Ошибка при получении сигналов устройства' });
+    return assignmentFailure(res, error);
   }
 };
 
-// Вспомогательная функция для проверки существования устройства в любой таблице
-async function deviceExistsInAnyTable(deviceId: number): Promise<boolean> {
-  const device = await Device.findByPk(deviceId);
-  if (device) return true;
-  
-  const deviceRef = await DeviceReference.findByPk(deviceId);
-  return !!deviceRef;
-}
+export const getDiagnostics = async (req: Request, res: Response) => {
+  try {
+    const links = await assignmentLinks(Number(req.query.projectId));
+    return res.json(links.filter(row => row.reason).map(({ id, deviceId, signalId, reason }) =>
+      ({ id, deviceId, signalId, reason })));
+  } catch (error) {
+    return assignmentFailure(res, error);
+  }
+};
 
-// Удаление всех сигналов
 export const clearAllSignals = async (req: Request, res: Response) => {
   try {
-    // Получаем текущее количество сигналов
-    const countBefore = await Signal.count();
-    console.log(`Найдено ${countBefore} сигналов для удаления`);
-    
-    // Удаляем все связи сигналов с устройствами
-    await DeviceSignal.destroy({ 
-      where: {},
-      force: true
-    });
-    
-    // Удаляем все сигналы
-    await Signal.destroy({ 
-      where: {},
-      force: true
-    });
-    
-    console.log(`Очищены все сигналы. Удалено ${countBefore} сигналов.`);
-    
-    res.status(200).json({ 
-      success: true,
-      message: 'Все сигналы успешно удалены', 
-      deletedCount: countBefore 
-    });
+    const deletedCount = await clearProjectSignals(Number(req.query.projectId));
+    return res.json({ success: true, message: 'Все сигналы проекта успешно удалены', deletedCount });
   } catch (error) {
-    console.error('Ошибка при удалении сигналов:', error);
-    res.status(500).json({ 
-      success: false,
-      message: 'Ошибка сервера при удалении сигналов',
-      error: error instanceof Error ? error.message : String(error)
-    });
+    return assignmentFailure(res, error);
   }
-}; 
+};

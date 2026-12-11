@@ -6,6 +6,9 @@ on:
     paths:
       - 'scripts/**'
       - 'tests/pilot.py'
+      - 'tests/engineering_water.py'
+      - 'tests/test_loop_schema.py'
+      - 'tests/e2e/engineering_browser.py'
       - 'tests/e2e/pilot_browser.py'
       - 'server/src/migrations/**'
       - 'backend-go/**'
@@ -70,7 +73,10 @@ jobs:
           go mod verify
           cat go.sum
       - name: Restored workspace acceptance
-        run: python3 tests/pilot.py
+        run: |
+          python3 tests/pilot.py
+          python3 tests/test_loop_schema.py
+          python3 tests/engineering_water.py
       - name: Cross-backend HTTP contract tests
         run: node benchmarks/go_backend_contract.cjs backend-go/asuopt-go
       - name: Current backend synthetic performance
@@ -109,3 +115,4 @@ jobs:
         run: |
           npm --prefix client run build
           python3 tests/e2e/pilot_browser.py
+          python3 tests/e2e/engineering_browser.py

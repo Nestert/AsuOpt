@@ -18,12 +18,11 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId, projectId, read
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['project', projectId, 'assigned', deviceId],
-    queryFn: () => signalService.getDeviceSignals(deviceId),
+    queryFn: () => signalService.getDeviceSignals(deviceId, projectId),
   });
   const deviceSignals = query.data || [];
   const fetchDeviceSignals = () => {
     void client.invalidateQueries({ queryKey: ['project', projectId] });
-    void client.invalidateQueries({ queryKey: ['signals'] });
   };
   const [signals, setSignals] = useState<Signal[]>([]);
   const [isModalVisible, setIsModalVisible] = useState(false);
@@ -35,8 +34,8 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId, projectId, read
   const handleAddSignal = async () => {
     try {
       const data = await client.fetchQuery({
-        queryKey: ['signals'],
-        queryFn: () => signalService.getAllSignals(),
+        queryKey: ['project', projectId, 'signals'],
+        queryFn: () => signalService.getAllSignals(projectId),
       });
       setSignals(data);
       form.resetFields();
@@ -57,7 +56,7 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId, projectId, read
     try {
       const values = await form.validateFields();
 
-      await signalService.assignSignalToDevice(deviceId, values.signalId, values.count);
+      await signalService.assignSignalToDevice(deviceId, values.signalId, values.count, projectId);
 
       message.success('Сигнал успешно назначен устройству');
       setIsModalVisible(false);
@@ -78,7 +77,7 @@ const DeviceSignals: React.FC<DeviceSignalsProps> = ({ deviceId, projectId, read
     if (!deviceId) return;
 
     try {
-      await signalService.removeSignalFromDevice(deviceId, signalId);
+      await signalService.removeSignalFromDevice(deviceId, signalId, projectId);
       message.success('Сигнал успешно удален с устройства');
       fetchDeviceSignals();
     } catch (error) {

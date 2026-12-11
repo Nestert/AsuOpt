@@ -232,3 +232,12 @@ prepare or authorise an existing-data migration.
 | GET | /tasks, /quality | Очередь пользователя, предварительная проверка и token состава |
 | GET, POST | /issues | Журнал и выдача по token с comment. Устаревший token возвращает 409 |
 | GET | /issues/{number}, /issues/{number}/compare?base=N | Выдача сохранённого ZIP и сравнение с предыдущим выпуском |
+| GET, PUT | /requirements | Минимумы сигналов по kind. Запись администратором с token и четырьмя количествами либо remove |
+| GET | /lines?system=…&base=… | Без параметров список линий. С эталоном также отклонения внутри группы |
+| GET, POST | /pdf-audit/{versionId}, /pdf-audit/{versionId}/confirm | Отчёт и подтверждение token, links с referenceId и page |
+| GET, PUT | /loops | Выборка с фильтрами, сохранение referenceId, signalId, ordinal, revision и values либо clear |
+| GET | /loops/passport?ref=…&signal=…&ordinal=… | Паспорт и листы |
+| GET | /impact?base=N | Текущий состав против снимка выпуска с листами |
+| GET | /exchange | Список ПЛК, затем проверка plc и family (1200 или 1500). Выдача с format=tia или eplan и token |
+
+Маршруты схемы 011 работают под /api/v2/projects/{project}. Старый экспериментальный Go API не служит источником проектных назначений пилота.

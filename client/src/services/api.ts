@@ -112,10 +112,10 @@ export const deviceService = {
   },
 
   // Удалить устройство по ID
-  deleteDeviceById: async (id: number): Promise<void> => {
+  deleteDeviceById: async (id: number, projectId: number): Promise<void> => {
     try {
       console.log(`API: отправляем DELETE запрос к /device-references/${id}`);
-      const response = await api.delete(`/device-references/${id}`);
+      const response = await api.delete(`/device-references/${id}`, { params: { projectId } });
       console.log(`API: устройство с id=${id} успешно удалено, статус:`, response.status);
       console.log(`API: ответ сервера:`, response.data);
       return response.data;
@@ -134,9 +134,9 @@ export const deviceService = {
   },
 
   // Очистить базу данных устройств
-  clearAllDevices: async (): Promise<any> => {
+  clearAllDevices: async (projectId: number): Promise<any> => {
     try {
-      const response = await api.delete('/devices/clear');
+      const response = await api.delete('/devices/clear', { params: { projectId } });
       console.log('API: база данных устройств очищена:', response.data);
       return response.data;
     } catch (error: any) {
@@ -150,9 +150,9 @@ export const deviceService = {
   },
 
   // Очистить базу данных справочников
-  clearAllReferences: async (): Promise<any> => {
+  clearAllReferences: async (projectId: number): Promise<any> => {
     try {
-      const response = await api.delete('/device-references/clear');
+      const response = await api.delete('/device-references/clear', { params: { projectId } });
       console.log('API: база данных справочников очищена:', response.data);
       return response.data;
     } catch (error: any) {
@@ -191,7 +191,7 @@ export const deviceService = {
   // Получить несколько устройств по ID
   getDevicesByIds: async (ids: number[], projectId: number): Promise<DeviceFullData[]> => {
     try {
-      const {data} = await api.post<DeviceFullData[]>('/device-references/by-ids', { ids });
+      const {data} = await api.post<DeviceFullData[]>('/device-references/by-ids', { ids }, { params: { projectId } });
       const expected = new Set(ids);
       if (!data.every(({reference})=>reference.projectId===projectId && expected.delete(reference.id)) || expected.size) {
         throw new Error('Полученные устройства не соответствуют выбору в проекте');
@@ -205,13 +205,14 @@ export const deviceService = {
 
   // Массовое обновление устройств
   batchUpdateDevices: async (
+    projectId: number,
     ids: number[],
     updates: any,
     kipUpdates?: any,
     zraUpdates?: any
   ): Promise<{ success: boolean; updatedCount: number }> => {
     try {
-      const response = await api.put('/device-references/batch', { ids, updates, kipUpdates, zraUpdates });
+      const response = await api.put('/device-references/batch', { ids, updates, kipUpdates, zraUpdates }, { params: { projectId } });
       return response.data;
     } catch (error) {
       console.error('API: ошибка в batchUpdateDevices:', error);
@@ -331,9 +332,9 @@ export const importService = {
   },
 
   // Импорт категорий сигналов из CSV файла
-  importSignalCategoriesFromCsv: async (tempFileName: string, columnMap: Record<string, string>): Promise<{ success: boolean; message: string; count?: number }> => {
+  importSignalCategoriesFromCsv: async (tempFileName: string, columnMap: Record<string, string>, projectId: number): Promise<{ success: boolean; message: string; count?: number }> => {
     try {
-      const response = await api.post('/import/signal-categories', { tempFileName, columnMap });
+      const response = await api.post('/import/signal-categories', { tempFileName, columnMap }, { params: { projectId } });
       return response.data;
     } catch (error) {
       console.error('API: ошибка в importSignalCategoriesFromCsv:', error);
@@ -398,9 +399,10 @@ export const exportService = {
   },
 
   // Экспорт данных сигналов в Excel
-  exportSignalsToExcel: async (columns: string[], include_plc: boolean = false): Promise<Blob> => {
+  exportSignalsToExcel: async (columns: string[], include_plc: boolean = false, projectId: number): Promise<Blob> => {
     try {
       const response = await api.post('/exports/signals', { columns, include_plc }, {
+        params: { projectId },
         responseType: 'blob' // Важно для получения файла
       });
       return response.data;
@@ -411,9 +413,10 @@ export const exportService = {
   },
 
   // Экспорт данных сигналов в PDF
-  exportSignalsToPdf: async (columns: string[], include_plc: boolean = false): Promise<Blob> => {
+  exportSignalsToPdf: async (columns: string[], include_plc: boolean = false, projectId: number): Promise<Blob> => {
     try {
       const response = await api.post('/exports/signals/pdf', { columns, include_plc }, {
+        params: { projectId },
         responseType: 'blob' // Важно для получения файла
       });
       return response.data;
@@ -440,9 +443,9 @@ export const exportService = {
 // Сервис для работы с сигналами
 export const signalService = {
   // Получить все сигналы (для справочника типов сигналов)
-  getAllSignals: async (): Promise<Signal[]> => {
+  getAllSignals: async (projectId: number): Promise<Signal[]> => {
     try {
-      const response = await api.get('/signals');
+      const response = await api.get('/signals', { params: { projectId } });
       return response.data;
     } catch (error) {
       console.error('API: ошибка в getAllSignals:', error);
@@ -463,9 +466,9 @@ export const signalService = {
   },
 
   // Получить сигналы по типу
-  getSignalsByType: async (type: 'AI' | 'AO' | 'DI' | 'DO'): Promise<Signal[]> => {
+  getSignalsByType: async (type: 'AI' | 'AO' | 'DI' | 'DO', projectId: number): Promise<Signal[]> => {
     try {
-      const response = await api.get(`/signals/type/${type}`);
+      const response = await api.get(`/signals/type/${type}`, { params: { projectId } });
       return response.data;
     } catch (error) {
       console.error(`API: ошибка в getSignalsByType(${type}):`, error);
@@ -486,9 +489,9 @@ export const signalService = {
   },
 
   // Получить сигналы для конкретного устройства
-  getDeviceSignals: async (deviceId: number): Promise<DeviceSignal[]> => {
+  getDeviceSignals: async (deviceId: number, projectId: number): Promise<DeviceSignal[]> => {
     try {
-      const response = await api.get(`/signals/device/${deviceId}`);
+      const response = await api.get(`/signals/device/${deviceId}`, { params: { projectId } });
       return response.data;
     } catch (error) {
       console.error(`API: ошибка в getDeviceSignals(${deviceId}):`, error);
@@ -497,9 +500,9 @@ export const signalService = {
   },
 
   // Создать новый сигнал
-  createSignal: async (signalData: Omit<Signal, 'id' | 'createdAt' | 'updatedAt'>): Promise<Signal> => {
+  createSignal: async (signalData: Omit<Signal, 'id' | 'createdAt' | 'updatedAt'>, projectId: number): Promise<Signal> => {
     try {
-      const response = await api.post('/signals', signalData);
+      const response = await api.post('/signals', signalData, { params: { projectId } });
       return response.data;
     } catch (error) {
       console.error('API: ошибка в createSignal:', error);
@@ -508,9 +511,9 @@ export const signalService = {
   },
 
   // Обновить сигнал
-  updateSignal: async (id: number, signalData: Partial<Signal>): Promise<Signal> => {
+  updateSignal: async (id: number, signalData: Partial<Signal>, projectId: number): Promise<Signal> => {
     try {
-      const response = await api.put(`/signals/${id}`, signalData);
+      const response = await api.put(`/signals/${id}`, signalData, { params: { projectId } });
       return response.data;
     } catch (error) {
       console.error(`API: ошибка в updateSignal(${id}):`, error);
@@ -519,9 +522,9 @@ export const signalService = {
   },
 
   // Удалить сигнал
-  deleteSignal: async (id: number): Promise<void> => {
+  deleteSignal: async (id: number, projectId: number): Promise<void> => {
     try {
-      await api.delete(`/signals/${id}`);
+      await api.delete(`/signals/${id}`, { params: { projectId } });
     } catch (error) {
       console.error(`API: ошибка в deleteSignal(${id}):`, error);
       throw error;
@@ -529,9 +532,9 @@ export const signalService = {
   },
 
   // Назначить сигнал устройству
-  assignSignalToDevice: async (deviceId: number, signalId: number, count: number): Promise<DeviceSignal> => {
+  assignSignalToDevice: async (deviceId: number, signalId: number, count: number, projectId: number): Promise<DeviceSignal> => {
     try {
-      const response = await api.post('/signals/assign', { deviceId, signalId, count });
+      const response = await api.post('/signals/assign', { deviceId, signalId, count }, { params: { projectId } });
       return response.data;
     } catch (error: any) {
       // Выводим более подробную информацию об ошибке
@@ -543,9 +546,9 @@ export const signalService = {
   },
 
   // Удалить назначение сигнала устройству
-  removeSignalFromDevice: async (deviceId: number, signalId: number): Promise<void> => {
+  removeSignalFromDevice: async (deviceId: number, signalId: number, projectId: number): Promise<void> => {
     try {
-      await api.delete(`/signals/device/${deviceId}/signal/${signalId}`);
+      await api.delete(`/signals/device/${deviceId}/signal/${signalId}`, { params: { projectId } });
     } catch (error) {
       console.error(`API: ошибка в removeSignalFromDevice(${deviceId}, ${signalId}):`, error);
       throw error;
@@ -553,9 +556,9 @@ export const signalService = {
   },
 
   // Удалить все сигналы
-  clearAllSignals: async (): Promise<any> => {
+  clearAllSignals: async (projectId: number): Promise<any> => {
     try {
-      const response = await api.delete('/signals/clear');
+      const response = await api.delete('/signals/clear', { params: { projectId } });
       return response.data;
     } catch (error) {
       console.error('API: ошибка в clearAllSignals:', error);
@@ -578,9 +581,9 @@ export const deviceTypeSignalService = {
   },
 
   // Получить список уникальных типов устройств
-  getUniqueDeviceTypes: async (): Promise<string[]> => {
+  getUniqueDeviceTypes: async (projectId: number): Promise<string[]> => {
     try {
-      const response = await api.get('/device-type-signals/unique-device-types');
+      const response = await api.get('/device-type-signals/unique-device-types', { params: { projectId } });
       return response.data;
     } catch (error) {
       console.error('API: ошибка в getUniqueDeviceTypes:', error);
@@ -674,9 +677,9 @@ export const databaseService = {
   },
 
   // Очистить конкретную таблицу
-  clearTable: async (tableName: string): Promise<any> => {
+  clearTable: async (tableName: string, projectId: number): Promise<any> => {
     try {
-      const response = await api.delete(`/database/tables/${tableName}`);
+      const response = await api.delete(`/database/tables/${tableName}`, { params: { projectId } });
       return response.data;
     } catch (error) {
       console.error(`API: ошибка в clearTable(${tableName}):`, error);

@@ -26,6 +26,7 @@ type Check = {
   devices: number;
   documents: number;
   signals: number;
+  withoutNorm?: number;
 };
 type Issue = {
   number: number;
@@ -51,7 +52,7 @@ function Retry({ retry }: { retry: () => void }) {
     />
   );
 }
-export function Checks({ project, tasks }: { tasks: boolean } & Props) {
+export function Checks({ project, tasks, navigation }: { tasks: boolean; navigation?: React.ReactNode } & Props) {
   const { change } = useUrl();
   const now = new Date();
   const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -97,6 +98,7 @@ export function Checks({ project, tasks }: { tasks: boolean } & Props) {
           )}
         </div>
       </div>
+      {navigation}
       {query.isError ? (
         <Retry retry={query.refetch} />
       ) : !data ? (
@@ -120,6 +122,11 @@ export function Checks({ project, tasks }: { tasks: boolean } & Props) {
               </>
             )}
           </div>
+          {!tasks && !!data.withoutNorm && (
+            <Alert type="warning" showIcon message={'Без нормы сигналов · ' + data.withoutNorm + ' поз.'}
+              description="Для этих позиций минимум сигналов не проверен. Это не блокирует выпуск."
+              action={<Button onClick={()=>change({check:'norms'})}>Открыть нормы</Button>}/>
+          )}
           <div className="surface">
             <div className="eng-options">
               <Input.Search

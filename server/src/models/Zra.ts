@@ -3,6 +3,7 @@ import { DeviceReference } from './DeviceReference';
 
 interface ZraAttributes {
   id?: number;
+  projectId: number;
   deviceReferenceId: number; // Ссылка на справочник устройств
   unitArea?: string;         // Участок
   designType?: string;       // Конструктивное исполнение
@@ -33,6 +34,7 @@ interface ZraAttributes {
 
 export class Zra extends Model<ZraAttributes> implements ZraAttributes {
   public id!: number;
+  public projectId!: number;
   public deviceReferenceId!: number;
   public unitArea!: string;
   public designType!: string;
@@ -69,6 +71,13 @@ export class Zra extends Model<ZraAttributes> implements ZraAttributes {
   public static initialize(sequelize: Sequelize): void {
     Zra.init(
       {
+        projectId: {
+          type: DataTypes.INTEGER,
+          field: 'project_id',
+          allowNull: false,
+          references: { model: 'projects', key: 'id' },
+          onDelete: 'RESTRICT',
+        },
         id: {
           type: DataTypes.INTEGER,
           autoIncrement: true,
