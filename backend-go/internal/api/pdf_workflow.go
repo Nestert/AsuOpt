@@ -8,7 +8,6 @@ import (
  "errors"
  "net/http"
  "os"
- "os/exec"
  "path/filepath"
  "strconv"
  "strings"
@@ -38,7 +37,7 @@ func(s Server) renderPDF(ctx context.Context,v version,page,zoom int)([]byte,int
  dir,e:=os.MkdirTemp("","asuopt-go-preview-");if e!=nil{return nil,0,fail};defer os.RemoveAll(dir)
  png:=filepath.Join(dir,"page.png")
  deadline,cancel:=context.WithTimeout(ctx,30*time.Second);defer cancel()
- cmd:=exec.CommandContext(deadline,"python3",s.PDFWorker,resolvedFile,strconv.Itoa(page),png,strconv.Itoa(zoom))
+ cmd:=pdfWorkerCommand(deadline,"python3",s.PDFWorker,resolvedFile,strconv.Itoa(page),png,strconv.Itoa(zoom))
  var stdout bytes.Buffer;cmd.Stdout=&stdout
  if e=cmd.Run();e!=nil{return nil,0,fail}
  if stdout.Len()>32000{return nil,0,fail}

@@ -4,7 +4,6 @@ import (
  "encoding/json"
  "bytes"
  "context"
- "os/exec"
  "path/filepath"
  "net/http"
  "strconv"
@@ -45,7 +44,7 @@ func(s Server) exportSignals(w http.ResponseWriter,r *http.Request,pdf bool){
   headers:=make([]string,len(columns));for i,col:=range columns{headers[i]=col.Header}
   payload,e:=json.Marshal(map[string]any{"headers":headers,"rows":records});if e!=nil||len(payload)>16<<20{fail();return}
   ctx,cancel:=context.WithTimeout(r.Context(),25*time.Second);defer cancel()
-  cmd:=exec.CommandContext(ctx,"python3",filepath.Join(filepath.Dir(s.PDFWorker),"export_signals_pdf.py"));cmd.Stdin=bytes.NewReader(payload)
+  cmd:=pdfWorkerCommand(ctx,"python3",filepath.Join(filepath.Dir(s.PDFWorker),"export_signals_pdf.py"));cmd.Stdin=bytes.NewReader(payload)
   data,e:=cmd.Output();if e!=nil||len(data)>64<<20||!bytes.HasPrefix(data,[]byte("%PDF-")){fail();return}
   w.Header().Set("Content-Type","application/pdf")
   w.Header().Set("Content-Disposition","attachment; filename=signals_export_"+time.Now().UTC().Format("2006-01-02")+".pdf")
