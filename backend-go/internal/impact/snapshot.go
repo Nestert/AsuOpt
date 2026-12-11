@@ -22,7 +22,12 @@ var (
 func ReadProjectSnapshot(ctx context.Context, db *sql.DB, project int64)(Snapshot,error){
  if project<=0{return Snapshot{},ErrProjectNotFound}
  tx,e:=db.BeginTx(ctx,&sql.TxOptions{ReadOnly:true});if e!=nil{return Snapshot{},e};defer tx.Rollback()
+ out,e:=readProjectSnapshotTx(ctx,tx,project);if e!=nil{return Snapshot{},e}
+ if e=tx.Commit();e!=nil{return Snapshot{},e};return out,nil
+}
+func readProjectSnapshotTx(ctx context.Context,tx *sql.Tx,project int64)(Snapshot,error){
  var present int
+ var e error
  if e=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM projects WHERE id=?)",project).Scan(&present);e!=nil{return Snapshot{},e}
  if present==0{return Snapshot{},ErrProjectNotFound}
  out:=Snapshot{ProjectID:project,Objects:[]Object{}}
@@ -50,10 +55,15 @@ func ReadProjectSnapshot(ctx context.Context, db *sql.DB, project int64)(Snapsho
  e=add("signal_assignment","SELECT ds.id,ds.deviceId,ds.signalId,ds.count FROM device_signals ds JOIN device_references r ON r.id=ds.deviceId WHERE r.project_id=? ORDER BY ds.id LIMIT ?",[]string{"reference","signal","quantity"});if e!=nil{return Snapshot{},e}
  sort.Slice(out.Objects,func(i,j int)bool{a,b:=out.Objects[i].Key,out.Objects[j].Key;if a.Kind==b.Kind{return a.ID<b.ID};return a.Kind<b.Kind})
  if _,e=indexObjects(out);e!=nil{return Snapshot{},ErrAmbiguous}
- // Versioned hash of exact canonical project data. Identical export has the
- // same snapshot ID; a changed field or assignment yields a different ID.
- raw,e:=json.Marshal(struct{Schema int;Project int64;Objects []Object}{1,project,out.Objects});if e!=nil{return Snapshot{},e}
- out.ID=fmt.Sprintf("sha256:%x",sha256.Sum256(raw))
- if e=tx.Commit();e!=nil{return Snapshot{},e}
- return out,nil
+ out.ID,e=snapshotID(out);if e!=nil{return Snapshot{},e};return out,nil
+}
+// Versioned content identity, independent of input order or capture time.
+// This is an integrity check, not a signature of the historical source.
+func snapshotID(s Snapshot)(string,error){
+ if s.ProjectID<=0{return "",ErrProjectNotFound}
+ if _,e:=indexObjects(s);e!=nil{return "",e}
+ objs:=append([]Object{},s.Objects...)
+ sort.Slice(objs,func(i,j int)bool{a,b:=objs[i].Key,objs[j].Key;if a.Kind==b.Kind{return a.ID<b.ID};return a.Kind<b.Kind})
+ raw,e:=json.Marshal(struct{Schema int;Project int64;Objects []Object}{1,s.ProjectID,objs});if e!=nil{return "",e}
+ return fmt.Sprintf("sha256:%x",sha256.Sum256(raw)),nil
 }
