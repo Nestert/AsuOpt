@@ -44,8 +44,8 @@ func main(){
   if summary.Failed>0||len(summary.Unresolved)>0{log.Fatal("fixture recovery contains failed or unresolved comparisons")}
   return
  }
+ jobs:=api.NewComparisonJobs();defer jobs.Cancel();service.ComparisonJobs=jobs
  handler:=service.Handler();if *webRoot!=""{var closeRoot func();handler,closeRoot,e=withFrontend(handler,*webRoot,filepath.Dir(p));if e!=nil{log.Fatal(e)};defer closeRoot()};listener,e:=net.Listen("tcp",fmt.Sprintf("127.0.0.1:%d",*port));if e!=nil{log.Fatal(e)}
- fmt.Println("READY http://"+listener.Addr().String())
  server:=http.Server{Handler:handler,ReadHeaderTimeout:5*time.Second,WriteTimeout:30*time.Second,IdleTimeout:60*time.Second,MaxHeaderBytes:16<<10}
- log.Fatal(server.Serve(listener))
+ if e=serveFixture(&server,listener,jobs);e!=nil{log.Fatal(e)}
 }
