@@ -48,6 +48,7 @@ func (s Server) Handler()http.Handler{
   }
  }
  if s.Pilot {
+  mux.HandleFunc("GET /api/documents/{id}/versions/{versionId}/tag-search",wrap(s.pdfTagSearch(make(chan struct{},2))))
   mux.HandleFunc("GET /api/runtime",func(w http.ResponseWriter,r *http.Request){
    writeJSON(w,200,record{"backend":"go","schema":12,"writable":s.Edit})
   })
@@ -78,7 +79,7 @@ func (s Server) Handler()http.Handler{
    method,path,_:=strings.Cut(pattern," ")
    mux.HandleFunc(method+" /api/v2/projects/{project}"+path,wrap(s.endpoint(op)))
   }
-  mux.HandleFunc("GET /api/pilot",wrap(func(w http.ResponseWriter,r *http.Request,u auth.User){writeJSON(w,200,map[string]any{"writable":s.Edit,"unresolved":s.Unresolved})}))
+  mux.HandleFunc("GET /api/pilot",wrap(func(w http.ResponseWriter,r *http.Request,u auth.User){writeJSON(w,200,map[string]any{"writable":s.Edit,"unresolved":s.Unresolved,"pdfTagSearch":s.PDFWorker!=""})}))
  }
  mux.HandleFunc("POST /api/auth/register",s.register)
  mux.HandleFunc("POST /api/auth/login",s.login)

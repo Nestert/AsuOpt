@@ -899,6 +899,7 @@ const DocumentManagerContent: React.FC = () => {
         {pdfTarget && (
           <PdfReview
             readonly={readonly}
+            searchEnabled={mode.data?.pdfTagSearch === true}
             onDirty={setPdfDirty}
             key={pdfTarget.version.id}
             documentId={pdfTarget.doc.id}

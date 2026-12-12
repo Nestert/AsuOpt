@@ -2,12 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Input, Radio, Space, Spin, Typography } from 'antd';
 import { documentService } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
+import PdfTagSearch from './PdfTagSearch';
 
 type Point = { x: number; y: number };
 type Shape = 'stroke' | 'rectangle';
 type Drawing = { shape: Shape; points: Point[] };
 type Annotation = Drawing & { id: number; comment: string; authorId: number; author?: { username: string } };
-type Props = { documentId: number; versionId: number; initialPage?: number; readonly?:boolean; onDirty?:(dirty:boolean)=>void };
+type Props = { documentId: number; versionId: number; initialPage?: number; readonly?:boolean; searchEnabled?:boolean; onDirty?:(dirty:boolean)=>void };
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 function shapeElement(d: Drawing, color: string) {
   if (d.points.length < 2) return null;
@@ -18,7 +19,7 @@ function shapeElement(d: Drawing, color: string) {
   return <polyline points={d.points.map(p => `${p.x*1000},${p.y*1000}`).join(' ')} fill="none"
     stroke={color} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />;
 }
-export default function PdfReview({ documentId, versionId, initialPage = 1,readonly=false,onDirty }: Props) {
+export default function PdfReview({ documentId, versionId, initialPage = 1,readonly=false,searchEnabled=false,onDirty }: Props) {
   const { user } = useAuth();
   const { message } = App.useApp();
   const [page, setPage] = useState(initialPage);
@@ -91,6 +92,8 @@ export default function PdfReview({ documentId, versionId, initialPage = 1,reado
         <Radio.Button value="rectangle">Прямоугольник</Radio.Button><Radio.Button value="stroke">Карандаш</Radio.Button>
       </Radio.Group>}
     </Space>
+    {searchEnabled && <PdfTagSearch key={documentId + ':' + versionId} documentId={documentId} versionId={versionId}
+      preventNavigation={busy || !!draft} onPage={setPage} />}
     {error ? <Alert type="error" message="Не удалось отобразить PDF. Проверьте доступность файла и PyMuPDF." /> :
       !url ? <Spin /> : <div className="pdf-workspace">
         <div className="pdf-sheet">

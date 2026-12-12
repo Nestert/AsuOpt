@@ -8,7 +8,7 @@ jest.mock('../contexts/AuthContext', () => ({ useAuth: () => ({ user: stableRevi
 const stableReviewer = { id: 2 };
 jest.mock('../services/api', () => ({
   documentService: {
-    getPdfPage: jest.fn(), listAnnotations: jest.fn(), getReview: jest.fn(), createAnnotation: jest.fn()
+    getPdfPage: jest.fn(), listAnnotations: jest.fn(), getReview: jest.fn(), createAnnotation: jest.fn(), searchPdfTag: jest.fn()
   }
 }));
 const svc = documentService as jest.Mocked<typeof documentService>;
@@ -69,3 +69,15 @@ test('keeps normalized rectangle and stroke coordinates through zoom, page chang
   await screen.findByText('Rectangle');
   expect(screen.getByText('Stroke')).toBeInTheDocument();
 },15000);
+
+test('finds a tag on the open revision and jumps to the exact sheet', async () => {
+  svc.searchPdfTag.mockResolvedValue({ pages: [2], unreadablePages: [1] });
+  render(<App><PdfReview documentId={1} versionId={7} searchEnabled /></App>);
+  await screen.findByAltText('Страница 1');
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Обозначение в PDF' }), { target: { value: 'XT-012' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Лист 2' }));
+  expect(svc.searchPdfTag).toHaveBeenCalledWith(1, 7, 'XT-012', expect.any(AbortSignal));
+  await screen.findByAltText('Страница 2');
+  expect(screen.getByText(/Без текстового слоя: 1/)).toBeInTheDocument();
+});
