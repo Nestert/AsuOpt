@@ -9,20 +9,32 @@ type Drawing = { shape: Shape; points: Point[] };
 type Annotation = Drawing & { id: number; comment: string; authorId: number; author?: { username: string } };
 type Props = { documentId: number; versionId: number; initialPage?: number; readonly?:boolean; onDirty?:(dirty:boolean)=>void };
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
-function shapeElement(d: Drawing, color: string) {
+function shapeElement(d: Drawing, state: 'saved' | 'selected' | 'draft') {
   if (d.points.length < 2) return null;
   const [a,b] = d.points;
-  if (d.shape === 'rectangle') return <rect aria-label="Прямоугольное замечание" x={Math.min(a.x,b.x)*1000} y={Math.min(a.y,b.y)*1000}
-    width={Math.abs(a.x-b.x)*1000} height={Math.abs(a.y-b.y)*1000} fill="none"
-    stroke={color} strokeWidth={3} vectorEffect="non-scaling-stroke" />;
-  return <polyline points={d.points.map(p => `${p.x*1000},${p.y*1000}`).join(' ')} fill="none"
-    stroke={color} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />;
+  const selected = state === 'selected';
+  const line = (stroke: string, strokeWidth: number, halo = false) => {
+    const style = { stroke, strokeWidth, vectorEffect:'non-scaling-stroke', 'aria-hidden':halo || undefined };
+    if (d.shape === 'rectangle') return <rect {...style} aria-label={halo ? undefined : 'Прямоугольное замечание'}
+      x={Math.min(a.x,b.x)*1000} y={Math.min(a.y,b.y)*1000}
+      width={Math.abs(a.x-b.x)*1000} height={Math.abs(a.y-b.y)*1000}
+      fill={selected && !halo ? 'rgba(0,91,216,0.12)' : 'none'} />;
+    return <polyline {...style} aria-label={halo ? undefined : 'Замечание карандашом'}
+      points={d.points.map(p => `${p.x*1000},${p.y*1000}`).join(' ')} fill="none"
+      strokeLinejoin="round" strokeLinecap="round" />;
+  };
+  return <>
+    {selected && line('#fff',9,true)}
+    {selected ? line('#005bd8',5) : line(state === 'draft' ? '#2563eb' : '#bf1230',3)}
+  </>;
 }
 export default function PdfReview({ documentId, versionId, initialPage = 1,readonly=false,onDirty }: Props) {
   const { user } = useAuth();
   const { message } = App.useApp();
   const [page, setPage] = useState(initialPage);
   const [zoom, setZoom] = useState(100);
+  const [aspect, setAspect] = useState(0);
+  const previewZoom = Math.max(100, zoom);
   const [pages, setPages] = useState(1);
   const [url, setUrl] = useState('');
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
@@ -34,10 +46,13 @@ export default function PdfReview({ documentId, versionId, initialPage = 1,reado
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const drag = useRef<Drawing | null>(null);
+  const active = annotations.find(a => a.id === activeId);
+  useEffect(() => { setActiveId(null); }, [documentId, versionId, page]);
   useEffect(() => {
     let alive = true; let objectUrl = '';
-    setUrl(''); setError(false); setDraft(null); setComment(''); setAnnotations([]); setActiveId(null); setAllowed(false);
-    Promise.all([documentService.getPdfPage(documentId, versionId, page, zoom),
+    setUrl(''); setError(false); setDraft(null); setComment(''); setAnnotations([]); setAllowed(false);
+    setAspect(0);
+    Promise.all([documentService.getPdfPage(documentId, versionId, page, previewZoom),
       documentService.listAnnotations(documentId, versionId, page), documentService.getReview(documentId, versionId)])
       .then(([p, a, review]) => {
         if (!alive) return;
@@ -46,7 +61,7 @@ export default function PdfReview({ documentId, versionId, initialPage = 1,reado
           !review.decisions.some((d: { reviewerId: number }) => d.reviewerId === user.id));
       }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [documentId, versionId, page, zoom, user,readonly]);
+  }, [documentId, versionId, page, previewZoom, user,readonly]);
   useEffect(()=>{onDirty?.(!!draft||busy);},[draft,busy,onDirty]);
   const point = (e: React.PointerEvent<SVGSVGElement>): Point => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -79,14 +94,15 @@ export default function PdfReview({ documentId, versionId, initialPage = 1,reado
     } catch (e: any) { message.error(e?.response?.data?.message || 'Не удалось сохранить замечание'); }
     finally { setBusy(false); }
   };
-  return <Space direction="vertical" style={{ width:'100%' }}>
+  return <div className="pdf-review">
     <Space wrap>
       <Button disabled={page<=1 || busy || !!draft} onClick={() => setPage(p => p-1)}>←</Button>
       <Typography.Text>Страница {page} из {pages}</Typography.Text>
       <Button disabled={page>=pages || busy || !!draft} onClick={() => setPage(p => p+1)}>→</Button>
-      <Button disabled={zoom<=100 || !!draft} onClick={()=>setZoom(z=>Math.max(100,z-50))}>−</Button>
+      <Button disabled={zoom<=50 || !!draft || busy} onClick={()=>setZoom(z=>z-50)}>−</Button>
       <Typography.Text>{zoom}%</Typography.Text>
-      <Button disabled={zoom>=300 || !!draft} onClick={()=>setZoom(z=>Math.min(300,z+50))}>+</Button>
+      <Button disabled={zoom>=300 || !!draft || busy} onClick={()=>setZoom(z=>z+50)}>+</Button>
+      <Button disabled={zoom===100 || !!draft || busy} onClick={()=>setZoom(100)}>Лист целиком</Button>
       {allowed && <Radio.Group value={shape} onChange={e=>setShape(e.target.value)} disabled={!!draft || busy}>
         <Radio.Button value="rectangle">Прямоугольник</Radio.Button><Radio.Button value="stroke">Карандаш</Radio.Button>
       </Radio.Group>}
@@ -94,14 +110,16 @@ export default function PdfReview({ documentId, versionId, initialPage = 1,reado
     {error ? <Alert type="error" message="Не удалось отобразить PDF. Проверьте доступность файла и PyMuPDF." /> :
       !url ? <Spin /> : <div className="pdf-workspace">
         <div className="pdf-sheet">
-        <div style={{position:'relative', width:`${zoom}%`,lineHeight:0}}>
-          <img src={url} alt={`Страница ${page}`} style={{width:'100%',display:'block'}} draggable={false}/>
+        <div className="pdf-page" style={{width:`min(${zoom}cqw, ${zoom * aspect}cqh)`}}>
+          <img src={url} alt={`Страница ${page}`} style={{width:'100%',display:'block'}} draggable={false}
+            onLoad={({currentTarget: img}) => setAspect(img.naturalWidth / img.naturalHeight)}/>
           <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Графические замечания"
             style={{position:'absolute',inset:0,width:'100%',height:'100%',touchAction:allowed?'none':'auto',cursor:allowed?'crosshair':'default'}}
             onPointerDown={start} onPointerMove={move} onPointerUp={stop}
             onPointerCancel={()=>{drag.current=null;setDraft(null);}}>
-            {annotations.map(a=><g key={a.id}>{shapeElement(a, activeId===a.id?'#ea580c':'#bf1230')}</g>)}
-            {draft && shapeElement(draft,'#2563eb')}
+            {annotations.map(a=>a !== active && <g key={a.id}>{shapeElement(a,'saved')}</g>)}
+            {active && <g>{shapeElement(active,'selected')}</g>}
+            {draft && shapeElement(draft,'draft')}
           </svg>
         </div></div>
         <div className="pdf-notes">
@@ -112,12 +130,12 @@ export default function PdfReview({ documentId, versionId, initialPage = 1,reado
             <Space><Button type="primary" onClick={save} disabled={!comment.trim()} loading={busy}>Сохранить</Button>
               <Button disabled={busy} onClick={()=>{setDraft(null);setComment('');}}>Отмена</Button></Space>
           </Space>}
-          {annotations.map(a=><div key={a.id} style={{padding:8,border:'1px solid #ddd',marginBottom:8, cursor:'pointer',
-            background:activeId===a.id?'#fff7ed':undefined}} onClick={()=>setActiveId(a.id)}>
-            <Typography.Text strong>{a.author?.username || `Пользователь ${a.authorId}`}</Typography.Text>
-            <Typography.Paragraph style={{margin:0,whiteSpace:'pre-wrap'}}>{a.comment}</Typography.Paragraph>
-          </div>)}
+          {annotations.map(a=><button key={a.id} type="button" className="pdf-note" aria-pressed={a === active}
+            onClick={()=>setActiveId(a === active ? null : a.id)}>
+            <strong>{a.author?.username || `Пользователь ${a.authorId}`}</strong>
+            <span>{a.comment}</span>
+          </button>)}
         </div>
       </div>}
-  </Space>;
+  </div>;
 }

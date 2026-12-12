@@ -15,6 +15,7 @@ type Action = {
 type Row = {
   documentId: number;
   name: string;
+  versionId: number | null;
   versionNumber: number | null;
   revisionLabel: string | null;
   status: Status;
@@ -82,7 +83,7 @@ export default function DocumentControlBoard({
   openRemarks,
 }: {
   projectId: number;
-  openVersions: (id: number) => void;
+  openVersions: (id: number, versionId?: number) => void;
   openRemarks: (id: number) => void;
 }) {
   const { params, change } = useUrl();
@@ -173,11 +174,17 @@ export default function DocumentControlBoard({
                   {a.userName || 'Не назначен'}
                   {a.active === false ? ' (неактивен)' : ''}
                 </Typography.Text>
-                <Typography.Text type="secondary">
-                  {' '}
-                  · {actionLabels[a.kind]}
+                {' · '}
+                <button
+                  type="button"
+                  className="record-name"
+                  onClick={() => a.kind.endsWith('_remark')
+                    ? openRemarks(r.documentId)
+                    : openVersions(r.documentId, r.versionId ?? undefined)}
+                >
+                  {actionLabels[a.kind]}
                   {a.count > 1 ? ` ×${a.count}` : ''}
-                </Typography.Text>
+                </button>
               </div>
             ))
           )}

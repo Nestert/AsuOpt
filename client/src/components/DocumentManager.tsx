@@ -166,13 +166,13 @@ const DocumentManagerContent: React.FC = () => {
       q.state.data?.some((v) => ['PENDING', 'RUNNING'].includes(v.comparisonStatus || '')) ? 3000 : false,
   });
   const closeDoc = () => {
-    change({ doc: null, remarks: null });
+    change({ doc: null, remarks: null, version: null, sheet: null });
     for (const view of ['registry', 'board']) {
       void client.invalidateQueries({ queryKey: ['project', currentProjectId, 'documents', view] });
     }
   };
 
-  const openVersions = (doc: DocumentRecord) => change({ doc: doc.id, remarks: null });
+  const openVersions = (id: number, version?: number) => change({ doc: id, version, sheet: null, remarks: null });
   const refreshVersionComparisons = () => history.refetch();
 
   // Модалка создания документа
@@ -195,9 +195,12 @@ const DocumentManagerContent: React.FC = () => {
     version: Pick<DocumentVersion, 'id' | 'versionNumber'>;
     page?: number;
   } | null>(null);
-  const [reviewTarget, setReviewTarget] = useState<{ doc: DocumentRecord; version: DocumentVersion } | null>(
-    null,
-  );
+  const [historyReview, setHistoryReview] = useState<DocumentVersion | null>(null);
+  // A version link without a sheet opens its review directly. The drawer keeps its own selection.
+  const reviewId = !params.has('sheet') ? positive(params.get('version'), 0) : 0;
+  const linkedReview = reviewId ? history.data?.find((v) => v.id === reviewId) : undefined;
+  const reviewVersion = linkedReview ?? historyReview;
+  const reviewTarget = versionsDoc && reviewVersion ? { doc: versionsDoc, version: reviewVersion } : null;
 
   // Версии с активным polling сравнения (comparisonId → documentId)
   const pollingRef = useRef<Map<number, ReturnType<typeof setInterval>>>(new Map());
@@ -207,7 +210,7 @@ const DocumentManagerContent: React.FC = () => {
   const [reportData, setReportData] = useState<ComparisonReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
   useEffect(() => {
-    setReviewTarget(null);
+    setHistoryReview(null);
     setPdfTarget(null);
     setReportVisible(false);
     setPdfDirty(false);
@@ -401,7 +404,7 @@ const DocumentManagerContent: React.FC = () => {
         <Space>
           <FileOutlined />
           <div>
-            <button className="record-name" onClick={() => openVersions(record)}>
+            <button className="record-name" onClick={() => openVersions(record.id)}>
               {name}
             </button>
             {record.description && <div className="muted">{record.description}</div>}
@@ -420,6 +423,9 @@ const DocumentManagerContent: React.FC = () => {
               Рев. {record.latestVersion.review?.revisionLabel || record.latestVersion.versionNumber}
             </Tag>
             <Tag>{reviewLabel[record.latestVersion.review?.status || 'draft']}</Tag>
+            <button className="record-name" onClick={() => openVersions(record.id, record.latestVersion!.id)}>
+              Карточка ревизии
+            </button>
           </Space>
         ) : (
           <Text type="secondary">—</Text>
@@ -466,7 +472,7 @@ const DocumentManagerContent: React.FC = () => {
               icon={<HistoryOutlined />}
               aria-label="История версий"
               size="small"
-              onClick={() => openVersions(record)}
+              onClick={() => openVersions(record.id)}
             />
           </Tooltip>
           <Button size="small" onClick={() => change({ doc: record.id, remarks: 1 })}>
@@ -566,7 +572,7 @@ const DocumentManagerContent: React.FC = () => {
       render: (_: unknown, record: DocumentVersion) =>
         versionsDoc && (
           <Space>
-            <Button size="small" onClick={() => setReviewTarget({ doc: versionsDoc, version: record })}>
+            <Button size="small" onClick={() => setHistoryReview(record)}>
               Карточка
             </Button>
             {record.filename.toLowerCase().endsWith('.pdf') && (
@@ -672,7 +678,7 @@ const DocumentManagerContent: React.FC = () => {
             <button
               key={key}
               aria-current={key === section ? 'page' : undefined}
-              onClick={() => change({ section: key, doc: null, remarks: null })}
+              onClick={() => change({ section: key, doc: null, remarks: null, version: null, sheet: null })}
             >
               {label}
             </button>
@@ -690,12 +696,12 @@ const DocumentManagerContent: React.FC = () => {
             }
           />
         )}
-        {docId > 0 && selected.isPending && <Spin />}
+        {docId > 0 && (selected.isPending || (!!reviewId && versionsDoc && history.isPending)) && <Spin />}
         {boardVisible ? (
           <section aria-label="Доска контроля документации">
             <DocumentControlBoard
               projectId={currentProjectId!}
-              openVersions={(id) => change({ doc: id, remarks: null })}
+              openVersions={openVersions}
               openRemarks={(id) => change({ doc: id, remarks: 1 })}
             />
           </section>
@@ -811,11 +817,14 @@ const DocumentManagerContent: React.FC = () => {
             />
           </Space>
         }
-        open={!!versionsDoc}
+        open={!!versionsDoc && (!reviewId || (!history.isPending && !linkedReview))}
         onClose={closeDoc}
         width="min(1120px,100vw)"
         destroyOnClose
       >
+        {!!reviewId && history.isSuccess && !linkedReview && (
+          <Alert type="warning" message="Запрошенная версия не найдена. Выберите версию из истории." />
+        )}
         {history.isError ? (
           <Alert
             type="error"
@@ -843,7 +852,7 @@ const DocumentManagerContent: React.FC = () => {
         }
         open={!!reviewTarget}
         footer={null}
-        onCancel={() => setReviewTarget(null)}
+        onCancel={() => linkedReview ? closeDoc() : setHistoryReview(null)}
         destroyOnClose
       >
         {reviewTarget && (
@@ -853,9 +862,11 @@ const DocumentManagerContent: React.FC = () => {
             documentId={reviewTarget.doc.id}
             versionId={reviewTarget.version.id}
             creatorId={reviewTarget.doc.createdBy}
+            openPdf={reviewTarget.version.filename.toLowerCase().endsWith('.pdf')
+              ? () => setPdfTarget(reviewTarget) : undefined}
             onChanged={() => {
               loadDocuments();
-              refreshVersionComparisons();
+              void client.invalidateQueries({ queryKey: ['project', currentProjectId, 'engineering', 'tasks'] });
             }}
           />
         )}
@@ -885,7 +896,11 @@ const DocumentManagerContent: React.FC = () => {
         transitionName=""
         width="100vw"
         style={{ top: 0, maxWidth: '100vw', padding: 0, margin: 0 }}
-        styles={{ content: { minHeight: '100dvh', borderRadius: 0 } }}
+        styles={{
+          content: { height: '100dvh', borderRadius: 0, display: 'flex', flexDirection: 'column' },
+          header: { paddingRight: 32, overflowWrap: 'anywhere', maxHeight: '15dvh', overflow: 'auto' },
+          body: { flex: 1, minHeight: 0 },
+        }}
         footer={null}
         onCancel={() => {
           if (!pdfDirty || window.confirm('Закрыть PDF без сохранения замечания?')) {

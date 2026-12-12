@@ -43,6 +43,44 @@ async function mark(w:number,h:number,comment:string) {
   await waitFor(()=>expect(screen.queryByPlaceholderText('Опишите замечание')).not.toBeInTheDocument());
   await screen.findByText(comment);
 }
+test('allows zooming out below fit and returning to the full page without discarding a draft', async () => {
+  render(<App><PdfReview documentId={1} versionId={2}/></App>);
+  await screen.findByAltText('Страница 1');
+  fireEvent.click(screen.getByRole('button', {name:'−'}));
+  expect(screen.getByText('50%')).toBeVisible();
+  const svg = svgAt(300,420);
+  fireEvent.pointerDown(svg,{button:0,clientX:125,clientY:100});
+  fireEvent.pointerUp(svg,{clientX:180,clientY:150});
+  expect(screen.getByRole('button', {name:'Лист целиком'})).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', {name:'Отмена'}));
+  fireEvent.click(screen.getByRole('button', {name:'Лист целиком'}));
+  expect(screen.getByText('100%')).toBeVisible();
+});
+test('highlights one saved mark above overlaps and keeps the selection through zoom', async () => {
+  const points = [{x:.1,y:.2},{x:.4,y:.5}];
+  saved.push(
+    {id:1, page:1, authorId:2, shape:'rectangle', points, comment:'Рамка'},
+    {id:2, page:1, authorId:2, shape:'stroke', points, comment:'Линия'}
+  );
+  render(<App><PdfReview documentId={1} versionId={2} readonly/></App>);
+  fireEvent.click(await screen.findByText('Рамка'));
+  const note = (name:string) => screen.getByRole('button',{name:new RegExp(name)});
+  const selected = () => screen.getByLabelText('Графические замечания').lastElementChild!;
+  expect(note('Рамка')).toHaveAttribute('aria-pressed','true');
+  expect(selected().lastElementChild).toBe(screen.getByLabelText('Прямоугольное замечание'));
+  expect(selected().lastElementChild).not.toHaveAttribute('fill','none');
+  fireEvent.click(screen.getByRole('button',{name:'+'}));
+  await screen.findByText('Рамка');
+  expect(note('Рамка')).toHaveAttribute('aria-pressed','true');
+  fireEvent.click(note('Линия'));
+  expect(note('Рамка')).toHaveAttribute('aria-pressed','false');
+  expect(screen.getByLabelText('Прямоугольное замечание')).toHaveAttribute('fill','none');
+  expect(selected().querySelectorAll('polyline')).toHaveLength(2);
+  expect(selected().firstElementChild).toHaveAttribute('aria-hidden','true');
+  fireEvent.click(note('Линия'));
+  expect(note('Линия')).toHaveAttribute('aria-pressed','false');
+  expect(selected().querySelectorAll('polyline')).toHaveLength(1);
+});
 test('keeps normalized rectangle and stroke coordinates through zoom, page changes and reopen', async () => {
   const view=render(<App><PdfReview documentId={1} versionId={2}/></App>);
   await screen.findByAltText('Страница 1');

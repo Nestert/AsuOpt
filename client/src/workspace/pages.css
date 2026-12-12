@@ -51,35 +51,75 @@
   max-width: 1024px;
   margin-inline: auto;
 }
+.pdf-review {
+  display: grid;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+}
 .pdf-workspace {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(28%, 340px);
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
-  align-items: flex-start;
-  flex-wrap: wrap;
 }
 .pdf-sheet {
-  flex: 1 1 600px;
-  min-width: 0;
+  container-type: size;
+  display: flex;
   overflow: auto;
-  max-height: calc(100dvh - 148px);
   background: #e0e8ef;
   border: 1px solid #c3d1de;
 }
+.pdf-page {
+  position: relative;
+  flex: none;
+  margin: auto;
+  line-height: 0;
+}
 .pdf-notes {
-  flex: 1 1 280px;
-  max-width: 340px;
   min-width: 0;
   overflow: auto;
-  max-height: calc(100dvh - 148px);
   overflow-wrap: anywhere;
 }
-@media (max-width: 980px) {
-  .pdf-notes {
-    max-width: none;
-    max-height: none;
+.pdf-note {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #c3d1de;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.pdf-note span {
+  display: block;
+  white-space: pre-wrap;
+}
+.pdf-note:hover {
+  border-color: #005bd8;
+}
+.pdf-note[aria-pressed="true"] {
+  color: #072e65;
+  background: #e5f1ff;
+  border-color: #005bd8;
+  box-shadow: inset 4px 0 #005bd8, inset 0 0 0 1px #005bd8;
+}
+.pdf-note:focus-visible {
+  outline: 2px dashed #072e65;
+  outline-offset: -5px;
+}
+@media (max-width: 720px) {
+  .pdf-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 8px;
   }
-  .pdf-sheet {
-    max-height: 58dvh;
+  .pdf-notes {
+    max-height: 28dvh;
   }
 }
 @media (max-width: 639px) {

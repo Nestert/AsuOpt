@@ -189,7 +189,16 @@ export function Checks({ project, tasks, navigation }: { tasks: boolean; navigat
                     </button>
                   ),
                 },
-                { title: tasks ? 'Задание' : 'Что исправить', render: (_, r) => r.action || r.message },
+                {
+                  title: tasks ? 'Задание' : 'Что исправить',
+                  render: (_, r) => tasks && r.documentId && r.action ? (
+                    <button className="record-name" onClick={() => r.page
+                      ? change({ section: 'documents', doc: r.documentId, remarks: 1, version: null, sheet: null })
+                      : open(r)}>
+                      {r.action}
+                    </button>
+                  ) : r.action || r.message,
+                },
                 ...(tasks
                   ? [
                       {
