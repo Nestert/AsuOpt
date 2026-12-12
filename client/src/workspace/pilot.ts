@@ -6,7 +6,7 @@ export function usePilot() {
     queryKey: ['pilot'],
     enabled: pilot,
     staleTime: Infinity,
-    queryFn: async () => (await apiClient.get<{ writable: boolean; unresolved: number }>('/pilot')).data,
+    queryFn: async () => (await apiClient.get<{ writable: boolean; unresolved: number; pdfTagSearch?: boolean }>('/pilot')).data,
   });
 }
 export const base = (project: number) => '/v2/projects/' + project + '/';
