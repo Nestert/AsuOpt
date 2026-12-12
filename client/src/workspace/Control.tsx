@@ -3,11 +3,10 @@ import { Alert, App, Button, Empty, InputNumber, Modal, Select, Spin, Table, Tag
 import { useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../services/api';
 import { useDraft, useUrl } from './location';
-import { base, Props, useProjectData } from './pilot';
+import { base, physicalTypes as channels, Props, useProjectData } from './pilot';
 import { PdfAudit } from './PdfAudit';
 import { Checks } from './PilotPanels';
 
-const channels = ['AI', 'AO', 'DI', 'DO'] as const;
 type Norm = { kind: string } & Record<(typeof channels)[number], number>;
 type Rules = { items: Norm[]; token: string; kinds: { kind: string; devices: number }[] };
 type Change = {

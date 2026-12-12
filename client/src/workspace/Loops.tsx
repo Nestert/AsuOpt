@@ -4,7 +4,7 @@ import { SearchOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../services/api';
 import { useDraft, useUrl, positive } from './location';
-import { base, Props, useProjectData } from './pilot';
+import { base, Props, signalTypes, useProjectData } from './pilot';
 import { Exchange } from './Exchange';
 import './Loops.css';
 
@@ -14,9 +14,10 @@ const natures = {
   logical: 'Логический',
   unclassified: 'Не определено',
 };
-const ioTypes = ['AI', 'AO', 'DI', 'DO'];
+const fixedNature = (type: string) => type === 'NET' ? 'network' : type === 'VAR' ? 'logical' : '';
+const physicalFields = ['module', 'slot', 'channel', 'terminal', 'cable', 'core'];
 const dataTypes = ['BOOL', 'INT', 'UINT', 'WORD', 'REAL', 'DINT', 'UDINT', 'DWORD'];
-const options = (values: string[]) => values.map((value) => ({ value, label: value }));
+const options = (values: readonly string[]) => values.map((value) => ({ value, label: value }));
 const natureOptions = Object.entries(natures).map(([value, label]) => ({ value, label }));
 const groups = [
   ['Сигнал', { nature: 'Природа сигнала', tag: 'Обозначение сигнала', interface: 'Интерфейс' }],
@@ -127,10 +128,10 @@ export function Loops(props: Props) {
           onChange={(e) => apply({ loopQ: e.target.value })}
         />
         <Select
-          placeholder="Тип I/O"
-          aria-label="Тип I/O"
+          placeholder="Тип сигнала"
+          aria-label="Тип сигнала"
           allowClear
-          options={options(ioTypes)}
+          options={options(signalTypes)}
           value={filters.type}
           onChange={(v) => apply({ loopType: v || null })}
         />
@@ -257,10 +258,13 @@ export function Loops(props: Props) {
   );
 }
 
-const formValues = (row: Passport): Record<string, string> =>
-  Object.fromEntries(
+const formValues = (row: Passport): Record<string, string> => {
+  const values = Object.fromEntries(
     groups.flatMap(([, fields]) => Object.keys(fields).map((key) => [key, Reflect.get(row, key) || ''])),
   );
+  values.nature = fixedNature(row.type) || row.nature;
+  return values;
+};
 
 function LoopDrawer({ project, readonly, selection }: Props & { selection: Key }) {
   const { message } = App.useApp();
@@ -272,6 +276,7 @@ function LoopDrawer({ project, readonly, selection }: Props & { selection: Key }
   const [error, setError] = useState('');
   useDraft(!!draft, saving);
   const row = query.data;
+  const fixed = row && fixedNature(row.type);
   const values = draft?.values || (row && formValues(row));
   const close = () => change(clearKey);
   const save = async (clear: boolean) => {
@@ -377,11 +382,12 @@ function LoopDrawer({ project, readonly, selection }: Props & { selection: Key }
           {draft && draft.revision !== row.revision && (
             <Alert type="warning" message="Данные на сервере изменились. На экране сохранён ваш черновик." />
           )}
-          {groups.map(([group, fields]) => (
+          {groups.map(([group, fields]) => fixed && 'cable' in fields ? null : (
             <section key={group}>
               <h3>{group}</h3>
               <div className="loop-fields">
                 {Object.entries(fields).map(([field, label]) => {
+                  if (fixed && physicalFields.includes(field)) return null;
                   const set = (value: string) =>
                     setDraft({
                       values: { ...values, [field]: value || '' },
@@ -391,9 +397,9 @@ function LoopDrawer({ project, readonly, selection }: Props & { selection: Key }
                   return (
                     <div key={field}>
                       <label htmlFor={'loop-' + field}>{label}</label>
-                      {readonly ? (
+                      {readonly || (field === 'nature' && fixed) ? (
                         <strong>
-                          {field === 'nature' && row.nature ? natures[row.nature] : value || '—'}
+                          {field === 'nature' && value ? natures[value as keyof typeof natures] : value || '—'}
                         </strong>
                       ) : field === 'nature' || field === 'dataType' ? (
                         <Select

@@ -10,6 +10,8 @@ type Finding = {
   documentId?: number;
   versionId?: number;
   deviceId?: number;
+  signalId?: number;
+  ordinal?: number;
   page?: number;
   action?: string;
   due?: string;
@@ -67,8 +69,13 @@ export function Checks({ project, tasks, navigation }: { tasks: boolean; navigat
         r.action === filter) &&
       [r.name, r.message, r.action].join(' ').toLowerCase().includes(text.toLowerCase()),
   );
-  const open = (r: Finding) =>
-    r.deviceId
+  const open = (r: Finding) => {
+    if (r.deviceId && r.signalId && r.ordinal) {
+      change({ section: 'loops', ref: r.deviceId, signal: r.signalId, ordinal: r.ordinal,
+        loopType: null, loopState: null, loopQ: null, loopPage: null });
+      return;
+    }
+    return r.deviceId
       ? change({ section: 'devices', device: r.deviceId })
       : r.documentId
         ? change({
@@ -79,6 +86,7 @@ export function Checks({ project, tasks, navigation }: { tasks: boolean; navigat
             remarks: null,
           })
         : change({ section: r.message?.includes('реестр') ? 'devices' : 'documents' });
+  };
   return (
     <section className="engineering">
       <div className="page-heading">

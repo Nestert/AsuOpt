@@ -1,0 +1,79 @@
+.book-import,
+.book-results,
+.book-file,
+.book-import fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.book-import fieldset,
+.book-import h3 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.book-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.book-guide p {
+  margin-top: 8px;
+}
+.book-file,
+.book-stats {
+  padding: 12px;
+  background: #f5f8fb;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.book-import input,
+.book-import select,
+.book-import label {
+  max-width: 100%;
+}
+.book-import input[type="number"] {
+  width: 105px;
+}
+.book-import .eng-table :is(td,th) {
+  white-space: normal;
+  min-width: 90px;
+  max-width: 320px;
+  width: auto;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.book-import .eng-table th {
+  white-space: nowrap;
+}
+.book-import .eng-table td:has(details[open]) {
+  min-width: 280px;
+}
+.book-import .eng-table td:has(select) {
+  min-width: 210px;
+}
+.book-import :is(strong,span,dd) {
+  overflow-wrap: anywhere;
+}
+.book-import dd {
+  margin: 0 0 8px;
+}
+.book-import dt {
+  font-weight: 600;
+}
+.book-import tfoot {
+  background: #eef3f8;
+  font-weight: 600;
+}
+.book-error {
+  color: #9a201c;
+}
+.book-warning {
+  color: #7c4a03;
+}
+.book-confirm {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}

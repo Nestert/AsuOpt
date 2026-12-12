@@ -3,10 +3,9 @@ import { Alert, App, Button, Empty, Form, Input, Modal, Popconfirm, Select, Spin
 import { DownloadOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../services/api';
-import { base, download, Props, useProjectData } from './pilot';
+import { base, download, physicalTypes, Props, signalTypes as types, useProjectData } from './pilot';
 import { useDraft, useUrl } from './location';
 
-const types = ['AI', 'AO', 'DI', 'DO'];
 type Definition = {
   name: string;
   type: string;
@@ -39,6 +38,7 @@ export default function WorkspaceSignals({ project, readonly, admin }: Props) {
       .join(' ').toLowerCase().includes(term.toLowerCase().trim()),
   );
   const total = Object.values(data.totals).reduce((sum, n) => sum + n, 0);
+  const physical = physicalTypes.reduce((sum, type) => sum + (data.totals[type] ?? 0), 0);
 
   async function save(row: Row | 'new', fields?: Definition) {
     if (!editable || busy) return;
@@ -98,10 +98,11 @@ export default function WorkspaceSignals({ project, readonly, admin }: Props) {
       </div>
       <div className="eng-stamp">
         <div><strong>Назначено в проекте · {total}</strong></div>
+        <span>Физические I/O · {physical}</span>
         {types.map((type) => (
           <Button key={type} size="small" type={kind === type ? 'primary' : 'default'}
             aria-pressed={kind === type} onClick={() => setKind(kind === type ? '' : type)}>
-            {type + ' · ' + data.totals[type]}
+            {type + ' · ' + (data.totals[type] ?? 0)}
           </Button>
         ))}
       </div>
@@ -112,7 +113,7 @@ export default function WorkspaceSignals({ project, readonly, admin }: Props) {
         <Button onClick={() => change({ section: 'devices', device: null })}>К устройствам</Button>
       </div>
       <div className="surface">
-        <p>Количество рассчитывается по назначениям в карточках устройств. В реестр входят все назначения проекта.</p>
+        <p>В реестр входят все назначения проекта. Сетевые сигналы NET и расчётные переменные VAR не занимают физические каналы.</p>
         <Table<Row> rowKey="id" size="small" scroll={{ x: 940 }} dataSource={filtered}
           pagination={{ defaultPageSize: 20, hideOnSinglePage: true }}
           locale={{ emptyText: <Empty description={data.total ? 'Нет совпадений' : 'В проекте ещё нет сигналов'} /> }}

@@ -81,7 +81,7 @@ function Workspace() {
             ['quality', 'Проверка проекта'],
             ['signals', 'Справочник сигналов'],
             ['loops', 'Сигналы и контуры'],
-            ...(admin && mode.data?.writable && !archived ? [['import', 'Импорт CSV']] : []),
+            ...(admin && mode.data?.writable && !archived ? [['import', 'Импорт Excel и CSV']] : []),
             ['impact', 'Влияние изменений'],
           ],
         },

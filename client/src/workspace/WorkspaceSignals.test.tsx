@@ -7,9 +7,9 @@ import { apiClient } from '../services/api';
 
 jest.mock('../services/api', () => ({ apiClient: { get: jest.fn(), post: jest.fn() } }));
 
-function openSignals(admin: boolean, readonly: boolean, items: unknown[] = []) {
+function openSignals(admin: boolean, readonly: boolean, items: unknown[] = [], extra = {}) {
   (apiClient.get as jest.Mock).mockResolvedValue({
-    data: { items, total: items.length, totals: { AI: items.length ? 5 : 0, AO: 0, DI: 0, DO: 0 } },
+    data: { items, total: items.length, totals: { AI: items.length ? 5 : 0, AO: 0, DI: 0, DO: 0, ...extra } },
   });
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -22,6 +22,22 @@ function openSignals(admin: boolean, readonly: boolean, items: unknown[] = []) {
   );
 }
 afterEach(() => jest.clearAllMocks());
+
+test('network and calculated signals filter separately from physical channels', async () => {
+  openSignals(false, false, [
+    { id: 1, type: 'AI', name: 'Давление', devices: 1, quantity: 5 },
+    { id: 2, type: 'NET', name: 'Протокол', devices: 1, quantity: 2 },
+    { id: 3, type: 'VAR', name: 'Сумма', devices: 1, quantity: 1 },
+  ], { NET: 2, VAR: 1 });
+  expect(await screen.findByText('Назначено в проекте · 8')).toBeInTheDocument();
+  expect(screen.getByText('Физические I/O · 5')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('NET · 2'));
+  expect(screen.getByText('Протокол')).toBeInTheDocument();
+  expect(screen.queryByText('Давление')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText('VAR · 1'));
+  expect(screen.queryByText('Протокол')).not.toBeInTheDocument();
+  expect(screen.getByText('Сумма')).toBeInTheDocument();
+});
 
 test('an administrator can seed an empty project with a signal', async () => {
   openSignals(true, false);

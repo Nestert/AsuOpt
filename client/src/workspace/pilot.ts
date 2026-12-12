@@ -36,7 +36,9 @@ export async function download(
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-export type Summary = {
+export const physicalTypes = ['AI', 'AO', 'DI', 'DO'] as const;
+export const signalTypes = [...physicalTypes, 'NET', 'VAR'] as const;
+export type Summary = Record<(typeof signalTypes)[number], number> & {
   id: number;
   posDesignation: string;
   description?: string;
@@ -45,10 +47,6 @@ export type Summary = {
   plcType?: string;
   category: 'kip' | 'zra' | 'unknown';
   revision: number;
-  AI: number;
-  AO: number;
-  DI: number;
-  DO: number;
 };
 export type Catalog = {
   signals: Array<{ id: number; type: string; name: string }>;

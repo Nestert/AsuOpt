@@ -71,7 +71,8 @@
 .eng-table td:nth-child(4) {
   width: 29%;
 }
-.eng-table td:nth-last-child(-n + 4) {
+.eng-table td:nth-last-child(-n + 4),
+.eng-devices td:nth-last-child(-n + 6) {
   text-align: right;
   color: #355270;
 }

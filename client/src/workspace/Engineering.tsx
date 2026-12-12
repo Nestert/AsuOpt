@@ -10,7 +10,7 @@ import {
 } from '@ant-design/icons';
 import { useUrl, positive, useCompact } from './location';
 import { categories } from './registry';
-import { download, Props, Catalog, Summary, useProjectData } from './pilot';
+import { download, Props, Catalog, Summary, signalTypes as counts, useProjectData } from './pilot';
 import { SelectionTools } from './SelectionTools';
 import { CardEditor } from './CardEditor';
 import { Checks, Issues } from './PilotPanels';
@@ -19,7 +19,6 @@ import { Loops } from './Loops';
 import './engineering.css';
 
 type Page = { items: Summary[]; groups: { name: string; total: number }[]; total: number; totals: Summary };
-const counts = ['AI', 'AO', 'DI', 'DO'] as const;
 const columns = [
   ['posDesignation', 'Обозначение'],
   ['deviceType', 'Тип устройства'],
@@ -195,7 +194,7 @@ function Register(props: Props) {
             ) : query.isPending ? (
               <Spin />
             ) : (
-              <table className="eng-table">
+              <table className="eng-table eng-devices">
                 <thead>
                   <tr>
                     <th>
@@ -281,7 +280,7 @@ function Register(props: Props) {
               <strong>{selected.length ? 'Выбрано ' + selected.length : 'Итого по фильтру'}</strong>
               {counts.map((k) => (
                 <span key={k}>
-                  {k} <b>{data.totals[k]}</b>
+                  {k} <b>{data.totals[k] ?? 0}</b>
                 </span>
               ))}
             </div>

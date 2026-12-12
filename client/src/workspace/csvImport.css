@@ -1,0 +1,58 @@
+.csv-import {
+  padding: 20px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.csv-import :is(h2, p) {
+  margin: 0;
+}
+.csv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.csv-actions input {
+  max-width: 100%;
+}
+.csv-guide {
+  background: #f5f8fb;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.csv-guide code {
+  background: white;
+  padding: 2px 6px;
+}
+.csv-import summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.csv-import .eng-scroll {
+  max-height: 50vh;
+}
+.csv-import .eng-table td {
+  text-align: left;
+  width: auto;
+}
+.csv-import .eng-table .csv-invalid td {
+  color: #9a201c;
+  background: #fff1ef;
+}
+.csv-import .eng-table .csv-shared td {
+  color: #7c4a03;
+  background: #fff7df;
+}
+.csv-import .eng-table select {
+  min-width: 170px;
+  max-width: 280px;
+}
+.csv-import select[aria-invalid='true'] {
+  border-color: #b23630;
+}
