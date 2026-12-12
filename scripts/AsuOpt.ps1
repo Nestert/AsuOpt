@@ -12,7 +12,7 @@ $pidFile=Join-Path $work 'server.pid'
 $url="http://127.0.0.1:$Port"
 function Read-AsuOptRuntime {
   $runtime=Invoke-RestMethod -Uri "$url/api/runtime" -TimeoutSec 3 -UseBasicParsing
-  if ($runtime.backend -ne 'go' -or $runtime.schema -ne 11 -or !$runtime.writable) { throw 'Unexpected runtime or mode' }
+  if ($runtime.backend -ne 'go' -or $runtime.schema -ne 12 -or !$runtime.writable) { throw 'Unexpected runtime or mode' }
   $runtime
 }
 if ($Action -eq 'Start') {

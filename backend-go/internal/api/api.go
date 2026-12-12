@@ -49,10 +49,13 @@ func (s Server) Handler()http.Handler{
  }
  if s.Pilot {
   mux.HandleFunc("GET /api/runtime",func(w http.ResponseWriter,r *http.Request){
-   writeJSON(w,200,record{"backend":"go","schema":11,"writable":s.Edit})
+   writeJSON(w,200,record{"backend":"go","schema":12,"writable":s.Edit})
   })
   for pattern,op:=range map[string]operation{
    "POST /import":(*workspace).importCSV,
+   "GET /import/schema":(*workspace).importSchema,"GET /import/template":(*workspace).importTemplate,
+   "GET /import/books/export":(*workspace).exportBook,
+   "GET /import/books":(*workspace).importBooks,"POST /import/books":(*workspace).importBooks,
    "GET /signals":(*workspace).projectSignals,"POST /signals":(*workspace).createProjectSignal,
    "PUT /signals/{id}":(*workspace).updateProjectSignal,"DELETE /signals/{id}":(*workspace).deleteProjectSignal,
    "GET /signals/export":(*workspace).exportProjectSignals,

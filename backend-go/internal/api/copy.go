@@ -96,6 +96,26 @@ func (a *workspace) copyProject() (any, error) {
 	if e := a.copyLoops(target, refMap, signalMap); e != nil {
 		return nil, e
 	}
+	if _, e = a.Exec(`INSERT INTO workbook_sources SELECT ?,profile,filename,checksum,original,model
+ FROM workbook_sources WHERE project_id=?`, target, a.project); e != nil {
+		return nil, e
+	}
+	for _, binding := range []struct {
+		table, key, id string
+		ids            map[any]int64
+	}{
+		{"workbook_refs", "tag", "reference_id", refMap}, {"workbook_signals", "key", "signal_id", signalMap},
+	} {
+		rows, err := a.records("SELECT * FROM "+binding.table+" WHERE project_id=?", a.project)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if _, err = a.Exec("INSERT INTO "+binding.table+" VALUES(?,?,?)", target, row[binding.key], binding.ids[row[binding.id]]); err != nil {
+				return nil, err
+			}
+		}
+	}
 	docs, e := a.records("SELECT * FROM documents WHERE project_id=?", a.project)
 	if e != nil {
 		return nil, e

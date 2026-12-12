@@ -1,4 +1,4 @@
-"""Go 011 end-to-end test. All changes go to a disposable restored copy."""
+"""Go 012 end-to-end test. All changes go to a disposable restored copy."""
 from contextlib import closing
 from pathlib import Path
 import io
@@ -25,7 +25,7 @@ class Water(unittest.TestCase):
         self.prepare()
         with closing(sqlite3.connect(self.dest/'server/database.sqlite')) as db:
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
-            self.assertEqual(db.execute('SELECT schema_version, unresolved FROM pilot_workspace').fetchone(), (11, 0))
+            self.assertEqual(db.execute('SELECT schema_version, unresolved FROM pilot_workspace').fetchone(), (12, 0))
             pid = db.execute("SELECT id FROM projects WHERE code='DEMO-WATER'").fetchone()[0]
             # Fixture simulates a prior sign-off; the live approval flow is covered by pilot.py.
             db.execute("""INSERT INTO document_reviews
@@ -137,12 +137,12 @@ class Water(unittest.TestCase):
     def test_upgrade(self):
         self.prepare()
         with closing(sqlite3.connect(self.dest/'server/database.sqlite')) as db:
-            db.executescript('DROP TABLE signal_loops; UPDATE pilot_workspace SET schema_version=10;')
+            db.executescript('DROP TABLE workbook_revisions; DROP TABLE workbook_sources; DROP TABLE workbook_refs; DROP TABLE workbook_signals; DROP TABLE signal_loops; UPDATE pilot_workspace SET schema_version=10;')
         snap=self.root/'snapshot010'
-        upgraded=self.root/'restored011'
+        upgraded=self.root/'restored012'
         pilot.run('backup',snap,'--workspace',self.dest)
         pilot.run('pilot',snap,'--destination',upgraded)
-        self.assertEqual(json.loads((upgraded/'pilot.json').read_text())['schema'],11)
+        self.assertEqual(json.loads((upgraded/'pilot.json').read_text())['schema'],12)
         with pilot.serve(upgraded) as url:
             self.login(url)
             self.assertEqual(self.request('v2/projects/1/loops')['total'],0)

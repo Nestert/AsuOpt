@@ -142,7 +142,7 @@ func compareLines(rows []record, system, base string) (record, error) {
 			case len(right) == 0:
 				add("Нет позиции", left[0]["posDesignation"], nil)
 			default:
-				for _, field := range []string{"deviceType", "category", "AI", "AO", "DI", "DO", "plcType", "exVersion"} {
+				for _, field := range []string{"deviceType", "category", "AI", "AO", "DI", "DO", "NET", "VAR", "plcType", "exVersion"} {
 					if left[0][field] != right[0][field] {
 						add(field, left[0][field], right[0][field])
 					}

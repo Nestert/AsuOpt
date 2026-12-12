@@ -21,6 +21,18 @@ const loopSource = `SELECT d.id referenceId, s.id signalId, a.quantity, d.revisi
 
 type loopKey struct{ ReferenceID, SignalID, Ordinal int }
 
+// Legacy I/O types can have a user-selected nature. NET and VAR have
+// dedicated natures and never occupy a physical channel.
+func fixedNature(kind any) string {
+	switch kind {
+	case "NET":
+		return "network"
+	case "VAR":
+		return "logical"
+	}
+	return ""
+}
+
 func (a *workspace) loopRow(k loopKey) (record, error) {
 	if k.ReferenceID <= 0 || k.SignalID <= 0 || k.Ordinal <= 0 {
 		return nil, invalid()
@@ -62,6 +74,7 @@ func (a *workspace) loopPassport() (any, error) {
 type loopFilter struct {
 	term, state, kind string
 	offset, limit     int
+	ioOnly            bool
 }
 
 func (a *workspace) loops() (any, error) {
@@ -83,7 +96,7 @@ func (a *workspace) loops() (any, error) {
 		return nil, invalid()
 	}
 	switch f.kind {
-	case "", "AI", "AO", "DI", "DO":
+	case "", "AI", "AO", "DI", "DO", "NET", "VAR":
 	default:
 		return nil, invalid()
 	}
@@ -92,16 +105,24 @@ func (a *workspace) loops() (any, error) {
 }
 
 func (a *workspace) loopExport() ([]record, error) {
+	return a.filteredLoopExport(false)
+}
+
+func (a *workspace) filteredLoopExport(ioOnly bool) ([]record, error) {
 	const maxRows = 50000
 	var total int
-	e := a.QueryRow("SELECT COALESCE(sum(quantity),0) FROM assignments WHERE project_id=?", a.project).Scan(&total)
+	sql := "SELECT COALESCE(sum(a.quantity),0) FROM assignments a JOIN signals s ON s.id=a.signal_id WHERE a.project_id=?"
+	if ioOnly {
+		sql += " AND s.type NOT IN ('NET','VAR')"
+	}
+	e := a.QueryRow(sql, a.project).Scan(&total)
 	if e != nil {
 		return nil, e
 	}
 	if total > maxRows {
 		return nil, &requestError{422, "LOOP_LIMIT", "Выгрузка превышает 50 000 экземпляров сигналов"}
 	}
-	rows, _, e := a.selectLoops(loopFilter{limit: maxRows})
+	rows, _, e := a.selectLoops(loopFilter{limit: maxRows, ioOnly: ioOnly})
 	return rows, e
 }
 
@@ -167,7 +188,7 @@ func (a *workspace) selectLoops(f loopFilter) ([]record, int, error) {
 		}
 	}
 	for _, r := range assignments {
-		if f.kind != "" && r["type"] != f.kind {
+		if (f.kind != "" && r["type"] != f.kind) || (f.ioOnly && fixedNature(r["type"]) != "") {
 			continue
 		}
 		pair := [2]any{r["referenceId"], r["signalId"]}

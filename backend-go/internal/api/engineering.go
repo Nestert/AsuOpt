@@ -160,9 +160,11 @@ const countsJoin = ` LEFT JOIN (SELECT reference_id,
  sum(CASE WHEN s.type='AI' THEN a.quantity ELSE 0 END) AI,
  sum(CASE WHEN s.type='AO' THEN a.quantity ELSE 0 END) AO,
  sum(CASE WHEN s.type='DI' THEN a.quantity ELSE 0 END) DI,
- sum(CASE WHEN s.type='DO' THEN a.quantity ELSE 0 END) DO
+ sum(CASE WHEN s.type='DO' THEN a.quantity ELSE 0 END) DO,
+ sum(CASE WHEN s.type='NET' THEN a.quantity ELSE 0 END) NET,
+ sum(CASE WHEN s.type='VAR' THEN a.quantity ELSE 0 END) VAR
  FROM assignments a JOIN signals s ON s.id=a.signal_id GROUP BY reference_id) qty ON qty.reference_id=d.id `
-const countColumns = `COALESCE(qty.AI,0) AI,COALESCE(qty.AO,0) AO,COALESCE(qty.DI,0) DI,COALESCE(qty.DO,0) DO`
+const countColumns = `COALESCE(qty.AI,0) AI,COALESCE(qty.AO,0) AO,COALESCE(qty.DI,0) DI,COALESCE(qty.DO,0) DO,COALESCE(qty.NET,0) NET,COALESCE(qty.VAR,0) VAR`
 const systemLabel = "COALESCE(NULLIF(d.systemCode,''),'Без системы')"
 
 func (a *workspace) selection(export bool) (any, error) {
@@ -178,7 +180,7 @@ func (a *workspace) selection(export bool) (any, error) {
 			return nil, invalid()
 		}
 	}
-	order := map[string]string{"": "d.posDesignation", "posDesignation": "d.posDesignation", "deviceType": "d.deviceType", "systemCode": systemLabel, "description": "d.description", "category": refCategory, "plcType": "d.plcType", "AI": "AI", "AO": "AO", "DI": "DI", "DO": "DO"}[q.Get("sort")]
+	order := map[string]string{"": "d.posDesignation", "posDesignation": "d.posDesignation", "deviceType": "d.deviceType", "systemCode": systemLabel, "description": "d.description", "category": refCategory, "plcType": "d.plcType", "AI": "AI", "AO": "AO", "DI": "DI", "DO": "DO", "NET": "NET", "VAR": "VAR"}[q.Get("sort")]
 	if order == "" {
 		return nil, invalid()
 	}
@@ -260,7 +262,7 @@ func (a *workspace) selection(export bool) (any, error) {
 		sheet, e := registryXLSX(rows)
 		return download{"Реестр.xlsx", xlsxType, sheet}, e
 	}
-	totals, e := a.one("SELECT count(*) total,COALESCE(sum(AI),0) AI,COALESCE(sum(AO),0) AO,COALESCE(sum(DI),0) DI,COALESCE(sum(DO),0) DO"+source, args...)
+	totals, e := a.one("SELECT count(*) total,COALESCE(sum(AI),0) AI,COALESCE(sum(AO),0) AO,COALESCE(sum(DI),0) DI,COALESCE(sum(DO),0) DO,COALESCE(sum(NET),0) NET,COALESCE(sum(VAR),0) VAR"+source, args...)
 	if e != nil {
 		return nil, e
 	}
@@ -276,9 +278,9 @@ const xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sh
 func registryXLSX(rows []record) ([]byte, error) {
 	records := [][]any{}
 	for _, r := range rows {
-		records = append(records, []any{r["posDesignation"], r["deviceType"], r["description"], r["systemCode"], r["plcType"], r["exVersion"], r["AI"], r["AO"], r["DI"], r["DO"]})
+		records = append(records, []any{r["posDesignation"], r["deviceType"], r["description"], r["systemCode"], r["plcType"], r["exVersion"], r["AI"], r["AO"], r["DI"], r["DO"], r["NET"], r["VAR"]})
 	}
-	return makeXLSX("Устройства", []sheetColumn{{"Обозначение", 26}, {"Тип устройства", 28}, {"Описание", 55}, {"Система", 18}, {"ПЛК", 18}, {"Ex", 15}, {"AI", 10}, {"AO", 10}, {"DI", 10}, {"DO", 10}}, records, true)
+	return makeXLSX("Устройства", []sheetColumn{{"Обозначение", 26}, {"Тип устройства", 28}, {"Описание", 55}, {"Система", 18}, {"ПЛК", 18}, {"Ex", 15}, {"AI", 10}, {"AO", 10}, {"DI", 10}, {"DO", 10}, {"NET", 10}, {"VAR", 10}}, records, true)
 }
 func (a *workspace) detail(id int) (record, error) {
 	row, e := a.one("SELECT "+refColumns+","+countColumns+refsFrom+countsJoin+" WHERE d.project_id=? AND d.id=?", a.project, id)

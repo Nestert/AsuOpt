@@ -86,6 +86,9 @@ func (a *workspace) saveLoop() (any, error) {
 			}
 			v[key] = value
 		}
+		if required := fixedNature(before["type"]); required != "" && v["nature"] != required {
+			return nil, bad("LOOP_NATURE", "Для NET выберите сетевой сигнал, для VAR — логический")
+		}
 		if e = a.validateLoop(v); e != nil {
 			return nil, e
 		}

@@ -80,13 +80,13 @@ func initWorkspace(dir, user, email string, input io.Reader, existing bool) erro
 	if _, err = tx.Exec("INSERT INTO users(username,email,password,role,is_active,created_at,updated_at) VALUES(?,?,?,'admin',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", user, email, string(hash)); err != nil {
 		return err
 	}
-	if _, err = tx.Exec("INSERT INTO pilot_workspace VALUES(?,11,0)", key); err != nil {
+	if _, err = tx.Exec("INSERT INTO pilot_workspace VALUES(?,12,0)", key); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	receipt, err := json.Marshal(map[string]any{"id": key, "schema": 11, "unresolved": 0})
+	receipt, err := json.Marshal(map[string]any{"id": key, "schema": 12, "unresolved": 0})
 	if err != nil {
 		return err
 	}
@@ -101,8 +101,8 @@ func firstAdmin(dir, user, email, hash string) error {
 		Schema, Unresolved int
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "pilot.json"))
-	if err != nil || json.Unmarshal(data, &receipt) != nil || receipt.ID == "" || receipt.Schema != 11 || receipt.Unresolved != 0 {
-		return errors.New("expected a verified schema 011 workspace")
+	if err != nil || json.Unmarshal(data, &receipt) != nil || receipt.ID == "" || receipt.Schema != 12 || receipt.Unresolved != 0 {
+		return errors.New("expected a verified schema 012 workspace")
 	}
 	path, err := filepath.Abs(filepath.Join(dir, "server", "database.sqlite"))
 	if err != nil {
@@ -128,7 +128,7 @@ func firstAdmin(dir, user, email, hash string) error {
 	defer tx.Rollback()
 	result, err := tx.Exec(`INSERT INTO users(username,email,password,role,is_active,created_at,updated_at)
   SELECT ?,?,?,'admin',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
-  WHERE EXISTS (SELECT 1 FROM pilot_workspace WHERE id=? AND schema_version=11 AND unresolved=0)
+  WHERE EXISTS (SELECT 1 FROM pilot_workspace WHERE id=? AND schema_version=12 AND unresolved=0)
     AND NOT EXISTS (SELECT 1 FROM users WHERE role='admin')`, user, email, hash, receipt.ID)
 	if err != nil {
 		return err

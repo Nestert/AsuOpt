@@ -20,7 +20,7 @@ func (a *workspace) projectSignals() (any, error) {
 	if e != nil {
 		return nil, e
 	}
-	totals := map[string]int64{"AI": 0, "AO": 0, "DI": 0, "DO": 0}
+	totals := map[string]int64{"AI": 0, "AO": 0, "DI": 0, "DO": 0, "NET": 0, "VAR": 0}
 	for _, row := range rows {
 		kind, _ := row["type"].(string)
 		totals[kind] += row["quantity"].(int64)
@@ -85,7 +85,7 @@ func (a *workspace) saveProjectSignal(id int) (any, error) {
 	}
 	b.Name = strings.TrimSpace(b.Name)
 	switch b.Type {
-	case "AI", "AO", "DI", "DO":
+	case "AI", "AO", "DI", "DO", "NET", "VAR":
 	default:
 		return nil, invalid()
 	}

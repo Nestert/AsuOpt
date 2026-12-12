@@ -8,11 +8,25 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
+type csvRowError struct {
+	Line    int    `json:"line"`
+	Key     string `json:"key"`
+	Column  string `json:"column"`
+	Problem string `json:"problem"`
+	Action  string `json:"action"`
+}
+
 type importReport struct {
+	Missing    []string            `json:"missing"`
+	Unused     []string            `json:"unused"`
+	Shared     []string            `json:"shared"`
+	RowErrors  []csvRowError       `json:"rowErrors"`
 	Headers    []string            `json:"headers"`
 	Sample     []map[string]string `json:"sampleData"`
 	Fields     []record            `json:"fields"`
@@ -39,21 +53,43 @@ func (p *importReport) note(message string) {
 	}
 }
 
-func importColumns(kind string) []importDeviceField {
-	if kind == "signals" {
-		return []importDeviceField{
-			{"category", "Категория", true}, {"signalType", "Вид сигнала", true}, {"description", "Описание сигнала", true},
-			{"connectionType", "Тип подключения", true}, {"voltage", "Напряжение", true},
+func (p *importReport) mapColumns(fields []csvField, indexes map[string]int, override map[string]string) error {
+	usage := map[string]int{}
+	for _, field := range fields {
+		key := field.key
+		if col, ok := override[key]; ok {
+			if _, exists := indexes[col]; col != "" && !exists {
+				return bad("CSV_MAPPING", "Столбец CSV не найден. Проверьте файл и выберите столбцы заново.")
+			}
+			p.Mapping[key] = col
+			delete(override, key)
+		} else {
+			for _, col := range field.aliases {
+				if _, ok := indexes[col]; ok {
+					p.Mapping[key] = col
+					break
+				}
+			}
+		}
+		if col := p.Mapping[key]; col != "" {
+			usage[col]++
+		} else if field.required {
+			p.Missing = append(p.Missing, key)
+			p.note("Не сопоставлено обязательное поле «" + field.header + "». Выберите столбец CSV или добавьте его в файл.")
 		}
 	}
-	common := []importDeviceField{{"posDesignation", "Позиционное обозначение ОТХ", true}, {"deviceType", "Тип прибора", true}, {"description", "Описание", true}, {"systemCode", "Код системы", true}, {"parentSystem", "Родительская система", true}, {"plcType", "Тип ПЛК", true}}
-	if kind == "zra" {
-		common[0].header = "Позиция запорной арматуры"
-		common[1].header = "Тип устройства"
-		common[2].header = "Описание (ТЕМП)"
-		return append(common, zraCSVFields...)
+	if len(override) > 0 {
+		return bad("CSV_MAPPING", "Неизвестное поле проекта. Проверьте сопоставление CSV заново.")
 	}
-	return append(common, kipCSVFields...)
+	for _, col := range p.Headers {
+		if usage[col] == 0 {
+			p.Unused = append(p.Unused, col)
+		}
+		if usage[col] > 1 {
+			p.Shared = append(p.Shared, col)
+		}
+	}
+	return nil
 }
 
 func (a *workspace) importCSV() (any, error) {
@@ -71,11 +107,12 @@ func (a *workspace) importCSV() (any, error) {
 		return nil, invalid()
 	}
 	apply := action == "apply"
-	p := &importReport{Mapping: map[string]string{}, Notes: []string{}}
+	p := &importReport{Mapping: map[string]string{}, Notes: []string{}, Missing: []string{}, Unused: []string{}, Shared: []string{}, RowErrors: []csvRowError{}}
 	if kind == "assign" {
 		return a.assignImported(p, apply)
 	}
-	if kind != "kip" && kind != "zra" && kind != "signals" {
+	fields := csvFields(kind)
+	if len(fields) == 0 {
 		return nil, invalid()
 	}
 	f, h, e := r.FormFile("file")
@@ -91,6 +128,9 @@ func (a *workspace) importCSV() (any, error) {
 		return nil, invalid()
 	}
 	raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
+	if !utf8.Valid(raw) || bytes.IndexByte(raw, 0) >= 0 {
+		return nil, bad("CSV_ENCODING", "Кодировка CSV не подходит. Сохраните файл в UTF-8 без нулевых байтов.")
+	}
 	sep := ','
 	headerLen := func(delim rune) int {
 		c := csv.NewReader(bytes.NewReader(raw))
@@ -105,71 +145,42 @@ func (a *workspace) importCSV() (any, error) {
 		sep = ';'
 	}
 	sample, e := sampleCSV(raw, sep)
-	if e != nil || len(sample.Headers) == 0 || len(sample.Headers) > 256 || sample.TotalRows == 0 {
-		return nil, bad("CSV_FORMAT", "Нужен CSV в UTF-8 с заголовками и данными, до 256 столбцов")
+	if e != nil {
+		if pe, ok := e.(*csv.ParseError); ok {
+			return nil, bad("CSV_FORMAT", fmt.Sprintf("Строка %d. Нарушен формат CSV. Проверьте разделители и закройте кавычки.", pe.StartLine))
+		}
+		return nil, bad("CSV_FORMAT", "Не удалось прочитать CSV. Проверьте разделители и кавычки.")
+	}
+	if len(sample.Headers) == 0 {
+		return nil, bad("CSV_FORMAT", "Пустой CSV. Добавьте заголовки и хотя бы одну строку данных.")
+	}
+	if len(sample.Headers) > 256 {
+		return nil, bad("CSV_FORMAT", "В CSV больше 256 столбцов. Удалите лишние столбцы.")
+	}
+	if sample.TotalRows == 0 {
+		return nil, bad("CSV_FORMAT", "В CSV есть только заголовки. Добавьте хотя бы одну строку данных.")
 	}
 	p.Headers, p.Sample, p.Total = sample.Headers, sample.SampleData, sample.TotalRows
 	indexes := map[string]int{}
 	for i, name := range p.Headers {
-		if _, exists := indexes[name]; exists || strings.TrimSpace(name) == "" {
-			return nil, bad("CSV_HEADERS", "Укажите уникальные непустые заголовки")
+		if strings.TrimSpace(name) == "" {
+			return nil, bad("CSV_HEADERS", fmt.Sprintf("Столбец %d в CSV без названия. Заполните заголовок или удалите столбец.", i+1))
+		}
+		if prev, exists := indexes[name]; exists {
+			return nil, bad("CSV_HEADERS", fmt.Sprintf("В CSV одинаковые заголовки столбцов %d и %d. Переименуйте один из них.", prev+1, i+1))
 		}
 		indexes[name] = i
 	}
 	override := map[string]string{}
 	if m := r.PostForm.Get("columnMap"); m != "" && json.Unmarshal([]byte(m), &override) != nil {
-		return nil, invalid()
+		return nil, bad("CSV_MAPPING", "Не удалось прочитать сопоставление CSV. Повторите проверку файла.")
 	}
-	fields := importColumns(kind)
-	for _, field := range fields {
-		key := field.key
-		p.Fields = append(p.Fields, record{"key": key, "label": field.header})
-		aliases := []string{field.header, key}
-		if key == "posDesignation" {
-			aliases = append(aliases, "Позиционное обозначение ОАС\n (ТЕМП)", "Обозначение", "Позиция")
-		}
-		if key == "deviceType" {
-			aliases = append(aliases, "Тип устройства")
-			if kind == "zra" {
-				aliases = append(aliases, "Конструктивное исполнение")
-			}
-		}
-		if col, ok := override[key]; ok {
-			if _, exists := indexes[col]; col != "" && !exists {
-				return nil, invalid()
-			}
-			p.Mapping[key] = col
-			delete(override, key)
-		} else {
-			for _, col := range aliases {
-				if _, ok := indexes[col]; ok {
-					p.Mapping[key] = col
-					break
-				}
-			}
-		}
+	p.Fields = csvFieldInfo(kind)
+	if e := p.mapColumns(fields, indexes, override); e != nil {
+		return nil, e
 	}
-	if len(override) > 0 {
-		return nil, invalid()
-	}
-	required := []string{"posDesignation", "deviceType"}
-	if kind == "zra" {
-		required = required[:1]
-	}
-	if kind == "signals" {
-		required = []string{"category", "signalType", "description"}
-	}
-	for _, key := range required {
-		if p.Mapping[key] == "" {
-			p.Invalid = p.Total
-			for _, field := range fields {
-				if field.key == key {
-					p.note("Выберите столбец «" + field.header + "»")
-				}
-			}
-		}
-	}
-	if p.Invalid > 0 {
+	if len(p.Missing) > 0 {
+		p.Invalid = p.Total
 		if apply {
 			return nil, bad("CSV_MAPPING", p.Notes[0])
 		}
@@ -210,87 +221,15 @@ func (a *workspace) importCSV() (any, error) {
 			return nil, invalid()
 		}
 		line, _ := reader.FieldPos(0)
-		v := map[string]string{}
-		problem := ""
-		if len(row) != len(p.Headers) {
-			problem = "Количество ячеек не совпадает с заголовком"
-		} else {
-			for _, field := range fields {
-				col := p.Mapping[field.key]
-				if col == "" {
-					continue
-				}
-				value := strings.TrimSpace(row[indexes[col]])
-				if field.clean {
-					value = strings.Join(strings.Fields(value), " ")
-				}
-				if len(value) > 65536 || strings.IndexByte(value, 0) >= 0 {
-					problem = "Недопустимое значение в столбце «" + col + "»"
-					break
-				}
-				v[field.key] = value
-			}
-			for _, key := range required {
-				if v[key] == "" {
-					problem = "Пустое поле «" + p.Mapping[key] + "»"
-					break
-				}
-			}
-		}
-		key := [2]string{v["posDesignation"], ""}
-		related := record{}
-		if kind == "signals" {
-			typ := strings.ToUpper(v["signalType"])
-			switch typ {
-			case "AI", "AO", "DI", "DO":
-			case "ANALOG INPUT", "ANALOG OUTPUT", "DIGITAL INPUT", "DIGITAL OUTPUT", "АНАЛОГОВЫЙ ВХОД", "АНАЛОГОВЫЙ ВЫХОД", "ЦИФРОВОЙ ВХОД", "ЦИФРОВОЙ ВЫХОД":
-				typ = canonicalSignalType(typ)
-			case "ДИСКРЕТНЫЙ ВХОД":
-				typ = "DI"
-			case "ДИСКРЕТНЫЙ ВЫХОД":
-				typ = "DO"
-			default:
-				if problem == "" {
-					problem = "Вид сигнала должен быть AI, AO, DI или DO"
-				}
-			}
-			key = [2]string{v["category"] + " - " + v["description"], typ}
-			for _, value := range []string{key[0], v["connectionType"], v["voltage"]} {
-				if len([]rune(value)) > 255 {
-					problem = "Название, подключение и напряжение ограничены 255 символами"
-				}
-			}
-		} else {
-			for _, field := range fields[6:] {
-				value := v[field.key]
-				if value == "" {
-					continue
-				}
-				if field.key == "controlPoints" || field.key == "fittingsCount" {
-					n, err := strconv.ParseInt(value, 10, 32)
-					if err != nil || n < 0 {
-						problem = "Некорректное количество в столбце «" + field.header + "»"
-						break
-					}
-					related[field.key] = n
-				} else {
-					related[field.key] = value
-				}
-			}
-			if kind == "zra" {
-				if v["deviceType"] == "" {
-					v["deviceType"] = "Запорная арматура"
-				}
-				if related["valveType"] == nil {
-					related["valveType"] = "Неизвестный"
-				}
-			}
-		}
-		if problem != "" {
+		v, key, related, issue := p.validateRow(kind, fields, indexes, row, line)
+		if issue != nil {
 			p.Invalid++
-			msg := fmt.Sprintf("Строка %d. %s", line, problem)
+			msg := fmt.Sprintf("Строка %d. %s. %s", line, issue.Problem, issue.Action)
 			if apply {
 				return nil, bad("CSV_ROW", msg)
+			}
+			if len(p.RowErrors) < 30 {
+				p.RowErrors = append(p.RowErrors, *issue)
 			}
 			p.note(msg)
 			continue
@@ -316,6 +255,79 @@ func (a *workspace) importCSV() (any, error) {
 		}
 	}
 	return p, nil
+}
+
+func (p *importReport) validateRow(kind string, fields []csvField, indexes map[string]int, row []string, line int) (map[string]string, [2]string, record, *csvRowError) {
+	v := map[string]string{}
+	related := record{}
+	key := [2]string{}
+	fail := func(field, problem, action string) *csvRowError {
+		return &csvRowError{line, field, p.Mapping[field], problem, action}
+	}
+	if len(row) != len(p.Headers) {
+		return nil, key, nil, fail("", fmt.Sprintf("Ячеек %d, заголовков %d", len(row), len(p.Headers)), "Проверьте разделители и заключите текст с разделителем в двойные кавычки.")
+	}
+	for _, f := range fields {
+		col := p.Mapping[f.key]
+		value := ""
+		if col != "" {
+			value = strings.TrimSpace(row[indexes[col]])
+			if f.clean {
+				value = strings.Join(strings.Fields(value), " ")
+			}
+		}
+		if len(value) > 65536 {
+			return nil, key, nil, fail(f.key, "Слишком длинное значение в столбце «"+col+"»", "Сократите значение до 65 536 байт в UTF-8.")
+		}
+		if value == "" {
+			if f.required {
+				return nil, key, nil, fail(f.key, "Пустое поле «"+col+"»", "Заполните поле «"+f.header+"» или выберите другой столбец.")
+			}
+			value = f.fallback
+		}
+		v[f.key] = value
+	}
+	if kind == "signals" {
+		typ := strings.ToUpper(v["signalType"])
+		switch typ {
+		case "ANALOG INPUT", "ANALOG OUTPUT", "DIGITAL INPUT", "DIGITAL OUTPUT", "АНАЛОГОВЫЙ ВХОД", "АНАЛОГОВЫЙ ВЫХОД", "ЦИФРОВОЙ ВХОД", "ЦИФРОВОЙ ВЫХОД":
+			typ = canonicalSignalType(typ)
+		case "ДИСКРЕТНЫЙ ВХОД":
+			typ = "DI"
+		case "ДИСКРЕТНЫЙ ВЫХОД":
+			typ = "DO"
+		}
+		if !slices.Contains(csvSignalTypes, typ) {
+			return nil, key, nil, fail("signalType", "Неизвестный вид сигнала", "Укажите один из кодов "+strings.Join(csvSignalTypes, ", ")+".")
+		}
+		key = [2]string{v["category"] + " - " + v["description"], typ}
+		if utf8.RuneCountInString(key[0]) > 255 {
+			return nil, key, nil, fail("description", "Слишком длинное название сигнала", "Сократите «Категория - Описание сигнала» до 255 символов.")
+		}
+		for _, k := range []string{"connectionType", "voltage"} {
+			if utf8.RuneCountInString(v[k]) > 255 {
+				return nil, key, nil, fail(k, "Слишком длинное значение в столбце «"+p.Mapping[k]+"»", "Сократите текст до 255 символов.")
+			}
+		}
+	} else {
+		key[0] = v["posDesignation"]
+		for _, f := range fields[6:] {
+			value := v[f.key]
+			if value == "" {
+				continue
+			}
+			if f.key == "controlPoints" || f.key == "fittingsCount" {
+				n, err := strconv.ParseInt(value, 10, 32)
+				if err != nil || n < 0 {
+					return nil, key, nil, fail(f.key, "Некорректное количество в столбце «"+p.Mapping[f.key]+"»", f.format+".")
+				}
+				related[f.key] = n
+			} else {
+				related[f.key] = value
+			}
+		}
+	}
+	return v, key, related, nil
 }
 
 func (a *workspace) insertImportedDevice(kind string, v map[string]string, related record) error {

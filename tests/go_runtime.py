@@ -15,6 +15,27 @@ from pilot import GO, serve, run
 class Runtime(unittest.TestCase):
     request = pilot.Pilot.request
 
+    def test_upgrade_workbook_schema(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root/'old'
+            password = secrets.token_urlsafe(18)
+            subprocess.run([GO,'--init',source,'--admin','engineer','--email','engineer@example.test'],
+                           input=password.encode(),check=True)
+            with closing(sqlite3.connect(source/'server/database.sqlite')) as db:
+                expected = db.execute("SELECT name,sql FROM sqlite_master WHERE name LIKE 'workbook_%' ORDER BY name").fetchall()
+                db.executescript('DROP TABLE workbook_revisions; DROP TABLE workbook_sources; DROP TABLE workbook_refs; DROP TABLE workbook_signals; UPDATE pilot_workspace SET schema_version=11;')
+                identity = db.execute('SELECT id FROM pilot_workspace').fetchone()
+            run('backup',root/'snap','--workspace',source)
+            run('pilot',root/'snap','--destination',root/'new')
+            with closing(sqlite3.connect(root/'new/server/database.sqlite')) as db:
+                self.assertEqual(db.execute("SELECT name,sql FROM sqlite_master WHERE name LIKE 'workbook_%' ORDER BY name").fetchall(),expected)
+                self.assertEqual(db.execute('SELECT id FROM pilot_workspace WHERE schema_version=12').fetchone(),identity)
+                self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(),[])
+            with serve(root/'new', True) as self.url:
+                self.assertEqual(self.request('runtime')['schema'],12)
+                self.assertEqual(self.request('auth/login',dict(username='engineer',password=password))['user']['role'],'admin')
+
     def test_clean_install(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp).resolve()/'Новая база'
@@ -23,7 +44,7 @@ class Runtime(unittest.TestCase):
             subprocess.run(init, input=password.encode(), check=True)
             self.assertNotEqual(subprocess.run(init, input=b'second-password', capture_output=True).returncode, 0)
             with serve(work, True) as self.url:
-                self.assertEqual(self.request('runtime'), dict(backend='go', schema=11, writable=True))
+                self.assertEqual(self.request('runtime'), dict(backend='go', schema=12, writable=True))
                 session = self.request('auth/login', dict(username='engineer',password=password))
                 self.token = session['token']
                 self.assertEqual(session['user']['role'], 'admin')

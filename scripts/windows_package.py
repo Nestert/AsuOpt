@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (folder/'workers').mkdir()
     for worker in ('render_pdf_page.py','extract_pdf_text.py','export_signals_pdf.py','questionnaire_export.py'):
         shutil.copyfile(root/'server/src/workers'/worker,folder/'workers'/worker)
-    for name in ('backup_workspace.py','pilot_migration.py','010_engineering.sql','011_loops.sql'):
+    for name in ('backup_workspace.py','pilot_migration.py','010_engineering.sql','011_loops.sql','012_workbooks.sql'):
         (folder/'scripts').mkdir(exist_ok=True)
         shutil.copyfile(root/'scripts'/name, folder/'scripts'/name)
     for number in range(5,10):
@@ -33,5 +33,8 @@ with tempfile.TemporaryDirectory() as tmp:
         (folder/migrations).mkdir(exist_ok=True, parents=True)
         shutil.copy(next((root/migrations).glob(f'{number:03}_*.sql')),folder/migrations)
     shutil.copyfile(root/'scripts/AsuOpt.ps1',folder/'AsuOpt.ps1')
-    shutil.copyfile(root/'docs/windows-pilot.md',folder/'README.md')
+    guide = (root/'docs/user_guide.md').read_text(encoding='utf-8').split('## Архивное руководство', 1)[0]
+    (folder/'user_guide.md').write_text(guide.replace('windows-pilot.md#','README.md#'), encoding='utf-8')
+    readme = (root/'docs/windows-pilot.md').read_text(encoding='utf-8')
+    (folder/'README.md').write_text(readme+'\n[Руководство по импорту Excel и CSV](user_guide.md)\n', encoding='utf-8')
     shutil.make_archive(str(args.output),'zip',tmp,'AsuOpt')

@@ -122,6 +122,13 @@ func (a *workspace) inspect() (composition, []record, error) {
 	if e != nil {
 		return c, nil, e
 	}
+	p7, e := a.records(`SELECT signal_id FROM workbook_signals WHERE project_id=? AND substr(key,1,5)='["p7"'`, a.project)
+	if e != nil {
+		return c, nil, e
+	}
+	if len(p7) > 0 {
+		problems = append(problems, p7LoopFindings(c, p7)...)
+	}
 	c.Norms, e = a.records(normsSQL, a.project)
 	if e != nil {
 		return c, nil, e
@@ -147,6 +154,13 @@ func (a *workspace) inspect() (composition, []record, error) {
 	}
 	seen := map[string]bool{}
 	for _, d := range c.Devices {
+		// Older issue snapshots omit NET and VAR. Zero counts would turn
+		// every unchanged device into two changes on the next release.
+		for _, kind := range []string{"NET", "VAR"} {
+			if d[kind] == int64(0) {
+				delete(d, kind)
+			}
+		}
 		issue := func(msg string) {
 			problems = append(problems, record{"deviceId": d["id"], "name": d["posDesignation"], "message": msg})
 		}
@@ -189,3 +203,44 @@ func (a *workspace) inspect() (composition, []record, error) {
 	return c, problems, nil
 }
 func nonempty(v any) bool { return v != nil && strings.TrimSpace(fmt.Sprint(v)) != "" }
+
+// P7 imports leave colliding tags unassigned until the engineer resolves
+// them. Check live passports rather than replaying warnings from the file.
+func p7LoopFindings(c composition, definitions []record) []record {
+	imported := map[any]bool{}
+	for _, d := range definitions {
+		imported[d["signal_id"]] = true
+	}
+	loops := map[[3]any]record{}
+	for _, l := range c.Loops {
+		loops[[3]any{l["reference_id"], l["signal_id"], l["ordinal"]}] = l
+	}
+	var findings []record
+	for _, s := range c.Signals {
+		if !imported[s["signalId"]] {
+			continue
+		}
+		// One link per assignment. Stop at the first missing occurrence
+		// so a large, sparsely populated assignment stays cheap to inspect.
+		for n := int64(1); n <= s["count"].(int64); n++ {
+			l := loops[[3]any{s["referenceId"], s["signalId"], n}]
+			var fields []string
+			if !nonempty(l["tag"]) {
+				fields = append(fields, "обозначение сигнала")
+			}
+			if fixedNature(s["type"]) == "" && !nonempty(l["variable"]) {
+				fields = append(fields, "переменную ПЛК")
+			}
+			if len(fields) == 0 {
+				continue
+			}
+			findings = append(findings, record{
+				"deviceId": s["referenceId"], "signalId": s["signalId"], "ordinal": n,
+				"name":    fmt.Sprintf("%v · %v №%d", s["posDesignation"], s["name"], n),
+				"message": "П7. Укажите " + strings.Join(fields, " и ") + " в паспорте контура",
+			})
+			break
+		}
+	}
+	return findings
+}

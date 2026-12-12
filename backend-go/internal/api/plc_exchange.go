@@ -132,7 +132,7 @@ func exchangePlan(rows []record, plc string, size int) ([]plcTag, []record) {
 
 func (a *workspace) exchange() (any, error) {
 	q := a.request.URL.Query()
-	rows, e := a.loopExport()
+	rows, e := a.filteredLoopExport(true)
 	if e != nil {
 		return nil, e
 	}

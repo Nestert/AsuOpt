@@ -18,19 +18,21 @@ def prepare(destination, sha256, write_json):
         # backup_workspace restored a verified snapshot to a new directory.
         # Preserve all issue bytes and workspace identity when upgrading a pilot.
         extension = here/'011_loops.sql'
+        workbooks = here/'012_workbooks.sql'
         if columns('pilot_workspace'):
             rows = db.execute('SELECT id,schema_version,unresolved FROM pilot_workspace').fetchall()
-            if len(rows) != 1 or rows[0][1] != 10:
-                raise ValueError('Expected a master or 010 snapshot. Use restore for 011.')
-            identity, _, missing = rows[0]
+            if len(rows) != 1 or rows[0][1] not in (10, 11):
+                raise ValueError('Expected a master, 010 or 011 snapshot. Use restore for 012.')
+            identity, version, missing = rows[0]
             db.execute('PRAGMA foreign_keys=ON')
-            db.executescript('BEGIN IMMEDIATE;\n'+extension.read_text(encoding='utf-8'))
-            db.execute('UPDATE pilot_workspace SET schema_version=11')
+            steps = [extension, workbooks] if version == 10 else [workbooks]
+            db.executescript('BEGIN IMMEDIATE;\n'+'\n'.join(f.read_text(encoding='utf-8') for f in steps))
+            db.execute('UPDATE pilot_workspace SET schema_version=12')
             if db.execute('PRAGMA foreign_key_check').fetchone() or db.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
                 raise ValueError('Pilot upgrade integrity failure')
             db.commit()
-            write_json(destination/'pilot.json',dict(id=identity,schema=11,unresolved=missing,sha256=sha256(db_file)))
-            print(f'Pilot schema 011. Unresolved links: {missing}')
+            write_json(destination/'pilot.json',dict(id=identity,schema=12,unresolved=missing,sha256=sha256(db_file)))
+            print(f'Pilot schema 012. Unresolved links: {missing}')
             return
 
         expected = 'id posDesignation deviceType description parentSystem systemCode plcType exVersion project_id createdAt updatedAt'
@@ -50,7 +52,7 @@ def prepare(destination, sha256, write_json):
         # Table reconstruction must not cascade into instrument records.
         db.execute('PRAGMA foreign_keys=OFF')
         sql = [next(scripts.glob(f'{i:03}_*.sql')) for i in range(5, 10)]
-        sql.extend([here/'010_engineering.sql',extension])
+        sql.extend([here/'010_engineering.sql',extension,workbooks])
         db.executescript('BEGIN IMMEDIATE;\n'+'\n'.join(f.read_text(encoding='utf-8') for f in sql))
         if old != [r[:-1] for r in db.execute('SELECT * FROM device_references ORDER BY id')]:
             raise ValueError('Device preservation failed')
@@ -105,13 +107,13 @@ def prepare(destination, sha256, write_json):
                 raise ValueError(f'Invalid size for version {vid}')
             db.execute('INSERT INTO pilot_files VALUES(?,?)', (vid, sha256(file)))
         identity = str(uuid.uuid4())
-        db.execute('INSERT INTO pilot_workspace VALUES(?,11,?)', (identity,missing))
+        db.execute('INSERT INTO pilot_workspace VALUES(?,12,?)', (identity,missing))
         if db.execute('PRAGMA foreign_key_check').fetchone() or db.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
             raise ValueError('Migration integrity failure')
         for table,count in counts.items():
             if count != db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]:
                 raise ValueError(f'Row count changed in {table}')
         db.commit()
-    write_json(destination/'pilot.json', dict(id=identity, schema=11, unresolved=missing,
+    write_json(destination/'pilot.json', dict(id=identity, schema=12, unresolved=missing,
                                              counts=counts, sha256=sha256(db_file)))
-    print(f'Pilot schema 011. Unresolved links: {missing}. Counts: {counts}')
+    print(f'Pilot schema 012. Unresolved links: {missing}. Counts: {counts}')
